@@ -49,7 +49,10 @@ Le lien initial s'écrit dans les logs au premier démarrage. `node build/cli/ap
 - `hooks.server.ts` lance `demarrerTachesDeFond()` : un battement dans `/data/serveur-en-marche`, et un tour toutes les 10 minutes. `APE_SAUVEGARDE=1` est posé par l'image : hors de Docker, pas de restic, donc pas de minuteur.
 - Un fichier nouveau dans `fichiers/` doit être connu de `retirerOrphelins()`, sinon il disparaîtra à la sauvegarde suivante. Aujourd'hui : les Pièces et les relevés importés.
 - `.dockerignore` est une liste blanche, parce que l'image sert son propre code sur `/code-source`. Un fichier ajouté à la racine doit y entrer s'il fait partie du code.
-- Le projet tourne en deux modes. Vite transpile le serveur, mais `tests/cycle/` et `scripts/` passent par Node seul, en mode strip-only : pas de propriété de paramètre (`constructor(readonly x)`) ni d'`enum` dans `src/lib/server/`.
+- Le déploiement a deux modes. Par défaut, `compose.yaml` lance `app` et `caddy` pour une association. À plusieurs, chaque dossier pose `COMPOSE_FILE=compose.mutualise.yaml` et `COMPOSE_PROJECT_NAME` dans son `.env` et ne lance que `app` ; le Caddy de `proxy/` sert toutes les adresses. `compose.yaml` et `Caddyfile` ne se modifient pas : un test en fige l'empreinte.
+- `tests/cycle/machine-vierge.ts` déroule les guides sur une machine vierge. `tests/projet/deploiement.test.ts` contrôle seulement que les commandes clés figurent à la fois dans un guide et dans ce script : un guide qui change se rejoue par ce test.
+- Ce que ce test ne rejoue pas : la bascule d'une installation qui utilise `APE_IMAGE` (sans `--build`), le retrait du bloc de redirection après un changement d'adresse, le départ d'une association vers un autre serveur (retrait de son bloc, suppression de son dossier), la remontée du proxy sur un serveur neuf, la clé SFTP derrière le proxy, un changement de version du proxy et son retour arrière.
+- Le code s'exécute de deux façons. Vite transpile le serveur, mais `tests/cycle/` et `scripts/` passent par Node seul, en mode strip-only : pas de propriété de paramètre (`constructor(readonly x)`) ni d'`enum` dans `src/lib/server/`.
 
 ## Avant la première version publique
 
@@ -60,14 +63,15 @@ Deux choix attendent la publication du projet, sans bloquer une installation dep
 
 ## Tests
 
-| Niveau                       | Commande                                                        | Quand                                                           |
-| ---------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
-| Domaine, application, projet | `pnpm test`                                                     | À chaque commit                                                 |
-| Parcours                     | `pnpm test:e2e`                                                 | Avant un commit qui touche l'interface                          |
-| Cycle                        | `pnpm test:cycle`                                               | À chaque version. Docker requis, restic vient de l'image        |
-| Montée de version            | `pnpm test:cycle:montee`                                        | Quand le cycle change. Clone jetable, migration fausse comprise |
-| Machine vierge               | `pnpm test:machine-vierge`                                      | Quand les guides ou le déploiement changent. Docker requis      |
-| Aperçu PDF dans Chrome       | `NAVIGATEUR_REEL=<dossier> pnpm exec playwright test 24-apercu` | Quand l'aperçu change. Regarder la capture                      |
-| Données privées              | `pnpm test:prive`                                               | Sur un poste qui a `.private/`                                  |
+| Niveau                       | Commande                                                        | Quand                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Domaine, application, projet | `pnpm test`                                                     | À chaque commit                                                                                                 |
+| Parcours                     | `pnpm test:e2e`                                                 | Avant un commit qui touche l'interface                                                                          |
+| Cycle                        | `pnpm test:cycle`                                               | À chaque version. Docker requis, restic vient de l'image                                                        |
+| Deux associations            | `pnpm test:cycle:deux`                                          | À chaque version. Deux instances derrière un Caddy, étanches                                                    |
+| Montée de version            | `pnpm test:cycle:montee`                                        | Quand le cycle change. Clone jetable, migration fausse comprise                                                 |
+| Machine vierge               | `pnpm test:machine-vierge`                                      | Quand les guides ou le déploiement changent. Docker requis. Passage à plusieurs et changement d'adresse compris |
+| Aperçu PDF dans Chrome       | `NAVIGATEUR_REEL=<dossier> pnpm exec playwright test 24-apercu` | Quand l'aperçu change. Regarder la capture                                                                      |
+| Données privées              | `pnpm test:prive`                                               | Sur un poste qui a `.private/`                                                                                  |
 
 `tests/jeux/charger.ts` charge un Exercice complet : `chargerDansDossier()` pour obtenir une instance à regarder, `chargerJeu()` dans un test d'application. Ses résultats attendus sont dans `ATTENDUS_COMPLET`.

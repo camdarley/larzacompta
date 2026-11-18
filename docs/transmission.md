@@ -1,6 +1,6 @@
 # Transmettre l'instance
 
-Une APE change de bureau chaque année ou presque. Cette page dit ce qui passe d'une personne à l'autre, pour que rien ne se perde en route. Elle se fait de préférence ensemble, avant l'assemblée générale.
+Une association change de bureau chaque année ou presque. Cette page dit ce qui passe d'une personne à l'autre, pour que rien ne se perde en route. Elle se fait de préférence ensemble, avant l'assemblée générale.
 
 ## Qui fait quoi
 
@@ -56,6 +56,51 @@ docker compose up -d
 
 4. Faites pointer le nom de domaine vers le nouveau serveur. Caddy obtient son certificat à la première visite.
 
+## Sur un serveur à plusieurs associations
+
+Chaque association se transmet seule. La personne qui reprend une seule association reçoit :
+
+- le fichier `.env` du dossier de cette association ;
+- son **`RESTIC_PASSWORD`** et les accès à son dépôt de sauvegarde ;
+- l'accès à son nom de domaine.
+
+Elle ne reçoit ni l'accès au serveur ni `proxy/Caddyfile` : ils servent aussi les autres associations. Ils restent à la personne qui tient le serveur. C'est elle qui fait, pour chaque association, ce qui demande le serveur : les mises à jour, les restaurations, et les liens de réinitialisation d'un Accès perdu.
+
+La personne qui tient le serveur garde aussi, hors du serveur, une copie de `proxy/Caddyfile` et de chaque `compose.override.yaml`. Ni Git ni les sauvegardes ne les contiennent. Elle les transmet avec l'accès au serveur.
+
+### Remonter le proxy sur un serveur neuf
+
+1. Récupérez le projet dans le dossier de la première association et reposez son `.env`, avec ses lignes `COMPOSE_FILE` et `COMPOSE_PROJECT_NAME`.
+2. Reposez la copie de `proxy/Caddyfile`. Sans copie, refaites-le à partir de `proxy/Caddyfile.exemple`, un bloc par association.
+3. Lancez le proxy, depuis `proxy/` :
+
+```sh
+docker compose up -d
+```
+
+4. Restaurez ensuite chaque association dans son dossier, avec `docs/restauration.md`.
+
+### Quand une association quitte le serveur
+
+Suivez « Changer de serveur » depuis son dossier. Sa sauvegarde ne contient que ses données.
+
+- Sur un serveur où elle sera seule, retirez de son `.env` les lignes `COMPOSE_FILE` et `COMPOSE_PROJECT_NAME` **avant** de restaurer. Retirées après, les données restaurées resteraient dans un autre volume que celui que l'outil lit.
+- Sur un serveur qui accueille déjà d'autres associations, installez-la avec « Ajouter une association » de `docs/installation.md`, à une exception près : reprenez son `RESTIC_PASSWORD` et son dépôt existants, sans en créer de neufs. Restaurez avant de démarrer l'instance.
+
+Une fois le nouveau serveur vérifié, retirez sur l'ancien son bloc de `proxy/Caddyfile`, puis redémarrez le proxy depuis `proxy/` :
+
+```sh
+docker compose restart caddy
+```
+
+Supprimez enfin son instance et ses données de l'ancien serveur, depuis son dossier. Cette commande efface son volume : ne la lancez qu'après avoir vérifié le nouveau serveur.
+
+```sh
+docker compose down --volumes
+```
+
+Supprimez ensuite le dossier, `.env` compris. Si ce dossier est celui qui porte le proxy, gardez-le, et videz seulement son `.env` : le proxy sert encore les autres.
+
 ## Si un Accès est perdu
 
 Il n'y a pas de récupération par e-mail. La personne qui gère l'installation émet un lien de réinitialisation, valable 7 jours :
@@ -64,6 +109,6 @@ Il n'y a pas de récupération par e-mail. La personne qui gère l'installation 
 docker compose exec app ape reinitialiser-acces <identifiant>
 ```
 
-## Quand l'APE arrête l'outil
+## Quand l'association arrête l'outil
 
 Réglages, Sauvegardes, Export complet donne une archive lisible sans l'outil : Opérations, Lignes, Pointages et Pièces. Gardez-la 10 ans avec les états de chaque Exercice.

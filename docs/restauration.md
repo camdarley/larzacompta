@@ -57,3 +57,7 @@ Sans `RESTIC_REPOSITORY`, ajoutez `-e RESTIC_REPOSITORY=/data/sauvegardes/depot`
 - Les saisies faites après la sauvegarde sont perdues : une journée au plus.
 - Une sauvegarde repart au démarrage de l'application.
 - Si `ape verifier` signale un contrôle en échec, ne saisissez rien et gardez le message : il nomme le contrôle et l'Exercice concernés.
+
+## Plusieurs associations sur un serveur
+
+Sur un serveur à plusieurs associations, lancez ces commandes dans le dossier de l'association à restaurer. Elles ne touchent que ses données, avec son `RESTIC_PASSWORD` et son dépôt. Sur un serveur neuf, remontez d'abord le proxy : voir « Remonter le proxy sur un serveur neuf » dans `docs/transmission.md`.

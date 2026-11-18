@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const lire = (f: string) => readFileSync(f, 'utf8');
@@ -178,6 +178,160 @@ describe('mode partagé', () => {
 		expect(e).toMatch(/^# COMPOSE_PROJECT_NAME=/m);
 		expect(e).toContain('écrit `ape-compta`');
 		expect(e).not.toMatch(/^COMPOSE_/m);
+	});
+});
+
+describe('guides', () => {
+	/** `recette-v1.md` est le compte rendu daté de la v1 : il ne se réécrit pas. */
+	const guides = readdirSync('docs')
+		.filter((f) => f.endsWith('.md') && f !== 'recette-v1.md')
+		.map((f) => `docs/${f}`);
+	const installation = lire('docs/installation.md');
+	/** La commande entière : ni préfixe d'une variante, ni suivie d'une option. */
+	const porte = (texte: string, commande: string) =>
+		new RegExp(`${commande.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w:.-]| -)`).test(texte);
+
+	it('parcourt bien les cinq guides', () => {
+		expect(guides.sort()).toEqual([
+			'docs/installation.md',
+			'docs/mise-a-jour.md',
+			'docs/reprise-du-code.md',
+			'docs/restauration.md',
+			'docs/transmission.md'
+		]);
+	});
+
+	/** Restent le nom du produit et les variables `APE_*`. La commande `ape` est en minuscules. */
+	it.each([...guides, 'README.md', 'package.json'])('%s parle d’« association »', (f) => {
+		const lignes = lire(f)
+			.split('\n')
+			.filter((l) => /(?<![\p{L}_])APE(?![\p{L}_])/u.test(l.replaceAll('APE Compta', '')));
+		expect(lignes).toEqual([]);
+	});
+
+	/**
+	 * Tout ce qui ressemble à un nom de domaine, sauf les noms de fichier. `DECISIONS.md` n'y est
+	 * pas : ses colonnes SQL (`piece.sha`, `e.fin`) ont la même forme qu'une adresse.
+	 */
+	it.each([...guides, 'README.md', 'CHANGELOG.md'])(
+		'%s ne donne que des adresses d’exemple',
+		(f) => {
+			const EXTENSIONS =
+				/\.(md|ts|js|json|ya?ml|sql|sqlite|svelte|css|html|pem|pub|sh|csv|ofx|xlsx|pdf|example|exemple|local|test)$/i;
+			const adresses = (
+				lire(f).match(/[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z]{2,}(?![\w.-]*\()/gi) ?? []
+			).filter((a) => !EXTENSIONS.test(a) || /exemple\./i.test(a));
+			expect(adresses.filter((a) => !/(^|\.)exemple\.org$/.test(a))).toEqual([]);
+		}
+	);
+
+	it('l’installation dit comment passer à plusieurs, dans l’ordre prouvé', () => {
+		for (const attendu of [
+			'compose.mutualise.yaml',
+			'COMPOSE_PROJECT_NAME',
+			'--remove-orphans',
+			'## Plusieurs associations sur un serveur',
+			'## Changer d’adresse'
+		]) {
+			expect(installation.replaceAll("'", '’')).toContain(attendu);
+		}
+		// Le proxy ne prend pas 80 et 443 tant que l'ancien Caddy tourne, et l'instance ne bascule
+		// pas sans le réseau du proxy.
+		const rangs = [
+			'docker compose stop caddy',
+			'cp Caddyfile.exemple Caddyfile',
+			'COMPOSE_FILE=compose.mutualise.yaml',
+			'docker compose up -d --build --remove-orphans',
+			'docker volume rm ape-compta_caddy_certificats ape-compta_caddy_reglages'
+		].map((c) => installation.indexOf(c));
+		expect(rangs.every((r) => r >= 0)).toBe(true);
+		expect(rangs).toEqual([...rangs].sort((a, b) => a - b));
+		// Tout vient après l'installation à une association, dans sa propre section.
+		expect(rangs[0]).toBeGreaterThan(installation.indexOf('## Plusieurs associations'));
+		expect(installation.indexOf('## Ce qui tourne')).toBeGreaterThan(0);
+		expect(installation.indexOf('## Plusieurs associations')).toBeGreaterThan(
+			installation.indexOf('## Ce qui tourne')
+		);
+	});
+
+	it('prescrivent le redémarrage du proxy après chaque modification de son `Caddyfile`', () => {
+		expect(installation).toMatch(/Après chaque modification de `proxy\/Caddyfile`, redémarrez/);
+		// À la bascule, à l'ajout d'une association, au changement d'adresse.
+		expect(installation.split('docker compose restart caddy').length - 1).toBeGreaterThanOrEqual(3);
+		expect(installation).toContain('Un seul dossier `proxy/` par serveur');
+	});
+
+	it('les autres guides traitent le cas à plusieurs, après le cas simple', () => {
+		for (const f of ['docs/mise-a-jour.md', 'docs/transmission.md', 'docs/restauration.md']) {
+			const g = lire(f);
+			expect(g, f).toMatch(/plusieurs associations/);
+			expect(g, f).toContain('proxy');
+			expect(g.search(/plusieurs associations/), f).toBeGreaterThan(g.length / 3);
+		}
+		expect(lire('docs/mise-a-jour.md')).toContain('cd proxy');
+	});
+
+	/**
+	 * Les commandes clés figurent dans un guide et dans le test « machine vierge ». Ce contrôle ne
+	 * dit pas que le test rejoue tout le guide : `docs/reprise-du-code.md` liste ce qui manque.
+	 */
+	it.each([
+		['docs/installation.md', 'git pull'],
+		['docs/installation.md', 'ls compose.mutualise.yaml proxy/Caddyfile.exemple'],
+		['docs/installation.md', 'docker compose stop caddy'],
+		['docs/installation.md', 'cp Caddyfile.exemple Caddyfile'],
+		['docs/installation.md', 'COMPOSE_FILE=compose.mutualise.yaml:compose.override.yaml'],
+		['docs/installation.md', 'COMPOSE_PROJECT_NAME=ape-compta'],
+		['docs/installation.md', 'COMPOSE_PROJECT_NAME=seconde-asso'],
+		['docs/installation.md', 'docker compose up -d --build --remove-orphans'],
+		['docs/installation.md', 'app ape verifier'],
+		['docs/installation.md', 'app ape sauvegarder'],
+		[
+			'docs/installation.md',
+			'docker volume rm ape-compta_caddy_certificats ape-compta_caddy_reglages'
+		],
+		['docs/installation.md', 'docker compose restart caddy'],
+		['docs/installation.md', 'redir https://'],
+		// Le retour à une seule association.
+		['docs/installation.md', 'docker compose down'],
+		['docs/installation.md', 'docker compose up -d'],
+		['docs/mise-a-jour.md', 'docker compose pull'],
+		['docs/mise-a-jour.md', 'git pull'],
+		['docs/restauration.md', 'docker compose run --rm app ape restaurer'],
+		['docs/transmission.md', 'docker compose down --volumes']
+	])('%s et le test « machine vierge » portent « %s »', (guide, commande) => {
+		const script = lire('tests/cycle/machine-vierge.ts').replaceAll('exec -T app', 'exec app');
+		if (commande === 'redir https://') {
+			expect(lire(guide)).toContain(commande);
+			expect(script).toContain(commande);
+			return;
+		}
+		expect(porte(lire(guide), commande)).toBe(true);
+		expect(porte(script, commande)).toBe(true);
+	});
+
+	it('le guide donne aussi le réglage sans `compose.override.yaml`', () => {
+		expect(porte(installation, 'COMPOSE_FILE=compose.mutualise.yaml')).toBe(true);
+		expect(
+			porte(
+				'COMPOSE_FILE=compose.mutualise.yaml:compose.override.yaml',
+				'COMPOSE_FILE=compose.mutualise.yaml'
+			)
+		).toBe(false);
+	});
+
+	it('`README.md` et la reprise du code présentent le test à deux instances', () => {
+		expect(lire('README.md')).toContain('`pnpm test:cycle:deux`');
+		expect(lire('docs/reprise-du-code.md')).toContain('`pnpm test:cycle:deux`');
+		expect(lire('README.md')).toMatch(/plusieurs/);
+	});
+
+	it('la version du paquet a sa section dans le journal des versions, en tête', () => {
+		const { version } = JSON.parse(lire('package.json')) as { version: string };
+		const titres = (lire('CHANGELOG.md').match(/^## .*$/gm) ?? []).filter(
+			(t) => t !== '## À venir'
+		);
+		expect(titres[0]).toBe(`## ${version}`);
 	});
 });
 

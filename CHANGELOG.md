@@ -2,10 +2,13 @@
 
 Ce fichier résume ce que chaque version apporte. Les choix faits en route sont dans [`DECISIONS.md`](DECISIONS.md).
 
-## À venir
+## 1.1.0
+
+Un serveur peut accueillir une autre association, et les textes conviennent à toute association.
 
 - Les écrans et les documents parlent d'« association » et non plus d'« APE » : l'outil convient à toute petite association de même profil. Les entrées déjà écrites au Journal gardent leur texte.
 - Un serveur peut accueillir plusieurs associations : chacune garde son dossier, ses données, ses Accès et ses sauvegardes, derrière un seul Caddy (`compose.mutualise.yaml` et `proxy/`). L'installation à une seule association ne change pas.
+- Les guides disent comment passer à plusieurs associations, en ajouter une, changer d'adresse, et ce qui se transmet pour une seule. Le test « machine vierge » déroule leurs commandes, certificats compris.
 
 ## 1.0.0
 

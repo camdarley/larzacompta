@@ -1,6 +1,6 @@
 # APE Compta
 
-Outil libre de comptabilité analytique pour une association de parents d'élèves. Une instance sert une APE. Licence AGPL-3.0.
+Outil libre de comptabilité analytique pour une petite association. Conçu pour une association de parents d'élèves, il convient à toute association de même profil. Une instance sert une association, et un serveur peut en accueillir plusieurs, chacune à son adresse et avec ses propres données. Licence AGPL-3.0.
 
 ## Ce que fait la v1
 
@@ -18,20 +18,22 @@ pnpm dev
 
 Node 26.13 et pnpm 12.16 sont attendus (`.node-version`, champ `packageManager`).
 
-| Script            | Rôle                                                          |
-| ----------------- | ------------------------------------------------------------- |
-| `pnpm dev`        | Serveur de développement                                      |
-| `pnpm build`      | Application (`build/`) et commande `ape` (`build/cli/ape.js`) |
-| `pnpm check`      | Types, Svelte compris                                         |
-| `pnpm lint`       | Prettier et ESLint                                            |
-| `pnpm test`       | Domaine, application, garde-fous du projet                    |
-| `pnpm test:e2e`   | Parcours Playwright sur le serveur construit                  |
-| `pnpm test:prive` | Contrôle sur `.private/`, sauté si le dossier manque          |
-| `pnpm test:cycle` | Sauvegarde, restauration, montée de version, avec Docker      |
+| Script                     | Rôle                                                                  |
+| -------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                 | Serveur de développement                                              |
+| `pnpm build`               | Application (`build/`) et commande `ape` (`build/cli/ape.js`)         |
+| `pnpm check`               | Types, Svelte compris                                                 |
+| `pnpm lint`                | Prettier et ESLint                                                    |
+| `pnpm test`                | Domaine, application, garde-fous du projet                            |
+| `pnpm test:e2e`            | Parcours Playwright sur le serveur construit                          |
+| `pnpm test:prive`          | Contrôle sur `.private/`, sauté si le dossier manque                  |
+| `pnpm test:cycle`          | Sauvegarde, restauration, montée de version, avec Docker              |
+| `pnpm test:cycle:deux`     | Deux associations sur un serveur, derrière un seul Caddy, avec Docker |
+| `pnpm test:machine-vierge` | Les guides de `docs/`, déroulés sur une machine vierge, avec Docker   |
 
 ## Documentation
 
-- [Installer](docs/installation.md)
+- [Installer, accueillir plusieurs associations, changer d'adresse](docs/installation.md)
 - [Mettre à jour](docs/mise-a-jour.md)
 - [Restaurer](docs/restauration.md)
 - [Transmettre l'instance](docs/transmission.md)
