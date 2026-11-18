@@ -5,6 +5,7 @@ Ce fichier résume ce que chaque version apporte. Les choix faits en route sont 
 ## À venir
 
 - Les écrans et les documents parlent d'« association » et non plus d'« APE » : l'outil convient à toute petite association de même profil. Les entrées déjà écrites au Journal gardent leur texte.
+- Un serveur peut accueillir plusieurs associations : chacune garde son dossier, ses données, ses Accès et ses sauvegardes, derrière un seul Caddy (`compose.mutualise.yaml` et `proxy/`). L'installation à une seule association ne change pas.
 
 ## 1.0.0
 

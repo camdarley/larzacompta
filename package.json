@@ -30,6 +30,7 @@
 		"test:e2e:webkit": "pnpm build && WEBKIT=1 playwright test --project=webkit --timeout=45000",
 		"test:prive": "node scripts/test-prive.ts",
 		"test:cycle": "node tests/cycle/cycle.ts",
+		"test:cycle:deux": "node tests/cycle/deux-instances.ts",
 		"test:cycle:montee": "node tests/cycle/montee.ts",
 		"test:machine-vierge": "node tests/cycle/machine-vierge.ts"
 	},

@@ -36,6 +36,7 @@ jobs:
           node-version-file: .node-version
       # Ni pnpm ni dépendances : le cycle ne demande que Docker et Git.
       - run: node tests/cycle/cycle.ts
+      - run: node tests/cycle/deux-instances.ts
 
   image:
     needs: cycle

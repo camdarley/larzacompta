@@ -18,10 +18,13 @@
 !Dockerfile
 !LICENSE
 !README.md
+!compose.mutualise.yaml
 !compose.yaml
 !eslint.config.js
 !package.json
 !playwright.config.ts
+!proxy/Caddyfile.exemple
+!proxy/compose.yaml
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.json

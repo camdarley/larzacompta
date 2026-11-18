@@ -1,0 +1,30 @@
+# Modèle : à copier en `Caddyfile`, qui reste sur le serveur. Un bloc par association.
+# Un seul dossier `proxy/` par serveur lance ce Caddy.
+# Chaque bloc pointe vers le nom de projet de son instance (COMPOSE_PROJECT_NAME).
+# Une instance installée avant le passage à plusieurs s'appelle `ape-compta`.
+# Jamais `app` : toutes les instances portent ce nom sur le réseau, il n'en désigne aucune.
+(commun) {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+compta.exemple.org {
+	import commun
+	# Ajoute X-Forwarded-For, X-Forwarded-Proto et X-Forwarded-Host, lus par adapter-node.
+	reverse_proxy premiere-asso:3000
+}
+
+compta.seconde-asso.exemple.org {
+	import commun
+	reverse_proxy seconde-asso:3000
+}
+
+# Après un changement d'adresse, l'ancienne renvoie un temps vers la nouvelle.
+# ancienne.exemple.org {
+# 	import commun
+# 	redir https://compta.exemple.org{uri} temporary
+# }

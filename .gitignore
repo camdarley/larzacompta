@@ -19,6 +19,11 @@ data/
 .env.*
 !.env.example
 
+# Adresses réelles du serveur : de `proxy/`, seuls le modèle et le compose sont suivis
+proxy/*
+!proxy/Caddyfile.exemple
+!proxy/compose.yaml
+
 # Divers
 .DS_Store
 coverage/
