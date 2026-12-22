@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COUPURES } from '#lib/domaine/caisse/index.ts';
 import { dateValide } from '#lib/domaine/dates.ts';
 import { centimes, MONTANT_MAX } from '#lib/domaine/montant.ts';
+import { schemaId } from './parametrage.ts';
 
 const date = z.string().refine(dateValide, 'date_invalide');
 const coupure = z
@@ -42,4 +43,9 @@ export const schemaComptageCaisse = z.object({
 export const schemaComptageSession = z.object({
 	...commun,
 	corriger: z.boolean().optional()
+});
+
+/** L'écran n'envoie pas de Nature quand la recette est nulle : `null` le dit. */
+export const schemaCloture = schemaId.extend({
+	natureId: schemaId.shape.id.optional().transform((v) => v ?? null)
 });

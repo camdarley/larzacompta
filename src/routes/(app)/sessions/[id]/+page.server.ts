@@ -1,3 +1,4 @@
+import { schemaCloture } from '#lib/schemas/caisses.ts';
 import { schemaId } from '#lib/schemas/parametrage.ts';
 import { action } from '#lib/server/action.ts';
 import { application } from '#lib/server/composition.ts';
@@ -13,6 +14,6 @@ export function load({ locals, params }) {
 }
 
 export const actions = {
-	cloturer: action(schemaId, (app, ctx, e) => app.caisses.cloturer(ctx, e.id)),
+	cloturer: action(schemaCloture, (app, ctx, e) => app.caisses.cloturer(ctx, e.id, e.natureId)),
 	rouvrir: action(schemaId, (app, ctx, e) => app.caisses.rouvrir(ctx, e.id))
 };

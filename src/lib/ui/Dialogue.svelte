@@ -17,6 +17,8 @@
 		revenir: () => void;
 		libelleRevenir?: string;
 		children: Snippet;
+		/** Champs, hors de la description : un lecteur d'écran ne lit pas toute une liste à l'ouverture. */
+		champs?: Snippet;
 		/** Le focus va au premier champ : ce dialogue demande une saisie, pas une confirmation. */
 		saisie?: boolean;
 		/** Si l'action est un envoi de formulaire, il fournit son propre bouton. */
@@ -33,6 +35,7 @@
 		revenir,
 		libelleRevenir = 'Revenir',
 		children,
+		champs,
 		saisie = false,
 		actionPerso
 	}: Props = $props();
@@ -89,6 +92,7 @@
 			<Dialog.Title class="t-title ape-dialogue-titre">{titre}</Dialog.Title>
 			<div bind:this={contenu}>
 				<Dialog.Description class="ape-dialogue-texte">{@render children()}</Dialog.Description>
+				{#if champs}<div class="ape-dialogue-champs">{@render champs()}</div>{/if}
 			</div>
 			<div class="ape-dialogue-actions">
 				<span bind:this={boutonRevenir}>
@@ -131,6 +135,10 @@
 		border-radius: var(--rayon-xl);
 		background: var(--surface-raised);
 		box-shadow: var(--elevation-superpose);
+	}
+
+	:global(.ape-dialogue-champs) {
+		margin-top: var(--espace-4);
 	}
 
 	:global(.ape-dialogue-texte) {

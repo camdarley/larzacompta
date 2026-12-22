@@ -436,6 +436,171 @@ describe('Clôture de Session (C5, C6, UJ-2)', () => {
 	});
 });
 
+describe('Nature de la recette (C6, FR-20)', () => {
+	const nature = (libelle: string) =>
+		valeur(
+			i.app.parametrage.creerNature(i.ctx(), {
+				libelle,
+				groupeId: i.app.socle.depots.parametrage.groupes()[0]!.id,
+				neutre: false
+			})
+		);
+	const systeme = () =>
+		i.app.socle.depots.parametrage.natures().find((n) => n.codeSysteme === 'recette_especes')!.id;
+	const plusTard = (heure: string) => (i.horloge.instant = `2026-10-10T${heure}:00.000Z`);
+	const choix = (id: number) => valeur(i.app.caisses.session(i.ctx(), id)).natureRecette;
+	const natureDe = (operationId: number | null) =>
+		i.app.socle.depots.operations.parId(operationId!)!.lignes[0]!.natureId;
+
+	/** Une Session comptée, prête à clôturer. */
+	function prete(heure: string, compteId = caisse, actionId: number | null = kermesse) {
+		plusTard(heure);
+		const { sessionId } = valeur(
+			i.app.caisses.compterCaisse(i.ctx(), {
+				compteId,
+				actionId,
+				coupures: compteId === caisse ? FOND : [],
+				date: JOUR,
+				confirmation: null
+			})
+		);
+		plusTard(heure.replace(':00', ':30'));
+		valeur(session(sessionId!));
+		return sessionId!;
+	}
+
+	it('part de « Recette d’espèces », puis reprend la dernière Session de l’Action', () => {
+		const buvette = nature('Buvette');
+		const autre = creerCaisse('Caisse 3', 0);
+		const s1 = prete('09:00');
+		expect(choix(s1)?.proposee).toBe(systeme());
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), s1, buvette));
+		expect(natureDe(r.operationId)).toBe(buvette);
+		expect(i.app.socle.depots.operations.parId(r.operationId!)?.origine).toBe('recette_especes');
+		expect(choix(s1)).toBeNull();
+		expect(valeur(i.app.caisses.session(i.ctx(), s1)).recetteEn).toBe('Buvette');
+
+		// Une autre caisse, la même Action ; puis sans Action.
+		const s2 = prete('11:00', autre);
+		expect(choix(s2)?.proposee).toBe(buvette);
+		valeur(i.app.caisses.cloturer(i.ctx(), s2));
+		const s3 = prete('13:00', creerCaisse('Caisse 4', 0), null);
+		expect(choix(s3)?.proposee).toBe(systeme());
+		expect(j().operations.filter((o) => o.lignes[0]?.natureId === buvette)).toHaveLength(2);
+	});
+
+	it('une Session rouverte propose sa Nature précédente, même désactivée', () => {
+		const [buvette, ventes] = [nature('Buvette'), nature('Ventes')];
+		const autre = creerCaisse('Caisse 3', 0);
+		const s1 = prete('09:00');
+		valeur(i.app.caisses.cloturer(i.ctx(), s1, buvette));
+		valeur(i.app.caisses.cloturer(i.ctx(), prete('11:00', autre), ventes));
+		valeur(i.app.parametrage.activerNature(i.ctx(), buvette, false));
+
+		plusTard('14:00');
+		valeur(i.app.caisses.rouvrir(i.ctx(), s1));
+		expect(choix(s1)?.proposee).toBe(buvette);
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), s1, buvette));
+		expect(natureDe(r.operationId)).toBe(buvette);
+	});
+
+	it('la recette annulée d’une Session passée ne déteint pas sur la suivante', () => {
+		const [buvette, ventes] = [nature('Buvette'), nature('Ventes')];
+		const s1 = prete('09:00');
+		valeur(i.app.caisses.cloturer(i.ctx(), s1, buvette));
+		valeur(i.app.caisses.rouvrir(i.ctx(), s1));
+		valeur(i.app.caisses.cloturer(i.ctx(), s1, ventes));
+		plusTard('12:00');
+		const s2 = valeur(ouvrir(FINAL)).sessionId!;
+		plusTard('13:00');
+		valeur(session(s2, FOND));
+		expect(choix(s2)?.proposee).toBe(ventes);
+	});
+
+	it('n’offre ni une Nature désactivée ou neutre, ni une autre Nature de l’outil', () => {
+		const buvette = nature('Buvette');
+		const neutre = valeur(
+			i.app.parametrage.creerNature(i.ctx(), {
+				libelle: 'Collecte reversée',
+				groupeId: i.app.socle.depots.parametrage.groupes()[0]!.id,
+				neutre: true
+			})
+		);
+		valeur(i.app.parametrage.activerNature(i.ctx(), buvette, false));
+		const ecart = i.app.socle.depots.parametrage
+			.natures()
+			.find((n) => n.codeSysteme === 'ecart_caisse')!.id;
+		const s = prete('09:00');
+		expect(
+			choix(s)
+				?.natures.map((n) => n.id)
+				.sort()
+		).toEqual([systeme(), i.natureId].sort());
+		for (const id of [buvette, neutre, ecart, 999]) {
+			expect(code(i.app.caisses.cloturer(i.ctx(), s, id))).toBe('reference_inactive');
+		}
+		expect(valeur(i.app.caisses.session(i.ctx(), s)).ouverte).toBe(true);
+	});
+
+	it('une Nature désactivée depuis cède la place à « Recette d’espèces »', () => {
+		const buvette = nature('Buvette');
+		valeur(i.app.caisses.cloturer(i.ctx(), prete('09:00'), buvette));
+		valeur(i.app.parametrage.activerNature(i.ctx(), buvette, false));
+		expect(choix(prete('11:00', creerCaisse('Caisse 3', 0)))?.proposee).toBe(systeme());
+	});
+
+	it('le Journal et l’Action disent où va la recette, même négative', () => {
+		const buvette = nature('Buvette');
+		plusTard('09:00');
+		const s = valeur(ouvrir()).sessionId!;
+		valeur(session(s, [{ coupure: c(5000), quantite: 2 }]));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), s, buvette));
+		expect(r.recette).toBe(-50_00);
+		expect(natureDe(r.operationId)).toBe(buvette);
+		expect(i.journal().at(-1)?.resume).toMatch(/Recette d’espèces de .*, en Buvette\.$/);
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+	});
+
+	it('rouverte deux fois, elle propose la plus récente de ses Natures', () => {
+		const [buvette, ventes] = [nature('Buvette'), nature('Ventes')];
+		const s = prete('09:00');
+		for (const [heure, n] of [
+			['10:00', buvette],
+			['11:00', ventes]
+		] as const) {
+			plusTard(heure);
+			valeur(i.app.caisses.cloturer(i.ctx(), s, n));
+			valeur(i.app.caisses.rouvrir(i.ctx(), s));
+			expect(choix(s)?.proposee).toBe(n);
+		}
+	});
+
+	it('corriger une Session plus ancienne ne change pas ce que propose la suivante', () => {
+		const [buvette, ventes] = [nature('Buvette'), nature('Ventes')];
+		const ancienne = prete('09:00');
+		valeur(i.app.caisses.cloturer(i.ctx(), ancienne, buvette));
+		valeur(i.app.caisses.cloturer(i.ctx(), prete('10:00', creerCaisse('Caisse 3', 0)), ventes));
+		plusTard('11:00');
+		valeur(i.app.caisses.rouvrir(i.ctx(), ancienne));
+		valeur(i.app.caisses.cloturer(i.ctx(), ancienne));
+		expect(choix(prete('12:00', creerCaisse('Caisse 4', 0)))?.proposee).toBe(ventes);
+	});
+
+	it('une page qui n’a pas demandé la Nature est refusée, sans deviner', () => {
+		const s = prete('09:00');
+		expect(code(i.app.caisses.cloturer(i.ctx(), s, null))).toBe('saisie_invalide');
+		expect(valeur(i.app.caisses.session(i.ctx(), s)).ouverte).toBe(true);
+	});
+
+	it('une recette nulle ne demande aucune Nature', () => {
+		plusTard('09:00');
+		const { sessionId } = valeur(ouvrir());
+		valeur(session(sessionId!, FOND));
+		expect(choix(sessionId!)).toBeNull();
+		expect(valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, null)).operationId).toBeNull();
+	});
+});
+
 describe('Réouverture (C7)', () => {
 	it('C7 : l’Opération de recette s’annule, et la prochaine clôture la recalcule', () => {
 		const { sessionId } = valeur(ouvrir());

@@ -6,6 +6,8 @@ type Options = {
 	/** Confirmation légère après succès. Par défaut « Enregistré. ». */
 	toast?: string | false;
 	apres?: () => void;
+	/** Après un refus : relire ce qui a pu changer depuis l'affichage. */
+	surRefus?: () => unknown;
 	/** Vide le formulaire après un succès, utile pour une rangée d'ajout. */
 	vider?: boolean;
 };
@@ -29,6 +31,8 @@ export function creerEnvoi(options: Options = {}) {
 			if (result.type === 'success') {
 				if (options.toast !== false) afficherToast(options.toast ?? TEXTES.enregistre);
 				options.apres?.();
+			} else if (result.type === 'failure') {
+				await options.surRefus?.();
 			}
 		};
 	};

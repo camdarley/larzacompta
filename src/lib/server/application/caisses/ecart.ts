@@ -15,9 +15,9 @@ import { succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { Outils } from '../executer.ts';
 import { annulerOperation, ecrireOperation } from '../operations/index.ts';
 
-export function natureSysteme(o: Outils, code: 'ecart_caisse' | 'recette_especes'): number {
-	const nature = o.depots.parametrage.natures().find((n) => n.codeSysteme === code);
-	if (nature === undefined) throw new Error(`Nature système absente : ${code}.`);
+function natureEcart(o: Outils): number {
+	const nature = o.depots.parametrage.natures().find((n) => n.codeSysteme === 'ecart_caisse');
+	if (nature === undefined) throw new Error('Nature système absente : ecart_caisse.');
 	return nature.id;
 }
 
@@ -64,7 +64,7 @@ export function ecrireEcart(
 		brouillonCaisse(compte.id, date, ecart, {
 			origine: 'ecart_caisse',
 			libelle: `Écart de caisse, ${compte.libelle}`,
-			natureId: natureSysteme(o, 'ecart_caisse'),
+			natureId: natureEcart(o),
 			actionId: null
 		})
 	);

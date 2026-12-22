@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { ArrowLeft, Ellipsis } from '@lucide/svelte';
 	import { LIBELLES_COMPTAGE, type MouvementSession } from '#lib/domaine/caisse/vues.ts';
 	import { formaterDateCourte, formaterDateLongue, formaterDateHeure } from '#lib/domaine/dates.ts';
@@ -8,6 +9,7 @@
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import CalculPose from '#lib/ui/CalculPose.svelte';
+	import ChampListe from '#lib/ui/ChampListe.svelte';
 	import Dialogue from '#lib/ui/Dialogue.svelte';
 	import EnTete from '#lib/ui/EnTete.svelte';
 	import { creerEnvoi } from '#lib/ui/envoi.svelte.ts';
@@ -24,7 +26,8 @@
 	let rouvrir = $state(false);
 	const envoiCloture = creerEnvoi({
 		toast: 'Session clôturée.',
-		apres: () => (confirmer = false)
+		apres: () => (confirmer = false),
+		surRefus: refreshAll
 	});
 	const envoiReouverture = creerEnvoi({
 		toast: 'Session rouverte.',
@@ -222,6 +225,7 @@
 			{#if saisir}
 				<Bouton pleineLargeur onclick={() => (confirmer = true)}>Clôturer la Session</Bouton>
 			{:else if s.recetteOperationId}
+				<p class="t-caption">Nature : {s.recetteEn}</p>
 				<p class="t-caption">
 					<a href={urlAvec({ op: String(s.recetteOperationId) })} data-sveltekit-reset="false"
 						>Voir l’Opération</a
@@ -242,11 +246,28 @@
 	revenir={fermerDialogues}
 >
 	{phraseCloture}
-	{#snippet actionPerso()}
-		<form method="post" action="?/cloturer" use:enhance={envoiCloture.soumettre}>
+	{#snippet champs()}
+		<form id="form-cloture" method="post" action="?/cloturer" use:enhance={envoiCloture.soumettre}>
 			<input type="hidden" name="id" value={s.id} />
-			<Bouton type="submit" occupe={envoiCloture.occupe}>Clôturer la Session</Bouton>
+			{#if s.natureRecette}
+				<ChampListe
+					etiquette="Nature"
+					name="natureId"
+					options={s.natureRecette.natures.map((n) => ({
+						valeur: String(n.id),
+						libelle: n.libelle
+					}))}
+					valeur={String(s.natureRecette.proposee)}
+					aide="C’est là que la recette paraîtra dans vos états."
+					erreur={form?.erreur?.champs?.natureId}
+				/>
+			{/if}
 		</form>
+	{/snippet}
+	{#snippet actionPerso()}
+		<Bouton type="submit" form="form-cloture" occupe={envoiCloture.occupe}>
+			Clôturer la Session
+		</Bouton>
 	{/snippet}
 </Dialogue>
 

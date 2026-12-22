@@ -9,7 +9,7 @@ export const ARTICLES: readonly Article[] = [
 			'L’assistant de démarrage décrit votre association, vos Comptes et leurs soldes de départ, vos Groupes, vos Natures et vos Actions, puis les sommes encore dues de l’année passée. Vous pouvez le quitter et le reprendre : il repart où vous en étiez.',
 			'Les soldes de départ se lisent sur le relevé de la fin de l’Exercice précédent. Une caisse se compte à la main.',
 			'Vos listes se retrouvent ensuite dans les Réglages : vos Comptes sous « Trésorerie », vos Natures sous « Plan de comptes », vos Groupes sous « Groupes des états ».',
-			'Quelques Natures servent aux calculs de l’outil, comme l’Écart de caisse ou la Recette d’espèces. Elles ne figurent pas au Plan de comptes, puisqu’elles ne se règlent pas, mais les états les montrent dès qu’elles servent.'
+			'Quelques Natures servent aux calculs de l’outil, comme l’Écart de caisse ou l’Ajustement. Elles ne figurent pas au Plan de comptes, puisqu’elles ne se règlent pas, mais les états les montrent dès qu’elles servent.'
 		]
 	},
 	{
@@ -172,7 +172,8 @@ export const ARTICLES: readonly Article[] = [
 			'Une Session suit une caisse pendant un évènement, de son Comptage d’ouverture à son Comptage final. Plusieurs caisses peuvent être ouvertes sur une même Action.',
 			'Tant qu’une Session est ouverte, toute Opération sur cette caisse s’y rattache, quel que soit l’écran de saisie. Après le Comptage final, le formulaire demande si la somme était encore dans la caisse : un transfert fait après le Comptage n’entre pas dans la recette.',
 			'La Recette d’espèces se calcule en addition posée : Comptage final, moins Fond de caisse, plus dépenses en espèces et transferts sortants, moins transferts entrants. Clôturer la Session l’enregistre dans l’Action, sans ressaisie.',
-			'Une erreur après la clôture ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
+			'À la clôture, vous choisissez la Nature de cette recette, Buvette ou Ventes par exemple. L’outil propose celle de la dernière Session de la même Action, sinon « Recette d’espèces ».',
+			'Une erreur après la clôture, de Comptage ou de Nature ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule en proposant la même Nature. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
 		]
 	},
 	{
@@ -400,7 +401,7 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Recette d’espèces',
 		ancre: 'recette-especes',
 		definition:
-			'Montant déduit à la clôture : Comptage final − Fond de caisse + dépenses en espèces + transferts sortants − transferts entrants.'
+			'Montant déduit à la clôture : Comptage final − Fond de caisse + dépenses en espèces + transferts sortants − transferts entrants. Elle s’enregistre sur la Nature choisie à la clôture de la Session.'
 	},
 	{
 		terme: 'Écart',

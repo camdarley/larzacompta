@@ -99,6 +99,9 @@ export function preparerCaisses(dossier: string) {
 	);
 	const groupeId = depots.parametrage.groupes()[0]!.id;
 	exiger(app.parametrage.creerNature(ctx, { libelle: 'Buvette', groupeId, neutre: false }));
+	exiger(
+		app.parametrage.creerNature(ctx, { libelle: 'Vente de gâteaux', groupeId, neutre: false })
+	);
 	const kermesse = exiger(
 		app.parametrage.creerAction(ctx, { libelle: 'Kermesse', groupeId, avecCaisse: true })
 	);

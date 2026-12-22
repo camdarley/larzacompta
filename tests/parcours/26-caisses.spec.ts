@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import Database from 'better-sqlite3';
 import { axeSansViolation, sansDefilementHorizontal } from './aides.ts';
 import { JETONS, preparerCaisses } from './aides-caisses.ts';
 import { demarrerServeur } from './aides-instance.ts';
@@ -290,6 +291,10 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 		await expect(page.getByRole('dialog')).toContainText(
 			euros('La Recette d’espèces de 297,90 € sera enregistrée pour la Kermesse.')
 		);
+		const nature = page.getByRole('dialog').getByLabel('Nature');
+		await expect(nature.locator('option:checked')).toHaveText('Recette d’espèces');
+		await expect(nature.locator('option', { hasText: 'Écart de caisse' })).toHaveCount(0);
+		await nature.selectOption({ label: 'Buvette' });
 		await ecran(page);
 		await page.getByRole('dialog').getByRole('button', { name: 'Clôturer la Session' }).click();
 		await expect(page.getByRole('button', { name: 'Clôturer la Session' })).toHaveCount(0);
@@ -331,8 +336,27 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 		await expect(page.getByRole('button', { name: 'Actions de la Session' })).toHaveCount(0);
 		await page.goto('/sessions/2');
 		await page.getByRole('button', { name: 'Clôturer la Session' }).click();
+		// La Nature de la clôture précédente revient.
+		await expect(
+			page.getByRole('dialog').getByLabel('Nature').locator('option:checked')
+		).toHaveText('Buvette');
+		// Désactivée pendant que la page est ouverte : le refus se dit, et la liste se relit.
+		const basculer = (id: string, actif: number) => {
+			const b = new Database(join(dossier, 'base.sqlite'));
+			b.prepare('UPDATE nature SET actif = ? WHERE id = ?').run(actif, id);
+			b.close();
+		};
+		const choix = page.getByRole('dialog').getByLabel('Nature');
+		await choix.selectOption({ label: 'Vente de gâteaux' });
+		const gateaux = await choix.inputValue();
+		basculer(gateaux, 0);
+		await page.getByRole('dialog').getByRole('button', { name: 'Clôturer la Session' }).click();
+		await expect(page.getByRole('dialog')).toContainText('est désactivée');
+		await expect(choix.locator('option', { hasText: 'Vente de gâteaux' })).toHaveCount(0);
+		await choix.selectOption({ label: 'Buvette' });
 		await page.getByRole('dialog').getByRole('button', { name: 'Clôturer la Session' }).click();
 		await expect(page.getByRole('button', { name: 'Clôturer la Session' })).toHaveCount(0);
+		await expect(page.getByText('Nature : Buvette')).toBeVisible();
 	});
 });
 

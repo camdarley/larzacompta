@@ -22,6 +22,7 @@ import {
 	vueSession,
 	type EcranComptage
 } from '#lib/domaine/caisse/vues.ts';
+import { choixNatureRecette } from '#lib/domaine/caisse/nature-recette.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import { cotesARattacher, rattachementsARevoir } from '#lib/domaine/caisse/saisie.ts';
@@ -31,7 +32,7 @@ import type { Compte } from '#lib/domaine/parametrage.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { annulerOperation, ecrireOperation } from '../operations/index.ts';
-import { brouillonCaisse, ecrireEcart, natureSysteme } from './ecart.ts';
+import { brouillonCaisse, ecrireEcart } from './ecart.ts';
 
 type SaisieComptage = {
 	coupures: CoupureJ[];
@@ -46,6 +47,9 @@ export type EntreeComptageCaisse = SaisieComptage & {
 	inventaire?: boolean;
 };
 export type EntreeComptageSession = SaisieComptage & { sessionId: number; corriger?: boolean };
+
+/** Absente : la Nature proposée. `null` : l'écran ne l'a pas demandée, il croyait la recette nulle. */
+export type EntreeCloture = { id: number; natureId?: number | null };
 
 export type ComptageEnregistre = { sessionId: number | null; ecart: Centimes };
 
@@ -325,9 +329,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 	};
 
 	/** C2, C5, C6 : la recette entre dans l'Action sans ressaisie. */
-	const casCloture: CasUsage<number, { recette: Centimes; operationId: number | null }> = {
+	const casCloture: CasUsage<EntreeCloture, { recette: Centimes; operationId: number | null }> = {
 		droit: 'cloturer_session',
-		faire(o, id) {
+		faire(o, { id, natureId }) {
 			const j = o.depots.operations.journal();
 			const session = sessionDe(j, id);
 			if (session === undefined) return echec('element_introuvable');
@@ -338,19 +342,29 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			const compte = caisseDe(j, session.compteId) as Compte;
 			const action = o.depots.parametrage.actions().find((a) => a.id === session.actionId);
 			let operationId: number | null = null;
+			let rangee = '';
 			if (termes.recette !== 0) {
+				const choix = choixNatureRecette(j, id, o.depots.parametrage.natures());
+				if (choix === null) return echec('association_absente');
+				if (natureId === null) {
+					return echec('saisie_invalide', { champs: { natureId: 'champ_requis' } });
+				}
+				const nature = choix.natures.find((n) => n.id === (natureId ?? choix.proposee));
+				if (nature === undefined) return echec('reference_inactive', { champ: 'natureId' });
+				rangee = `, en ${nature.libelle}`;
 				const cree = ecrireOperation(
 					o,
 					brouillonCaisse(compte.id, final.date, termes.recette, {
 						origine: 'recette_especes',
 						libelle: `Recette d’espèces, ${compte.libelle}`,
-						natureId: natureSysteme(o, 'recette_especes'),
+						natureId: nature.id,
 						actionId: session.actionId
 					}),
-					// O11 ne vise qu'une Ligne nouvelle : l'Action de la Session a pu être désactivée depuis.
+					// O11 ne vise qu'une Ligne nouvelle : l'Action de la Session, ou la Nature d'une Session
+					// rouverte, a pu être désactivée depuis.
 					{
 						existant: {
-							natureIds: [],
+							natureIds: [nature.id],
 							actionIds: session.actionId === null ? [] : [session.actionId]
 						}
 					}
@@ -364,7 +378,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				evenement: 'session.cloturee',
 				entiteType: 'session_caisse',
 				entiteId: id,
-				resume: `a clôturé la Session de ${compte.libelle}${pour}, avec une Recette d’espèces de ${formaterMontant(termes.recette)}.`
+				resume: `a clôturé la Session de ${compte.libelle}${pour}, avec une Recette d’espèces de ${formaterMontant(termes.recette)}${rangee}.`
 			});
 			return succes({ recette: termes.recette, operationId });
 		}
@@ -495,7 +509,8 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 	return {
 		compterCaisse: (ctx: Ctx, e: EntreeComptageCaisse) => executer(casComptageCaisse, ctx, e),
 		compterSession: (ctx: Ctx, e: EntreeComptageSession) => executer(casComptageSession, ctx, e),
-		cloturer: (ctx: Ctx, id: number) => executer(casCloture, ctx, id),
+		cloturer: (ctx: Ctx, id: number, natureId?: number | null) =>
+			executer(casCloture, ctx, { id, natureId }),
 		rouvrir: (ctx: Ctx, id: number) => executer(casReouverture, ctx, id),
 
 		liste(ctx: Ctx) {
@@ -515,9 +530,21 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 		},
 
 		session(ctx: Ctx, id: number) {
-			const r = lire(ctx, 'consulter_suivi', () =>
-				vueSession(depots.operations.journal(), noms(), id)
-			);
+			const r = lire(ctx, 'consulter_suivi', () => {
+				const j = depots.operations.journal();
+				const vue = vueSession(j, noms(), id);
+				if (vue === null) return null;
+				const natures = depots.parametrage.natures();
+				const demandee = vue.ouverte && vue.termes !== null && vue.termes.recette !== 0;
+				const recette = j.operations.find((op) => op.id === vue.recetteOperationId);
+				return {
+					...vue,
+					/** Nul : aucune recette à ranger. */
+					natureRecette: demandee ? choixNatureRecette(j, id, natures) : null,
+					/** Où la recette enregistrée est allée : le panneau de l'Opération ne le montre pas. */
+					recetteEn: natures.find((n) => n.id === recette?.lignes[0]?.natureId)?.libelle ?? null
+				};
+			});
 			if (!r.ok) return r;
 			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);
 		},
