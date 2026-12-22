@@ -29,12 +29,27 @@ test('l’identité s’enregistre et se lit dans la barre et le titre', async (
 	await expect(page.locator('aside').getByText('APE des Tilleuls')).toBeVisible();
 });
 
+test('trois onglets portent un nom de comptable, à la même adresse', async ({ page }) => {
+	for (const [nom, url] of [
+		['Trésorerie', '/reglages/comptes'],
+		['Plan de comptes', '/reglages/natures'],
+		['Groupes des états', '/reglages/groupes']
+	] as const) {
+		await page.goto('/reglages', { waitUntil: 'networkidle' });
+		const sections = page.getByRole('navigation', { name: 'Sections des Réglages' });
+		await sections.getByRole('link', { name: nom, exact: true }).click();
+		await expect(page).toHaveURL(new RegExp(`${url}$`));
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(nom);
+		await expect(page).toHaveTitle(new RegExp(`^${nom}, Réglages`));
+	}
+});
+
 test('chaque onglet a son URL et se parcourt aux flèches', async ({ page }) => {
 	await page.goto('/reglages', { waitUntil: 'networkidle' });
 	const sections = page.getByRole('navigation', { name: 'Sections des Réglages' });
 	await sections.getByRole('link', { name: 'Association' }).focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(sections.getByRole('link', { name: 'Comptes' })).toBeFocused();
+	await expect(sections.getByRole('link', { name: 'Trésorerie' })).toBeFocused();
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');

@@ -323,7 +323,9 @@ test('5.3 : sur téléphone, le dépliage reste complet jusqu’à la Pièce', a
 	await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test('5.4 : Compte de résultat, État de trésorerie, explication', async ({ page }) => {
+test('5.4 : Compte de résultat, État de trésorerie, sans tableau d’explication', async ({
+	page
+}) => {
 	await page.goto('/etats', { waitUntil: 'networkidle' });
 	const onglets = page.getByRole('navigation', { name: 'États' });
 	await expect(onglets.getByRole('link')).toHaveText([
@@ -344,14 +346,9 @@ test('5.4 : Compte de résultat, État de trésorerie, explication', async ({ pa
 	await expect(principal).toContainText('Ce que l’association attend');
 	await expect(principal).toContainText(/500,00/);
 	await expect(principal).toContainText(/75,00/);
-	for (const terme of [
-		'Résultat de l’Exercice',
-		'Lignes sur Exercices antérieurs',
-		'Natures neutres',
-		'Mouvements internes en transit'
-	]) {
-		await expect(principal.getByRole('link', { name: terme })).toBeVisible();
-	}
+	await expect(principal.getByRole('heading', { name: 'Chèques à remettre' })).toBeVisible();
+	await expect(principal).not.toContainText('Explication résultat et variation');
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await capturer(page, 'etats-tresorerie', '/etats/tresorerie');
 	await ecranAccessible(page, '/etats/tresorerie');
 });
@@ -395,6 +392,8 @@ test('5.5 : le Document d’AG, provisoire, balisé, sans terme interdit', async
 	]) {
 		expect(texte).toContain(attendu);
 	}
+	expect(texte).not.toContain('Explication résultat');
+	expect(texte).not.toContain('a rapporté et coûté');
 	expect(texte).not.toMatch(INTERDITS);
 	const brut = Buffer.from(pdf).toString('latin1');
 	expect(brut).toContain('/Lang (fr-FR)');

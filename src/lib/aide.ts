@@ -7,7 +7,8 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Préparer son cahier',
 		paragraphes: [
 			'L’assistant de démarrage décrit votre association, vos Comptes et leurs soldes de départ, vos Natures et vos Actions, puis les sommes encore dues de l’année passée. Vous pouvez le quitter et le reprendre : il repart où vous en étiez.',
-			'Les soldes de départ se lisent sur le relevé de la fin de l’Exercice précédent. Une caisse se compte à la main.'
+			'Les soldes de départ se lisent sur le relevé de la fin de l’Exercice précédent. Une caisse se compte à la main.',
+			'Vos listes se retrouvent ensuite dans les Réglages : vos Comptes sous « Trésorerie », vos Natures sous « Plan de comptes », vos Groupes sous « Groupes des états ».'
 		]
 	},
 	{
@@ -260,7 +261,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		id: 'compte-de-resultat',
 		titre: 'Compte de résultat',
 		paragraphes: [
-			'Il dit ce que l’Exercice a rapporté et coûté, Groupe par Groupe, dans l’ordre choisi dans les Réglages. Une dépense remboursée vient en moins des Dépenses, pas en Recettes.',
+			'Il dit ce que l’Exercice a rapporté et coûté, Groupe par Groupe, dans l’ordre choisi dans Réglages, Groupes des états. Une dépense remboursée vient en moins des Dépenses, pas en Recettes.',
 			'Une Ligne compte toujours dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année.',
 			'Comparer à ajoute une colonne de résultat par Exercice choisi, sur ordinateur. Une Action absente d’une année y reste vide : elle n’a rien coûté ni rapporté, elle n’existait pas. Un Exercice clôturé se compare avec le paramétrage de sa clôture. Les exports portent les mêmes colonnes.'
 		]
@@ -270,7 +271,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'État de trésorerie',
 		paragraphes: [
 			'Il donne, pour chaque Compte, le solde de départ, le solde de fin et leur variation, avec les totaux des Créances et Dettes à la fin de l’Exercice.',
-			'La trésorerie ne bouge pas toujours du résultat : l’Explication résultat et variation le détaille, avec les Lignes sur Exercices antérieurs, les sommes neutres et les Mouvements internes à cheval sur deux Exercices. Si une différence restait sans explication, l’état le signalerait.'
+			'La trésorerie ne bouge pas toujours autant que le résultat : une somme de l’an passé réglée cette année, une somme neutre pas encore rendue ou un virement à cheval sur deux Exercices suffit. L’outil vérifie que les deux se raccordent. Sinon, un bandeau le dit en haut de l’état.'
 		]
 	},
 	{
@@ -318,7 +319,7 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Exercice',
 		ancre: 'exercice',
 		definition:
-			'Période comptable, ici du 1er septembre au 31 août. Ouvert ou clôturé. Un Exercice antérieur peut n’exister que comme repère, sans Opérations.'
+			'Période comptable de douze mois, qui commence au mois choisi pour votre association. Ouvert ou clôturé. Un Exercice antérieur peut n’exister que comme repère, sans Opérations.'
 	},
 	{
 		terme: 'Compte',
@@ -497,7 +498,7 @@ export const RACCOURCIS_POINTAGE: readonly { touche: string; effet: string }[] =
 /** Pour un·e successeur·e : l'année racontée dans l'ordre (UJ-4). */
 export const PREMIERE_ANNEE: readonly { titre: string; texte: string }[] = [
 	{
-		titre: 'En septembre',
+		titre: 'En début d’Exercice',
 		texte:
 			'Regardez le Tableau de contrôle : il dit où en sont les Comptes. Le Journal raconte ce qui s’est passé avant vous.'
 	},

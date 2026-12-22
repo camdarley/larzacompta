@@ -15,7 +15,7 @@ export type FiltresRecherche = {
 	natureId?: number;
 	actionId?: number;
 	piece?: 'avec' | 'sans';
-	/** Mouvements internes seuls : un terme de l'explication résultat et variation. */
+	/** Mouvements internes seuls : `?internes=1`. */
 	internes?: boolean;
 	/** Liste déjà calculée : les Opérations anciennes de la tuile `À faire`. */
 	ids?: readonly number[];

@@ -6,7 +6,7 @@
 
 	type Props = {
 		titre: string;
-		/** Complète le titre de l'onglet : « Comptes, Réglages ». */
+		/** Complète le titre de l'onglet : « Trésorerie, Réglages ». */
 		contexte?: string;
 		/** Précède le titre dans l'onglet, quand une page en a plusieurs : « Toutes, Pièces ». */
 		onglet?: string;

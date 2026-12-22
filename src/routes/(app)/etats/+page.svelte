@@ -77,7 +77,7 @@
 	</div>
 
 	{#if anterieurs.length > 0}
-		<section id="anterieurs" class="anterieurs" aria-labelledby="titre-anterieurs">
+		<section class="anterieurs" aria-labelledby="titre-anterieurs">
 			<h2 id="titre-anterieurs" class="t-heading">Sur Exercices antérieurs</h2>
 			<p class="t-muted">
 				Ces sommes ont bougé la trésorerie cette année, sans compter dans son résultat.

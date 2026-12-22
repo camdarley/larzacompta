@@ -118,16 +118,31 @@ describe('modèles de document', () => {
 			-140_00
 		]);
 		expect(m.sections[1]?.titre).toBe('Sur Exercices antérieurs');
+		// La phrase d’aide quitte le Document d’AG, pas cet état.
+		expect(m.sections[0]?.phrases).toEqual(['Ce que l’Exercice a rapporté et coûté, par Groupe.']);
 	});
 
-	it('Trésorerie : Comptes, restes dus et explication ligne par ligne', () => {
+	it('Trésorerie : Comptes et restes dus, sans tableau d’explication', () => {
 		const m = modeleTresorerie(t, E2026, 'APE fictive');
-		expect(m.sections.map((s) => s.titre)).toEqual([
-			'État de trésorerie',
-			'Créances et Dettes',
-			'Explication résultat et variation'
-		]);
-		expect(m.sections[2]?.tableau?.rangees.at(-1)?.total).toBe(true);
+		expect(m.sections.map((s) => s.titre)).toEqual(['État de trésorerie', 'Créances et Dettes']);
+	});
+
+	it('un résultat et une trésorerie qui ne concordent pas se disent dans l’état et le Document d’AG', () => {
+		const fausse = {
+			...t,
+			anomalies: [{ code: 'anomalie_equation' as const, details: { difference: c(1_00) } }]
+		};
+		const ag = modeleDocumentAg({
+			exercice: E2026,
+			association: 'APE fictive',
+			resultat: cr,
+			tresorerie: fausse,
+			cartes: []
+		});
+		for (const m of [modeleTresorerie(fausse, E2026, 'APE fictive'), ag]) {
+			const phrases = m.sections.flatMap((s) => s.phrases);
+			expect(phrases.some((p) => /diffèrent de 1,00/.test(p))).toBe(true);
+		}
 	});
 
 	it('Actions : les Lignes sans Action à part, et une Action seule', () => {
@@ -157,9 +172,10 @@ describe('modèles de document', () => {
 			'Sur Exercices antérieurs',
 			'État de trésorerie',
 			'Créances et Dettes',
-			'Explication résultat et variation',
 			'Écarts restants'
 		]);
+		expect(sans.sections[0]?.phrases).toEqual(['Du 1er septembre 2026 au 31 août 2027.']);
+		expect(sans.sections[0]?.tableau?.rangees.length).toBeGreaterThan(1);
 		expect(sans.sections.at(-1)?.phrases[0]).toContain('Aucun Écart');
 		const avecEcart = journal({
 			...j,

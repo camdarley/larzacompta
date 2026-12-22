@@ -311,3 +311,18 @@ describe('ape verifier', () => {
 		expect(v.some((x) => x.message === 'Clôture introuvable.')).toBe(true);
 	});
 });
+
+describe('empreinte figée', () => {
+	/**
+	 * Relevée sur la version 1.1.0 (AD-27). Si elle change sans que le jeu fictif ait changé,
+	 * des comptes justes échoueront à la mise à jour : corriger le code, jamais cette valeur.
+	 * Si le jeu fictif change, la relever de nouveau avec le code d'avant.
+	 */
+	it('ne change pas d’une version à l’autre', () => {
+		const { i, e } = anneeTerminee();
+		valeur(cloturer(i, e.id));
+		expect(i.app.socle.depots.exercices.cloture(e.id)!.empreinte).toBe(
+			'a590dcafb5289e71127dcbf327a216bf47ae50512ebf34c82ec1197537b7b22d'
+		);
+	});
+});

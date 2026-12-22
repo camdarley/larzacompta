@@ -1,14 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import {
-		centimes,
-		formaterMontant,
-		formaterMontantSigne,
-		type Centimes
-	} from '#lib/domaine/montant.ts';
+	import { formaterMontant, formaterMontantSigne } from '#lib/domaine/montant.ts';
 	import AideTerme from '#lib/ui/AideTerme.svelte';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
-	import CalculPose from '#lib/ui/CalculPose.svelte';
 	import EnTete from '#lib/ui/EnTete.svelte';
 	import Exporter from '#lib/ui/etats/Exporter.svelte';
 	import Tableau from '#lib/ui/Tableau.svelte';
@@ -19,18 +13,8 @@
 	const lien = (href: string) => {
 		const choisi = page.url.searchParams.get('exercice');
 		if (!choisi) return href;
-		const [chemin, reste] = href.split('#');
-		const lie = (chemin as string).includes('?') ? '&' : '?';
-		const ancre = reste ? `#${reste}` : '';
-		return `${chemin}${lie}exercice=${encodeURIComponent(choisi)}${ancre}`;
+		return `${href}?exercice=${encodeURIComponent(choisi)}`;
 	};
-
-	const terme = (libelle: string, montant: Centimes, href: string) => ({
-		libelle,
-		montant: centimes(Math.abs(montant)),
-		signe: (montant < 0 ? '−' : '+') as '+' | '−',
-		href: lien(href)
-	});
 </script>
 
 <EnTete
@@ -102,7 +86,10 @@
 				</div>
 			</dl>
 			<a class="lien-cible" href={lien('/creances-dettes')}>Voir le détail</a>
-			<h2 id="titre-cheques" class="t-heading suite">
+		</section>
+
+		<section aria-labelledby="titre-cheques">
+			<h2 id="titre-cheques" class="t-heading">
 				<AideTerme ancre="cheque-recu">Chèques à remettre</AideTerme>
 			</h2>
 			<p class="t-muted">Reçus et comptés dans la trésorerie, pas encore déposés.</p>
@@ -114,37 +101,10 @@
 			</dl>
 			<a class="lien-cible" href={lien('/cheques')}>Voir les chèques</a>
 		</section>
-
-		<section aria-labelledby="titre-explication">
-			<h2 id="titre-explication" class="t-heading">Explication résultat et variation</h2>
-			<p class="t-muted">Pourquoi la trésorerie n’a pas bougé exactement du résultat.</p>
-			<CalculPose
-				termes={[
-					{
-						libelle: 'Résultat de l’Exercice',
-						montant: t.explication.resultat,
-						href: lien('/etats')
-					},
-					terme('Lignes sur Exercices antérieurs', t.explication.anterieures, '/etats#anterieurs'),
-					terme(
-						'Natures neutres',
-						t.explication.neutres,
-						data.natureNeutre === null ? '/operations' : `/operations?nature=${data.natureNeutre}`
-					),
-					terme('Mouvements internes en transit', t.explication.transit, '/operations?internes=1')
-				]}
-				totalLibelle="Variation de trésorerie"
-				total={t.explication.variation}
-			/>
-		</section>
 	</div>
 {/if}
 
 <style>
-	.suite {
-		margin-top: var(--espace-5);
-	}
-
 	.chiffre {
 		font-variant-numeric: tabular-nums lining-nums;
 		text-align: right;
@@ -164,11 +124,11 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--espace-5);
-		align-items: start;
 	}
 
 	section {
 		display: grid;
+		align-content: start;
 		gap: var(--espace-2);
 		padding: var(--espace-4);
 		border: 1px solid var(--border);

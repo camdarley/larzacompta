@@ -14,10 +14,10 @@
 
 	const onglets = [
 		{ libelle: 'Association', href: '/reglages' },
-		{ libelle: 'Comptes', href: '/reglages/comptes' },
-		{ libelle: 'Natures', href: '/reglages/natures' },
+		{ libelle: 'Trésorerie', href: '/reglages/comptes' },
+		{ libelle: 'Plan de comptes', href: '/reglages/natures' },
 		{ libelle: 'Actions', href: '/reglages/actions' },
-		{ libelle: 'Groupes', href: '/reglages/groupes' },
+		{ libelle: 'Groupes des états', href: '/reglages/groupes' },
 		{ libelle: 'Accès', href: '/reglages/acces' },
 		{ libelle: 'Exercices', href: '/reglages/exercices' },
 		{ libelle: 'Sauvegardes', href: '/reglages/sauvegardes' },

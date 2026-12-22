@@ -10,7 +10,7 @@
 <EtatVide
 	icone={Landmark}
 	titre="Aucun Compte à pointer"
-	phrase="Seuls les Comptes banque et épargne se pointent. Ajoutez-en un dans les Réglages."
+	phrase="Seuls les Comptes banque et épargne se pointent. Ajoutez-en un dans Réglages, Trésorerie."
 >
 	{#snippet action()}
 		<Bouton href="/reglages/comptes">Ouvrir les Comptes</Bouton>

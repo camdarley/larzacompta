@@ -103,14 +103,15 @@ const rangeeTotal = (libelle: string, t: Totaux): RangeeDocument => ({
 
 const phrasesAnomalies = (anomalies: readonly Anomalie[]) => anomalies.map(messageAnomalie);
 
-function sectionsResultat(cr: CompteDeResultat, detail: boolean): SectionDocument[] {
+function sectionsResultat(
+	cr: CompteDeResultat,
+	detail: boolean,
+	phrases: readonly string[] = []
+): SectionDocument[] {
 	const sections: SectionDocument[] = [
 		{
 			titre: 'Compte de résultat',
-			phrases: [
-				'Ce que l’Exercice a rapporté et coûté, par Groupe.',
-				...phrasesAnomalies(cr.anomalies)
-			],
+			phrases: [...phrases, ...phrasesAnomalies(cr.anomalies)],
 			tableau: {
 				legende: 'Compte de résultat',
 				colonnes: COLONNES_RESULTAT,
@@ -140,7 +141,6 @@ function sectionsTresorerie(t: EtatTresorerie): SectionDocument[] {
 		cellules: [libelle, { montant, signe }],
 		niveau: 0
 	});
-	const x = t.explication;
 	return [
 		{
 			titre: 'État de trésorerie',
@@ -190,26 +190,6 @@ function sectionsTresorerie(t: EtatTresorerie): SectionDocument[] {
 					ligne('Ce que l’association attend', t.creances),
 					ligne('Ce que l’association doit', t.dettes),
 					ligne('Chèques à remettre, déjà comptés dans la trésorerie', t.chequesARemettre)
-				]
-			}
-		},
-		{
-			titre: 'Explication résultat et variation',
-			phrases: ['Pourquoi la trésorerie n’a pas bougé exactement du résultat.'],
-			tableau: {
-				legende: 'Explication résultat et variation',
-				colonnes: [colonne('Terme', false), colonne('Montant')],
-				rangees: [
-					ligne('Résultat de l’Exercice', x.resultat, true),
-					ligne('Lignes sur Exercices antérieurs', x.anterieures, true),
-					ligne('Natures neutres', x.neutres, true),
-					ligne('Mouvements internes en transit', x.transit, true),
-					{
-						cellules: ['Variation de trésorerie', { montant: x.variation, signe: true }],
-						niveau: 0,
-						fort: true,
-						total: true
-					}
 				]
 			}
 		}
@@ -282,7 +262,10 @@ export function modeleCompteDeResultat(
 	comparaison: Comparaison | null = null
 ): ModeleDocument {
 	const base = entete('Compte de résultat', 'compte-de-resultat', e, association);
-	if (comparaison === null) return { ...base, sections: sectionsResultat(cr, true) };
+	if (comparaison === null) {
+		const phrases = ['Ce que l’Exercice a rapporté et coûté, par Groupe.'];
+		return { ...base, sections: sectionsResultat(cr, true, phrases) };
+	}
 	return {
 		...base,
 		nomFichier: `${base.nomFichier}-comparaison`,
@@ -410,15 +393,11 @@ export function modeleDocumentAg(d: EntreeDocumentAg): ModeleDocument {
 		e.debut && e.fin
 			? `Du ${formaterDateLongue(e.debut as DateCivile)} au ${formaterDateLongue(e.fin as DateCivile)}.`
 			: '';
-	const [resultat, ...suite] = sectionsResultat(d.resultat, false);
+	const phrases = periode ? [periode] : [];
 	return {
 		...entete('Document d’assemblée générale', 'document-ag', e, d.association),
 		sections: [
-			{
-				...(resultat as SectionDocument),
-				phrases: [periode, ...(resultat as SectionDocument).phrases].filter(Boolean)
-			},
-			...suite,
+			...sectionsResultat(d.resultat, false, phrases),
 			...sectionsTresorerie(d.tresorerie),
 			sectionEcarts(d.cartes)
 		]
