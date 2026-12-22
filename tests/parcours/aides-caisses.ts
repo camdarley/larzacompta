@@ -15,6 +15,7 @@ import {
 	appliquerMigrations,
 	chargerMigrations
 } from '../../src/lib/server/infra/sqlite/migrateur.ts';
+import { GROUPES_SEULS } from '../jeux/groupes.ts';
 
 export const JETONS = {
 	tresorier: 'session-fictive-tresorerie-caisses',
@@ -73,6 +74,7 @@ export function preparerCaisses(dossier: string) {
 			mentionsFacture: ''
 		})
 	);
+	exiger(app.parametrage.appliquerListeType(ctx, GROUPES_SEULS));
 	const aujourdhui = instantVersDate(maintenant);
 	const annee = anneeExerciceDe(aujourdhui, 9);
 	exiger(

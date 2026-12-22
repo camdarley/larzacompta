@@ -50,7 +50,6 @@ const ECRANS: [string, string][] = [
 	['acces', '/reglages/acces'],
 	['acces-nouveau', '/reglages/acces?acces=nouveau'],
 	['exercices', '/reglages/exercices'],
-	['nature-systeme', '/reglages/natures?nature=1'],
 	['refus', '/page-inconnue'],
 	['bienvenue-1', '/bienvenue?etape=1'],
 	['bienvenue-2', '/bienvenue?etape=2'],

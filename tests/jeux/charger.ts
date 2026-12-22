@@ -16,6 +16,7 @@ import { ouvrirBase } from '#lib/server/infra/sqlite/connexion.ts';
 import { appliquerMigrations, chargerMigrations } from '#lib/server/infra/sqlite/migrateur.ts';
 import { JEU_COMPLET, PARAMETRES, saisiesFictives, type Reperes } from './exercice-fictif.ts';
 import { ofxCp1252, ofxTexte, type LigneOfx } from './releve-fictif.ts';
+import { GROUPES_SEULS } from './groupes.ts';
 
 const c = centimes;
 
@@ -80,6 +81,7 @@ export function chargerJeu(app: Application, ctx: Ctx): JeuCharge {
 			mentionsFacture: ''
 		})
 	);
+	exiger(app.parametrage.appliquerListeType(ctx, GROUPES_SEULS));
 	// FR-40 : l'année s'ouvre depuis une Balance au 1er septembre.
 	exiger(
 		app.exercices.demarrer(ctx, {

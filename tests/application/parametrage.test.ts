@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { centimes } from '#lib/domaine/montant.ts';
 import { banc, type Banc } from './aides/app.ts';
+import { GROUPES_SEULS, poserGroupesAvant12 } from '../jeux/groupes.ts';
 
 let b: Banc;
 let p: Banc['app']['parametrage'];
@@ -42,16 +43,10 @@ describe('association', () => {
 		expect(b.journal().at(-1)?.resume).toBe('a modifié l’identité de l’association.');
 	});
 
-	it('pose les Groupes par défaut et les Natures système dès la création', () => {
+	it('ne pose que les Natures de l’outil et leur Groupe à la création', () => {
 		pret();
-		expect(valeur(p.groupes(b.ctx())).map((g) => g.libelle)).toEqual([
-			'Évènements',
-			'Subventions',
-			'Produits financiers',
-			'Fonctionnement',
-			'Communes',
-			'Élémentaire',
-			'Maternelle'
+		expect(valeur(p.groupes(b.ctx())).map((g) => [g.libelle, g.porteOutil])).toEqual([
+			['Fonctionnement', true]
 		]);
 		const natures = valeur(p.natures(b.ctx()));
 		expect(natures.map((n) => n.codeSysteme).sort()).toEqual([
@@ -164,7 +159,10 @@ describe('Comptes', () => {
 });
 
 describe('Natures, Actions, Groupes', () => {
-	beforeEach(pret);
+	beforeEach(() => {
+		pret();
+		valeur(p.appliquerListeType(b.ctx(), GROUPES_SEULS));
+	});
 
 	it('chaque Nature et chaque Action a un Groupe existant', () => {
 		const r = p.creerNature(b.ctx(), { libelle: 'Transport', groupeId: 999, neutre: false });
@@ -270,6 +268,15 @@ describe('Natures, Actions, Groupes', () => {
 		expect(!occupe.ok && occupe.erreur.code).toBe('groupe_utilise');
 	});
 
+	it('dit qu’un nom sert déjà à l’outil, puisqu’il ne se voit pas dans la liste', () => {
+		const e = { groupeId: groupe('Fonctionnement'), neutre: false };
+		const r = p.creerNature(b.ctx(), { ...e, libelle: 'écart de caisse' });
+		expect(!r.ok && r.erreur.code).toBe('libelle_reserve');
+		const id = valeur(p.creerNature(b.ctx(), { ...e, libelle: 'Divers' }));
+		const m = p.modifierNature(b.ctx(), { ...e, id, libelle: 'Ajustement' });
+		expect(!m.ok && m.erreur.code).toBe('libelle_reserve');
+	});
+
 	it('refuse un libellé pris', () => {
 		const r = p.creerGroupe(b.ctx(), 'fonctionnement');
 		expect(!r.ok && r.erreur.code).toBe('libelle_deja_utilise');
@@ -278,12 +285,23 @@ describe('Natures, Actions, Groupes', () => {
 
 describe('liste type', () => {
 	beforeEach(pret);
+	const RIEN = { groupes: [], natures: [], actions: [] };
+	const noms = () => valeur(p.groupes(b.ctx())).map((g) => g.libelle);
+	const groupeDe = (e: { groupeId: number } | undefined) =>
+		valeur(p.groupes(b.ctx())).find((g) => g.id === e?.groupeId)?.libelle;
 
-	it('ne crée que ce qui est coché, en plus des Natures système', () => {
+	it('ne crée que ce qui est coché, en plus des Natures de l’outil', () => {
 		const r = valeur(
-			p.appliquerListeType(b.ctx(), { natures: ['Transport'], actions: ['Kermesse'] })
+			p.appliquerListeType(b.ctx(), {
+				groupes: ['Évènements'],
+				natures: ['Transport'],
+				actions: ['Kermesse']
+			})
 		);
-		expect(r).toEqual({ natures: 1, actions: 1 });
+		expect(r).toEqual({ groupes: 1, natures: 1, actions: 1 });
+		expect(b.journal().at(-1)?.resume).toBe(
+			'a appliqué la liste type : 1 Groupe, 1 Nature, 1 Action.'
+		);
 		const natures = valeur(p.natures(b.ctx()));
 		expect(natures).toHaveLength(5);
 		expect(natures.find((n) => n.libelle === 'Transport')?.codeSysteme).toBeNull();
@@ -291,25 +309,118 @@ describe('liste type', () => {
 		expect(valeur(p.actions(b.ctx()))[0]?.avecCaisse).toBe(true);
 	});
 
-	it('tout décoché : les Natures système et leur Groupe restent', () => {
-		valeur(p.appliquerListeType(b.ctx(), { natures: [], actions: [] }));
+	it('range les Groupes cochés dans l’ordre de la liste, Fonctionnement à sa place', () => {
+		valeur(
+			p.appliquerListeType(b.ctx(), {
+				...RIEN,
+				groupes: ['Communes', 'Subventions', 'Évènements', 'Produits financiers']
+			})
+		);
+		expect(noms()).toEqual([
+			'Évènements',
+			'Subventions',
+			'Produits financiers',
+			'Fonctionnement',
+			'Communes'
+		]);
+	});
+
+	it('tout décoché : les Natures de l’outil et leur Groupe restent', () => {
+		valeur(p.appliquerListeType(b.ctx(), RIEN));
 		expect(
 			valeur(p.natures(b.ctx()))
 				.map((n) => n.codeSysteme)
 				.sort()
 		).toEqual(['ajustement', 'ecart_caisse', 'recette_especes', 'somme_a_rendre']);
-		expect(valeur(p.groupes(b.ctx())).map((g) => g.libelle)).toContain('Fonctionnement');
+		expect(noms()).toEqual(['Fonctionnement']);
+	});
+
+	it('range ailleurs un élément dont le Groupe n’est pas coché', () => {
+		const choix = { natures: ['Buvette'], actions: ['Sortie scolaire'] };
+		valeur(p.appliquerListeType(b.ctx(), { ...choix, groupes: [] }));
+		expect(noms()).toEqual(['Fonctionnement']);
+		expect(groupeDe(valeur(p.natures(b.ctx())).find((n) => n.libelle === 'Buvette'))).toBe(
+			'Fonctionnement'
+		);
+		expect(groupeDe(valeur(p.actions(b.ctx()))[0])).toBe('Fonctionnement');
+
+		valeur(
+			p.appliquerListeType(b.ctx(), {
+				groupes: ['Évènements'],
+				natures: [],
+				actions: ['Sortie des petits']
+			})
+		);
+		const petits = valeur(p.actions(b.ctx())).find((a) => a.libelle === 'Sortie des petits');
+		expect(groupeDe(petits)).toBe('Évènements');
 	});
 
 	it('s’applique deux fois sans doublon, et ignore l’inconnu', () => {
-		valeur(p.appliquerListeType(b.ctx(), { natures: ['Transport', 'Inconnue'], actions: [] }));
-		const r = valeur(p.appliquerListeType(b.ctx(), { natures: ['Transport'], actions: [] }));
-		expect(r.natures).toBe(0);
+		const choix = { groupes: ['Évènements', 'Inconnu'], natures: ['Transport'], actions: [] };
+		valeur(p.appliquerListeType(b.ctx(), choix));
+		expect(valeur(p.appliquerListeType(b.ctx(), choix))).toEqual({
+			groupes: 0,
+			natures: 0,
+			actions: 0
+		});
+		expect(noms()).toEqual(['Évènements', 'Fonctionnement']);
+	});
+
+	it('range une création à la volée comme la liste type', () => {
+		valeur(p.appliquerListeType(b.ctx(), { ...RIEN, groupes: ['Subventions'] }));
+		valeur(p.renommerGroupe(b.ctx(), groupe('Fonctionnement'), 'Vie associative'));
+		valeur(p.creerNatureVolee(b.ctx(), 'Reprographie'));
+		valeur(p.creerActionVolee(b.ctx(), 'Carnaval'));
+		const nature = valeur(p.natures(b.ctx())).find((n) => n.libelle === 'Reprographie');
+		expect(groupeDe(nature)).toBe('Vie associative');
+		expect(groupeDe(valeur(p.actions(b.ctx()))[0])).toBe('Vie associative');
+
+		valeur(p.creerGroupe(b.ctx(), 'Évènements'));
+		valeur(p.creerActionVolee(b.ctx(), 'Vide-grenier'));
+		const action = valeur(p.actions(b.ctx())).find((a) => a.libelle === 'Vide-grenier');
+		expect(groupeDe(action)).toBe('Évènements');
+	});
+
+	it('n’ajoute un Groupe qu’à la fin quand la liste a déjà vécu', () => {
+		valeur(p.creerGroupe(b.ctx(), 'Tiers-lieu'));
+		valeur(p.appliquerListeType(b.ctx(), { ...RIEN, groupes: ['Évènements'] }));
+		expect(noms()).toEqual(['Fonctionnement', 'Tiers-lieu', 'Évènements']);
 	});
 
 	it('exige une association décrite', () => {
 		const vide = banc();
-		const r = vide.app.parametrage.appliquerListeType(vide.ctx(), { natures: [], actions: [] });
+		const r = vide.app.parametrage.appliquerListeType(vide.ctx(), RIEN);
 		expect(!r.ok && r.erreur.code).toBe('association_absente');
+	});
+});
+
+describe('instance installée avant la 1.2.0', () => {
+	beforeEach(() => {
+		poserGroupesAvant12(b.app.socle.depots.parametrage);
+		pret();
+	});
+	const etat = () => [valeur(p.groupes(b.ctx())), valeur(p.natures(b.ctx()))];
+
+	it('enregistrer l’identité n’ajoute ni ne retire rien', () => {
+		valeur(p.renommerGroupe(b.ctx(), groupe('Fonctionnement'), 'Vie associative'));
+		valeur(p.renommerGroupe(b.ctx(), groupe('Communes'), 'Villages'));
+		valeur(p.supprimerGroupe(b.ctx(), groupe('Maternelle')));
+		const avant = etat();
+		pret();
+		expect(etat()).toEqual(avant);
+	});
+
+	it('repasser par l’assistant reconnaît Fonctionnement, même renommé', () => {
+		valeur(p.renommerGroupe(b.ctx(), groupe('Fonctionnement'), 'Vie associative'));
+		const id = groupe('Vie associative');
+		valeur(
+			p.appliquerListeType(b.ctx(), {
+				groupes: ['Fonctionnement'],
+				natures: ['Transport'],
+				actions: []
+			})
+		);
+		expect(groupe('Fonctionnement')).toBeUndefined();
+		expect(valeur(p.natures(b.ctx())).find((n) => n.libelle === 'Transport')?.groupeId).toBe(id);
 	});
 });

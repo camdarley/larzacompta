@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { ETAPE_ASSISTANT_SOMMES, ETAPE_ASSISTANT_TERMINE } from '#lib/domaine/assistant.ts';
 import { dateDeReprise } from '#lib/domaine/creances/index.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
-import { ACTIONS_TYPE, NATURES_TYPE } from '#lib/domaine/liste-type.ts';
+import { proposerListeType } from '#lib/domaine/liste-type.ts';
 import { fonctionLivree } from '#lib/fonctions.ts';
 import { schemaLigneCompte } from '#lib/schemas/assistant.ts';
 import { schemaReprise } from '#lib/schemas/creances.ts';
@@ -34,6 +34,7 @@ export function load({ locals, url }) {
 	const mois = association?.moisDebutExercice ?? 9;
 	const exercices = exiger(app.exercices.lister(ctx));
 	const reprise = dateDeReprise(exercices);
+	const listeActions = exiger(app.parametrage.actions(ctx));
 	return {
 		association,
 		atteinte,
@@ -44,11 +45,15 @@ export function load({ locals, url }) {
 		exercices,
 		dateReprise: reprise,
 		sommes: reprise ? exiger(app.creances.reprises(ctx, reprise)) : [],
-		actions: exiger(app.parametrage.actions(ctx)).map(({ id, libelle }) => ({ id, libelle })),
-		naturesExistantes: exiger(app.parametrage.natures(ctx)).map((n) => n.libelle),
-		actionsExistantes: exiger(app.parametrage.actions(ctx)).map((a) => a.libelle),
-		naturesType: NATURES_TYPE,
-		actionsType: ACTIONS_TYPE,
+		actions: listeActions.map(({ id, libelle }) => ({ id, libelle })),
+		listeType: proposerListeType(
+			{
+				groupes: exiger(app.parametrage.groupes(ctx)),
+				natures: exiger(app.parametrage.natures(ctx)),
+				actions: listeActions
+			},
+			atteinte >= ETAPE_ASSISTANT_SOMMES
+		),
 		suites: {
 			importer: fonctionLivree('pointage'),
 			saisir: fonctionLivree('operations')
@@ -123,11 +128,15 @@ export const actions = {
 		const app = application();
 		const ctx = app.ctx(locals.acces);
 		const r = app.parametrage.appliquerListeType(ctx, {
+			groupes: textes('groupe'),
 			natures: textes('nature'),
 			actions: textes('action')
 		});
 		if (!r.ok) return refus(r.erreur);
-		exiger(app.parametrage.definirEtapeAssistant(ctx, ETAPE_ASSISTANT_SOMMES));
+		// Repasser ici ne rouvre pas un assistant déjà terminé.
+		if ((app.parametrage.association()?.etapeAssistant ?? 1) < ETAPE_ASSISTANT_SOMMES) {
+			exiger(app.parametrage.definirEtapeAssistant(ctx, ETAPE_ASSISTANT_SOMMES));
+		}
 		redirect(303, `/bienvenue?etape=${ETAPE_ASSISTANT_SOMMES}`);
 	},
 	/** Une somme reprise reste sur l'écran : on en ajoute une autre, ou on termine. */

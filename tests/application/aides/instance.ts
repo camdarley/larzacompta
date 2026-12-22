@@ -1,6 +1,7 @@
 import { centimes } from '#lib/domaine/montant.ts';
 import type { EntreeOperation } from '#lib/server/application/operations/index.ts';
 import { banc } from './app.ts';
+import { GROUPES_SEULS } from '../../jeux/groupes.ts';
 
 export function valeur<T>(r: { ok: true; valeur: T } | { ok: false; erreur: { code: string } }): T {
 	if (!r.ok) throw new Error(r.erreur.code);
@@ -19,6 +20,7 @@ export function instancePrete() {
 			mentionsFacture: ''
 		})
 	);
+	valeur(b.app.parametrage.appliquerListeType(ctx, GROUPES_SEULS));
 	valeur(
 		b.app.exercices.demarrer(ctx, {
 			anneeDebut: 2026,

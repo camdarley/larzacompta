@@ -12,7 +12,8 @@ export function load({ locals }) {
 	const app = application();
 	const ctx = app.ctx(locals.acces);
 	return {
-		natures: exiger(app.parametrage.natures(ctx)),
+		// Les Natures de l'outil ne se règlent pas : elles ne se lisent que dans les états.
+		natures: exiger(app.parametrage.natures(ctx)).filter((n) => n.codeSysteme === null),
 		groupes: exiger(app.parametrage.groupes(ctx))
 	};
 }

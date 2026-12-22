@@ -13,6 +13,7 @@ import { creerFichiers } from '#lib/server/infra/fichiers/index.ts';
 import { ouvrirBase } from '#lib/server/infra/sqlite/connexion.ts';
 import { appliquerMigrations, chargerMigrations } from '#lib/server/infra/sqlite/migrateur.ts';
 import { COMPTES_FICTIFS } from './charger.ts';
+import { GROUPES_SEULS } from './groupes.ts';
 
 const c = centimes;
 const ANNEES = 10;
@@ -60,6 +61,7 @@ export function chargerVolume(dossier: string) {
 			mentionsFacture: ''
 		})
 	);
+	exiger(app.parametrage.appliquerListeType(ctx, GROUPES_SEULS));
 	exiger(
 		app.exercices.demarrer(ctx, {
 			anneeDebut: DEBUT,

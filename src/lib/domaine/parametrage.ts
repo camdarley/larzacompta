@@ -83,6 +83,18 @@ export function libelleDisponible(
 	return pris ? echec('libelle_deja_utilise', { champ: 'libelle' }) : succes(libelle);
 }
 
+/** Une Nature de l'outil ne se voit pas dans les Réglages : son nom pris a son propre message. */
+export function libelleNatureDisponible(
+	libelle: string,
+	natures: readonly Pick<Nature, 'id' | 'libelle' | 'codeSysteme'>[],
+	sauf?: number
+): Resultat<string> {
+	const reserve = natures.some((n) => n.codeSysteme !== null && memeLibelle(n.libelle, libelle));
+	return reserve
+		? echec('libelle_reserve', { champ: 'libelle' })
+		: libelleDisponible(libelle, natures, sauf);
+}
+
 type Ordonnable = { id: number; ordre: number };
 
 /** Échange un élément avec son voisin. Renvoie les ordres à écrire, sans doublon d'ordre. */

@@ -3,7 +3,8 @@ import {
 	ACTIONS_TYPE,
 	GROUPES_TYPE,
 	NATURES_SYSTEME,
-	NATURES_TYPE
+	NATURES_TYPE,
+	proposerListeType
 } from '#lib/domaine/liste-type.ts';
 import { centimes } from '#lib/domaine/montant.ts';
 import {
@@ -84,6 +85,55 @@ describe('liste type', () => {
 
 	it('range chaque élément dans un Groupe connu', () => {
 		for (const e of [...NATURES_TYPE, ...ACTIONS_TYPE]) expect(GROUPES_TYPE).toContain(e.groupe);
+	});
+
+	it('propose les Natures de toute association', () => {
+		const noms = NATURES_TYPE.map((n) => n.libelle);
+		for (const n of ['Cotisations', 'Petit équipement', 'Location de salle ou de matériel'])
+			expect(noms).toContain(n);
+	});
+
+	describe('cases de l’assistant', () => {
+		const vide = {
+			groupes: [{ id: 1, libelle: 'Fonctionnement', porteOutil: true }],
+			natures: [],
+			actions: []
+		};
+
+		it('instance neuve : les Groupes scolaires décochés, Fonctionnement verrouillé', () => {
+			const p = proposerListeType(vide, false);
+			expect(p.groupes.map((g) => [g.libelle, g.coche, g.acquis])).toEqual([
+				['Évènements', true, false],
+				['Subventions', true, false],
+				['Produits financiers', true, false],
+				['Fonctionnement', true, true],
+				['Communes', false, false],
+				['Élémentaire', false, false],
+				['Maternelle', false, false]
+			]);
+			expect(p.natures.every((n) => n.coche && !n.acquis)).toBe(true);
+			expect(p.actions.some((a) => a.coche)).toBe(false);
+		});
+
+		it('le Groupe toujours présent garde le nom que l’association lui a donné', () => {
+			const renomme = {
+				...vide,
+				groupes: [{ id: 1, libelle: 'Vie associative', porteOutil: true }]
+			};
+			const acquis = proposerListeType(renomme, true).groupes.filter((g) => g.acquis);
+			expect(acquis.map((g) => g.libelle)).toEqual(['Vie associative']);
+		});
+
+		it('liste déjà appliquée : seul ce qui existe est coché', () => {
+			const p = proposerListeType(
+				{ ...vide, natures: [{ id: 1, libelle: 'transport' }], actions: [] },
+				true
+			);
+			expect(p.groupes.filter((g) => g.coche).map((g) => g.libelle)).toEqual(['Fonctionnement']);
+			expect(p.natures.filter((n) => n.coche)).toEqual([
+				{ libelle: 'Transport', coche: true, acquis: true }
+			]);
+		});
 	});
 
 	it('porte les quatre Natures système, dont une neutre', () => {

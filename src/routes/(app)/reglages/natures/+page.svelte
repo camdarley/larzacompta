@@ -30,7 +30,6 @@
 	const erreurs = $derived(form?.erreur?.champs ?? {});
 	const groupes = $derived(data.groupes.map((g) => ({ valeur: String(g.id), libelle: g.libelle })));
 	const nomGroupe = (id: number) => data.groupes.find((g) => g.id === id)?.libelle ?? '—';
-	const systeme = $derived(nature?.codeSysteme !== null && nature !== null);
 </script>
 
 <EnTete
@@ -57,7 +56,9 @@
 	<EtatVide
 		icone={Tags}
 		titre="Pas encore de Nature"
-		phrase="Décrivez d’abord votre association : les Natures de l’outil s’ajoutent alors d’elles-mêmes."
+		phrase={data.groupes.length === 0
+			? 'Décrivez d’abord votre association : l’assistant vous propose ensuite des Natures.'
+			: 'Créez-en une ici, ou au fil de la saisie d’une Opération.'}
 	/>
 {:else}
 	<Tableau legende="Natures">
@@ -76,7 +77,7 @@
 					</td>
 					<td>{nomGroupe(n.groupeId)}</td>
 					<td class="t-caption t-muted">
-						{#if n.codeSysteme}Nature de l’outil{:else if n.neutre}Hors résultat{/if}
+						{#if n.neutre}Hors résultat{/if}
 						{#if !n.actif}Désactivée{/if}
 					</td>
 				</tr>
@@ -90,69 +91,62 @@
 	titre={nouveau ? 'Nouvelle Nature' : (nature?.libelle ?? '')}
 	{fermer}
 >
-	{#if systeme}
-		<p>Cette Nature sert au calcul de l’outil : elle reste telle quelle.</p>
-	{:else}
-		{#key parametre}
-			<form
-				id="form-nature"
-				method="post"
-				action={nouveau ? '?/creer' : '?/modifier'}
-				class="pile"
-				use:enhance={envoi.soumettre}
+	{#key parametre}
+		<form
+			id="form-nature"
+			method="post"
+			action={nouveau ? '?/creer' : '?/modifier'}
+			class="pile"
+			use:enhance={envoi.soumettre}
+		>
+			{#if nature}<input type="hidden" name="id" value={nature.id} />{/if}
+			<Champ
+				etiquette="Nom de la Nature"
+				name="libelle"
+				required
+				valeur={saisie.libelle ?? nature?.libelle ?? ''}
+				erreur={erreurs.libelle}
+			/>
+			<ChampListe
+				etiquette="Groupe"
+				name="groupeId"
+				options={groupes}
+				valeur={saisie.groupeId ?? String(nature?.groupeId ?? groupes[0]?.valeur ?? '')}
+				erreur={erreurs.groupeId}
+			/>
+			<CaseACocher
+				name="neutre"
+				coche={nature?.neutre ?? false}
+				aide="Reçu puis rendu, par exemple : la somme reste hors du résultat."
 			>
-				{#if nature}<input type="hidden" name="id" value={nature.id} />{/if}
-				<Champ
-					etiquette="Nom de la Nature"
-					name="libelle"
-					required
-					valeur={saisie.libelle ?? nature?.libelle ?? ''}
-					erreur={erreurs.libelle}
-				/>
-				<ChampListe
-					etiquette="Groupe"
-					name="groupeId"
-					options={groupes}
-					valeur={saisie.groupeId ?? String(nature?.groupeId ?? groupes[0]?.valeur ?? '')}
-					erreur={erreurs.groupeId}
-				/>
-				<CaseACocher
-					name="neutre"
-					coche={nature?.neutre ?? false}
-					aide="Reçu puis rendu, par exemple : la somme reste hors du résultat."
-				>
-					Somme neutre
-				</CaseACocher>
-			</form>
-		{/key}
-		{#if nature}
-			<div class="zone-etat">
-				<div class="boutons">
-					<form method="post" action="?/activer" use:enhance={envoiEtat.soumettre}>
-						<input type="hidden" name="id" value={nature.id} />
-						<input type="hidden" name="actif" value={nature.actif ? '0' : '1'} />
-						<Bouton variante="secondaire" type="submit" occupe={envoiEtat.occupe}>
-							{nature.actif ? 'Désactiver' : 'Réactiver'}
-						</Bouton>
-					</form>
-					{#if !nature.utilisee}
-						<Bouton variante="discret" onclick={() => (confirmerSuppression = true)}
-							>Supprimer</Bouton
-						>
-					{/if}
-				</div>
-				{#if nature.utilisee}
-					<p class="t-caption t-muted">
-						Cette Nature est utilisée : elle se désactive, mais ne se supprime pas.
-					</p>
+				Somme neutre
+			</CaseACocher>
+		</form>
+	{/key}
+	{#if nature}
+		<div class="zone-etat">
+			<div class="boutons">
+				<form method="post" action="?/activer" use:enhance={envoiEtat.soumettre}>
+					<input type="hidden" name="id" value={nature.id} />
+					<input type="hidden" name="actif" value={nature.actif ? '0' : '1'} />
+					<Bouton variante="secondaire" type="submit" occupe={envoiEtat.occupe}>
+						{nature.actif ? 'Désactiver' : 'Réactiver'}
+					</Bouton>
+				</form>
+				{#if !nature.utilisee}
+					<Bouton variante="discret" onclick={() => (confirmerSuppression = true)}>Supprimer</Bouton
+					>
 				{/if}
 			</div>
-		{/if}
+			{#if nature.utilisee}
+				<p class="t-caption t-muted">
+					Cette Nature est utilisée : elle se désactive, mais ne se supprime pas.
+				</p>
+			{/if}
+		</div>
 	{/if}
 	{#snippet pied()}
-		{#if !systeme}
-			<Bouton type="submit" form="form-nature" occupe={envoi.occupe}>Enregistrer</Bouton>
-		{/if}
+		<Bouton type="submit" form="form-nature" occupe={envoi.occupe}>Enregistrer</Bouton>
 	{/snippet}
 </Panneau>
 

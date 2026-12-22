@@ -6,9 +6,10 @@ export const ARTICLES: readonly Article[] = [
 		id: 'demarrer',
 		titre: 'Préparer son cahier',
 		paragraphes: [
-			'L’assistant de démarrage décrit votre association, vos Comptes et leurs soldes de départ, vos Natures et vos Actions, puis les sommes encore dues de l’année passée. Vous pouvez le quitter et le reprendre : il repart où vous en étiez.',
+			'L’assistant de démarrage décrit votre association, vos Comptes et leurs soldes de départ, vos Groupes, vos Natures et vos Actions, puis les sommes encore dues de l’année passée. Vous pouvez le quitter et le reprendre : il repart où vous en étiez.',
 			'Les soldes de départ se lisent sur le relevé de la fin de l’Exercice précédent. Une caisse se compte à la main.',
-			'Vos listes se retrouvent ensuite dans les Réglages : vos Comptes sous « Trésorerie », vos Natures sous « Plan de comptes », vos Groupes sous « Groupes des états ».'
+			'Vos listes se retrouvent ensuite dans les Réglages : vos Comptes sous « Trésorerie », vos Natures sous « Plan de comptes », vos Groupes sous « Groupes des états ».',
+			'Quelques Natures servent aux calculs de l’outil, comme l’Écart de caisse ou la Recette d’espèces. Elles ne figurent pas au Plan de comptes, puisqu’elles ne se règlent pas, mais les états les montrent dès qu’elles servent.'
 		]
 	},
 	{
@@ -354,7 +355,7 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Groupe',
 		ancre: 'groupe',
 		definition:
-			'Bloc d’un état, regroupant des Actions ou des Natures : Évènements, Subventions, Fonctionnement, Maternelle…'
+			'Bloc d’un état, regroupant des Actions ou des Natures : Évènements, Subventions, Fonctionnement…'
 	},
 	{
 		terme: 'Mouvement interne',

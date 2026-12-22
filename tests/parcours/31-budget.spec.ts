@@ -376,7 +376,8 @@ test('un Exercice clôturé garde son Budget, en lecture, et se compare figé', 
 	await capturer(page, 'budget-cloture', `/budget?exercice=${jeu.ecoule}&ouvert=tout`);
 	await ecranAccessible(page, `/budget?exercice=${jeu.ecoule}&ouvert=tout`);
 
-	await page.goto(`/etats?comparer=${jeu.ecoule}&ouvert=g1`);
+	const [groupe] = lire<{ id: number }>(`SELECT id FROM groupe WHERE libelle = 'Évènements'`);
+	await page.goto(`/etats?comparer=${jeu.ecoule}&ouvert=g${groupe?.id}`);
 	await expect(page.getByRole('row', { name: /^Traversée/ })).toBeVisible();
 	await expect(
 		page
@@ -384,6 +385,6 @@ test('un Exercice clôturé garde son Budget, en lecture, et se compare figé', 
 			.getByRole('gridcell')
 			.nth(4)
 	).toContainText('− 450,00 €');
-	await page.goto(`/etats?exercice=${jeu.ecoule}&comparer=${jeu.courant}&ouvert=g1`);
+	await page.goto(`/etats?exercice=${jeu.ecoule}&comparer=${jeu.courant}&ouvert=g${groupe?.id}`);
 	await expect(page.getByRole('row', { name: /^Sortie mer/ })).toBeVisible();
 });

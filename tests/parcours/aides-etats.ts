@@ -16,6 +16,7 @@ import {
 	appliquerMigrations,
 	chargerMigrations
 } from '../../src/lib/server/infra/sqlite/migrateur.ts';
+import { GROUPES_SEULS } from '../jeux/groupes.ts';
 
 const c = centimes;
 export const JETON_TRESORIER = 'session-fictive-tresorerie-etats';
@@ -85,6 +86,7 @@ export function preparerInstanceEtats(dossier: string) {
 			mentionsFacture: ''
 		})
 	);
+	exiger(app.parametrage.appliquerListeType(ctx, GROUPES_SEULS));
 
 	const aujourdhui = instantVersDate(maintenant);
 	const annee = anneeExerciceDe(aujourdhui, 9);

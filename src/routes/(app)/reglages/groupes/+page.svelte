@@ -52,7 +52,7 @@
 	<EtatVide
 		icone={Layers}
 		titre="Pas encore de Groupe"
-		phrase="Décrivez d’abord votre association : les Groupes par défaut s’ajoutent alors d’eux-mêmes."
+		phrase="Décrivez d’abord votre association : l’assistant vous propose ensuite des Groupes."
 	/>
 {:else}
 	<Tableau legende="Groupes, dans l’ordre des états">
@@ -110,7 +110,12 @@
 	{/key}
 	{#if groupe}
 		<div class="zone-etat">
-			{#if groupe.utilise}
+			{#if groupe.porteOutil}
+				<p class="t-caption t-muted">
+					Ce Groupe reçoit les écarts de caisse et les autres calculs de l’outil : il se renomme,
+					mais ne se supprime pas.
+				</p>
+			{:else if groupe.utilise}
 				<p class="t-caption t-muted">
 					Ce Groupe porte des Natures ou des Actions : déplacez-les avant de le supprimer.
 				</p>

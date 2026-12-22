@@ -6,6 +6,7 @@
 	import { ETAPE_ASSISTANT_SOMMES, ETAPES_ASSISTANT } from '#lib/domaine/assistant.ts';
 	import { capitaliser, formaterDateLongue, nomDuMois } from '#lib/domaine/dates.ts';
 	import { bornesExercice, libelleExercice } from '#lib/domaine/exercices.ts';
+	import type { Proposition } from '#lib/domaine/liste-type.ts';
 	import { centimes, formaterMontant, formaterSaisie } from '#lib/domaine/montant.ts';
 	import { LIBELLES_TYPE_COMPTE } from '#lib/domaine/parametrage.ts';
 	import { TEXTES } from '#lib/messages.ts';
@@ -129,6 +130,23 @@
 		...data.actions.map((a) => ({ valeur: String(a.id), libelle: a.libelle }))
 	]);
 </script>
+
+{#snippet cases(titre: string, nom: string, propositions: Proposition[])}
+	<fieldset>
+		<legend class="t-heading">{titre}</legend>
+		{#each propositions as p, i (i)}
+			<CaseACocher
+				name={nom}
+				value={p.libelle}
+				coche={p.coche}
+				verrouillee={p.acquis}
+				id="{nom}-{i}"
+			>
+				{p.libelle}
+			</CaseACocher>
+		{/each}
+	</fieldset>
+{/snippet}
 
 <div class="assistant">
 	<EnTete {titre} contexte="Assistant de démarrage" sansTitre />
@@ -383,32 +401,18 @@
 				</form>
 			{:else}
 				<p class="intro t-muted">
-					Gardez ce qui vous parle, tout se modifie ensuite. Les Natures de l’outil, comme l’Écart
-					de caisse, sont toujours présentes.
+					Gardez ce qui vous parle, tout se modifie ensuite dans les Réglages. Un Groupe est un bloc
+					de vos états. Si le sien n’est pas coché, une Nature se range dans Fonctionnement, une
+					Action dans Évènements ou, à défaut, dans Fonctionnement.
+					{data.atteinte >= ETAPE_ASSISTANT_SOMMES
+						? 'Ce qui est grisé est déjà dans vos listes.'
+						: 'Fonctionnement est toujours présent.'}
 				</p>
 				<form method="post" action="?/liste" class="pile" use:enhance={soumettre}>
 					<div class="colonnes">
-						<fieldset>
-							<legend class="t-heading">Natures</legend>
-							{#each data.naturesType as n (n.libelle)}
-								<CaseACocher name="nature" value={n.libelle} coche={true} id="nature-{n.libelle}">
-									{n.libelle}
-								</CaseACocher>
-							{/each}
-						</fieldset>
-						<fieldset>
-							<legend class="t-heading">Actions</legend>
-							{#each data.actionsType as a (a.libelle)}
-								<CaseACocher
-									name="action"
-									value={a.libelle}
-									coche={data.actionsExistantes.includes(a.libelle)}
-									id="action-{a.libelle}"
-								>
-									{a.libelle}
-								</CaseACocher>
-							{/each}
-						</fieldset>
+						{@render cases('Groupes', 'groupe', data.listeType.groupes)}
+						{@render cases('Natures', 'nature', data.listeType.natures)}
+						{@render cases('Actions', 'action', data.listeType.actions)}
 					</div>
 					<div class="navigation">
 						<a class="t-label" href="/bienvenue?etape=2">Retour</a>
@@ -560,8 +564,20 @@
 
 	.colonnes {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		gap: var(--espace-5);
+	}
+
+	/* La liste des Natures est la plus longue : les Actions se logent sous les Groupes. */
+	@media (min-width: 640px) {
+		.colonnes {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-rows: auto 1fr;
+		}
+
+		.colonnes fieldset:nth-child(2) {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
 	}
 
 	fieldset {

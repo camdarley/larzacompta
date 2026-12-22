@@ -150,15 +150,16 @@ test.describe('Natures', () => {
 		await expect(page.getByRole('row', { name: /Photocopies/ })).toContainText('Désactivée');
 	});
 
-	test('une Nature système reste telle quelle', async ({ page }) => {
+	test('les Natures de l’outil n’y figurent pas, et leur nom reste pris', async ({ page }) => {
 		await page.goto('/reglages/natures');
-		await expect(page.getByRole('row', { name: /Écart de caisse/ })).toContainText(
-			'Nature de l’outil'
-		);
-		await page.getByRole('link', { name: 'Écart de caisse' }).click();
-		await expect(page.getByText('Cette Nature sert au calcul de l’outil')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Désactiver' })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Supprimer' })).toHaveCount(0);
+		await expect(page.getByRole('row', { name: /Transport/ })).toBeVisible();
+		for (const n of ['Écart de caisse', 'Ajustement', 'Recette d’espèces', 'Somme à rendre'])
+			await expect(page.getByRole('row', { name: n })).toHaveCount(0);
+
+		await page.getByRole('link', { name: 'Créer une Nature' }).click();
+		await page.getByLabel('Nom de la Nature').fill('Écart de caisse');
+		await page.getByRole('button', { name: 'Enregistrer' }).click();
+		await expect(page.getByText('L’outil se sert déjà de ce nom')).toBeVisible();
 	});
 });
 
@@ -205,6 +206,6 @@ test.describe('Groupes', () => {
 
 		await page.getByRole('link', { name: 'Fonctionnement' }).click();
 		await expect(page.getByRole('button', { name: 'Supprimer' })).toHaveCount(0);
-		await expect(page.getByText('Ce Groupe porte des Natures ou des Actions')).toBeVisible();
+		await expect(page.getByText('il se renomme, mais ne se supprime pas')).toBeVisible();
 	});
 });

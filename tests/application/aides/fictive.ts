@@ -2,6 +2,7 @@ import { centimes } from '#lib/domaine/montant.ts';
 import type { EntreeCreation } from '#lib/server/application/operations/index.ts';
 import { PARAMETRES, saisiesFictives } from '../../jeux/exercice-fictif.ts';
 import { banc } from './app.ts';
+import { poserGroupesAvant12 } from '../../jeux/groupes.ts';
 
 const c = centimes;
 
@@ -10,10 +11,11 @@ function valeur<T>(r: { ok: true; valeur: T } | { ok: false; erreur: { code: str
 	return r.valeur;
 }
 
-/** Instance prête, Natures et Actions de l'APE imaginaire dans le premier Groupe. */
+/** Instance installée avant la 1.2.0, Natures et Actions de l'APE imaginaire dans le premier Groupe. */
 export function instanceFictive(instant = '2026-11-04T10:00:00.000Z') {
 	const b = banc(instant);
 	const ctx = b.ctx();
+	poserGroupesAvant12(b.app.socle.depots.parametrage);
 	valeur(
 		b.app.parametrage.enregistrerAssociation(ctx, {
 			nom: 'APE des Tilleuls',

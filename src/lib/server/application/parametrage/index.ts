@@ -5,8 +5,10 @@ import {
 	GROUPE_ACTIONS,
 	GROUPE_SYSTEME,
 	GROUPES_TYPE,
+	type GroupeType,
 	NATURES_SYSTEME,
-	NATURES_TYPE
+	NATURES_TYPE,
+	rangGroupe
 } from '#lib/domaine/liste-type.ts';
 import { soldeCompte } from '#lib/domaine/etats/soldes.ts';
 import { formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
@@ -15,6 +17,7 @@ import {
 	comptesTenus,
 	deplacer,
 	libelleDisponible,
+	libelleNatureDisponible,
 	prochainOrdre,
 	soldeAncre,
 	type Action,
@@ -34,7 +37,8 @@ const FIN_DES_TEMPS = '9999-12-31';
 export type CompteVue = Compte & { utilise: boolean; ancre: Ancre | null };
 export type NatureVue = Nature & { utilisee: boolean };
 export type ActionVue = Action & { utilisee: boolean };
-export type GroupeVue = Groupe & { utilise: boolean };
+/** `porteOutil` : porte les Natures de l'outil, donc ne se vide jamais. */
+export type GroupeVue = Groupe & { utilise: boolean; porteOutil: boolean };
 
 export type SoldeDepartVue = { compte: Compte; solde: Centimes };
 
@@ -49,28 +53,23 @@ export type EntreeCompte = {
 };
 export type EntreeNature = { libelle: string; groupeId: number; neutre: boolean };
 export type EntreeAction = { libelle: string; groupeId: number; avecCaisse: boolean };
-export type SelectionListeType = { natures: string[]; actions: string[] };
+export type SelectionListeType = { groupes: string[]; natures: string[]; actions: string[] };
 
-/** Groupes par défaut et Natures système : présents dès que l'association existe, quoi qu'on coche ensuite. */
+/**
+ * Natures de l'outil et Groupe qui les porte : présents dès que l'association existe.
+ * Complet, le socle ne bouge plus : un Groupe supprimé ou renommé ne revient pas.
+ */
 function assurerSocle(o: Outils) {
 	const depot = o.depots.parametrage;
-	const groupes = depot.groupes();
-	GROUPES_TYPE.forEach((libelle, i) => {
-		if (!groupes.some((g) => g.libelle === libelle)) {
-			depot.creerGroupe({ libelle, ordre: groupes.length + i + 1 });
-		}
-	});
-	const fonctionnement = depot.groupes().find((g) => g.libelle === GROUPE_SYSTEME) as Groupe;
 	const natures = depot.natures();
-	for (const n of NATURES_SYSTEME) {
-		if (!natures.some((x) => x.codeSysteme === n.code)) {
-			depot.creerNature({
-				libelle: n.libelle,
-				groupeId: fonctionnement.id,
-				neutre: n.neutre,
-				codeSysteme: n.code
-			});
-		}
+	const manquantes = NATURES_SYSTEME.filter((n) => !natures.some((x) => x.codeSysteme === n.code));
+	if (manquantes.length === 0) return;
+	const groupeId =
+		natures.find((n) => n.codeSysteme !== null)?.groupeId ??
+		depot.groupes().find((g) => g.libelle === GROUPE_SYSTEME)?.id ??
+		depot.creerGroupe({ libelle: GROUPE_SYSTEME, ordre: rangGroupe(GROUPE_SYSTEME) });
+	for (const n of manquantes) {
+		depot.creerNature({ libelle: n.libelle, groupeId, neutre: n.neutre, codeSysteme: n.code });
 	}
 }
 
@@ -378,7 +377,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 	const casCreerNature: CasUsage<EntreeNature, number> = {
 		droit: 'parametrer',
 		faire(o, e) {
-			const libre = libelleDisponible(e.libelle, o.depots.parametrage.natures());
+			const libre = libelleNatureDisponible(e.libelle, o.depots.parametrage.natures());
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
@@ -401,7 +400,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			const nature = trouver(natures, id);
 			if (!nature.ok) return nature;
 			if (nature.valeur.codeSysteme !== null) return echec('element_systeme');
-			const libre = libelleDisponible(e.libelle, natures, id);
+			const libre = libelleNatureDisponible(e.libelle, natures, id);
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
@@ -534,16 +533,46 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
-	const casListeType: CasUsage<SelectionListeType, { natures: number; actions: number }> = {
+	/**
+	 * Premier Groupe présent, dans l'ordre voulu ; à défaut, celui des Natures de l'outil. Ce dernier se
+	 * reconnaît à ce qu'il porte, pas à son nom : l'association a pu le renommer.
+	 */
+	function groupeDAccueil(...voulus: GroupeType[]): number | null {
+		const porteur = depot.natures().find((n) => n.codeSysteme !== null)?.groupeId ?? null;
+		const groupes = depot.groupes();
+		for (const v of voulus) {
+			if (v === GROUPE_SYSTEME) return porteur;
+			const g = groupes.find((x) => !libelleDisponible(v, [x]).ok);
+			if (g) return g.id;
+		}
+		return porteur;
+	}
+
+	const casListeType: CasUsage<
+		SelectionListeType,
+		{ groupes: number; natures: number; actions: number }
+	> = {
 		droit: 'parametrer',
 		faire(o, selection) {
 			if (o.depots.parametrage.association() === null) return echec('association_absente');
 			assurerSocle(o);
-			const groupes = o.depots.parametrage.groupes();
-			const groupeId = (libelle: string) =>
-				(groupes.find((g) => g.libelle === libelle) as Groupe).id;
 			const natures = o.depots.parametrage.natures();
 			const actions = o.depots.parametrage.actions();
+			const dejaLa = o.depots.parametrage.groupes();
+
+			const groupesAjoutes = GROUPES_TYPE.filter(
+				(g) =>
+					g !== GROUPE_SYSTEME && selection.groupes.includes(g) && libelleDisponible(g, dejaLa).ok
+			);
+			// Instance neuve : l'ordre de la liste type. Ensuite, un Groupe ajouté va à la fin.
+			const neuve = dejaLa.length === 1 && dejaLa[0]?.ordre === rangGroupe(GROUPE_SYSTEME);
+			const suivant = prochainOrdre(dejaLa);
+			groupesAjoutes.forEach((libelle, i) => {
+				o.depots.parametrage.creerGroupe({
+					libelle,
+					ordre: neuve ? rangGroupe(libelle) : suivant + i
+				});
+			});
 
 			const naturesAjoutees = NATURES_TYPE.filter(
 				(n) => selection.natures.includes(n.libelle) && libelleDisponible(n.libelle, natures).ok
@@ -551,7 +580,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			for (const n of naturesAjoutees) {
 				o.depots.parametrage.creerNature({
 					libelle: n.libelle,
-					groupeId: groupeId(n.groupe),
+					groupeId: groupeDAccueil(n.groupe) as number,
 					neutre: false,
 					codeSysteme: null
 				});
@@ -562,7 +591,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			for (const a of actionsAjoutees) {
 				o.depots.parametrage.creerAction({
 					libelle: a.libelle,
-					groupeId: groupeId(a.groupe),
+					groupeId: groupeDAccueil(a.groupe, GROUPE_ACTIONS) as number,
 					avecCaisse: a.avecCaisse
 				});
 			}
@@ -570,16 +599,15 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				evenement: 'liste_type.appliquee',
 				entiteType: 'association',
 				entiteId: 1,
-				resume: `a appliqué la liste type : ${compte(naturesAjoutees.length, 'Nature')}, ${compte(actionsAjoutees.length, 'Action')}.`
+				resume: `a appliqué la liste type : ${compte(groupesAjoutes.length, 'Groupe')}, ${compte(naturesAjoutees.length, 'Nature')}, ${compte(actionsAjoutees.length, 'Action')}.`
 			});
-			return succes({ natures: naturesAjoutees.length, actions: actionsAjoutees.length });
+			return succes({
+				groupes: groupesAjoutes.length,
+				natures: naturesAjoutees.length,
+				actions: actionsAjoutees.length
+			});
 		}
 	};
-
-	function groupeParDefaut(libelle: string): number | null {
-		const groupes = depot.groupes();
-		return (groupes.find((g) => g.libelle === libelle) ?? groupes[0])?.id ?? null;
-	}
 
 	return {
 		/** Identité publique : le nom de l'association figure sur la page de connexion. */
@@ -630,9 +658,14 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			executer(casDeplacerCompte, ctx, { id, sens }),
 
 		groupes(ctx: Ctx): Resultat<GroupeVue[]> {
-			return lire(ctx, 'parametrer', () =>
-				depot.groupes().map((g) => ({ ...g, utilise: depot.groupeUtilise(g.id) }))
-			);
+			return lire(ctx, 'parametrer', () => {
+				const outil = depot.natures().filter((n) => n.codeSysteme !== null);
+				return depot.groupes().map((g) => ({
+					...g,
+					utilise: depot.groupeUtilise(g.id),
+					porteOutil: outil.some((n) => n.groupeId === g.id)
+				}));
+			});
 		},
 		creerGroupe: (ctx: Ctx, libelle: string) => executer(casCreerGroupe, ctx, libelle),
 		renommerGroupe: (ctx: Ctx, id: number, libelle: string) =>
@@ -649,7 +682,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		creerNature: (ctx: Ctx, e: EntreeNature) => executer(casCreerNature, ctx, e),
 		/** Depuis `selecteur-recherche` : le Groupe se corrige ensuite dans Réglages. */
 		creerNatureVolee(ctx: Ctx, libelle: string): Resultat<{ id: number; libelle: string }> {
-			const groupe = groupeParDefaut(GROUPE_SYSTEME);
+			const groupe = groupeDAccueil(GROUPE_SYSTEME);
 			if (groupe === null) return echec('association_absente');
 			const r = executer(casCreerNature, ctx, { libelle, groupeId: groupe, neutre: false });
 			return r.ok ? succes({ id: r.valeur, libelle }) : r;
@@ -667,7 +700,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		},
 		creerAction: (ctx: Ctx, e: EntreeAction) => executer(casCreerAction, ctx, e),
 		creerActionVolee(ctx: Ctx, libelle: string): Resultat<{ id: number; libelle: string }> {
-			const groupe = groupeParDefaut(GROUPE_ACTIONS);
+			const groupe = groupeDAccueil(GROUPE_ACTIONS);
 			if (groupe === null) return echec('association_absente');
 			const r = executer(casCreerAction, ctx, { libelle, groupeId: groupe, avecCaisse: false });
 			return r.ok ? succes({ id: r.valeur, libelle }) : r;

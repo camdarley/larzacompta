@@ -7,6 +7,8 @@
 		coche?: boolean;
 		aide?: string;
 		id?: string;
+		/** Choix déjà fait, qui se lit sans se changer. */
+		verrouillee?: boolean;
 		/** Geste enregistré aussitôt, sans formulaire. */
 		surChangement?: (coche: boolean) => void;
 		children: Snippet;
@@ -18,6 +20,7 @@
 		coche = $bindable(false),
 		aide,
 		id,
+		verrouillee = false,
 		surChangement,
 		children
 	}: Props = $props();
@@ -30,6 +33,7 @@
 		type="checkbox"
 		{name}
 		{value}
+		disabled={verrouillee}
 		bind:checked={coche}
 		oninput={(e) => {
 			if (surChangement) e.stopPropagation();
@@ -62,6 +66,11 @@
 	label {
 		display: grid;
 		cursor: pointer;
+	}
+
+	input:disabled + label {
+		color: var(--ink-muted);
+		cursor: default;
 	}
 
 	.aide {

@@ -59,6 +59,17 @@ test('l’assistant prépare le cahier, étape par étape', async ({ page }) => 
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Natures et Actions');
 	await axeSansViolation(page);
+	// Les Groupes d'une école se proposent sans être cochés, et Fonctionnement ne se décoche pas.
+	const groupes = page.getByRole('group', { name: 'Groupes' });
+	for (const g of ['Évènements', 'Subventions', 'Produits financiers'])
+		await expect(groupes.getByLabel(g)).toBeChecked();
+	for (const g of ['Communes', 'Élémentaire', 'Maternelle'])
+		await expect(groupes.getByLabel(g)).not.toBeChecked();
+	await expect(groupes.getByLabel('Fonctionnement')).toBeChecked();
+	await expect(groupes.getByLabel('Fonctionnement')).toBeDisabled();
+	for (const n of ['Cotisations', 'Petit équipement', 'Location de salle ou de matériel'])
+		await expect(page.getByLabel(n)).toBeChecked();
+	await groupes.getByLabel('Communes').check();
 	// Un seul choix décoché, pour vérifier que seul ce qui est coché est créé.
 	await page.getByLabel('Buvette').uncheck();
 	await page.getByLabel('Kermesse').check();
@@ -76,6 +87,11 @@ test('l’assistant prépare le cahier, étape par étape', async ({ page }) => 
 	await expect(page.getByLabel('Tiers')).toHaveValue('');
 	await page.getByRole('link', { name: 'Retour' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Natures et Actions');
+	// Ce qui existe est acquis, le reste n'est plus coché d'avance : repasser ici n'ajoute rien.
+	await expect(page.getByLabel('Communes')).toBeDisabled();
+	await expect(page.getByLabel('Transport')).toBeDisabled();
+	await expect(page.getByLabel('Buvette')).not.toBeChecked();
+	await axeSansViolation(page);
 	await page.goto('/bienvenue?etape=4');
 	await expect(page.getByRole('list', { name: 'Sommes reprises' })).toContainText('Sam Fictif');
 	await page.getByRole('button', { name: 'Terminer' }).click();
@@ -90,6 +106,13 @@ test('l’assistant prépare le cahier, étape par étape', async ({ page }) => 
 	);
 	await expect(page.getByRole('main')).toContainText('1 500,50');
 
+	// Repasser par la liste ne rouvre pas l'assistant terminé, et n'ajoute rien de plus.
+	await page.goto('/bienvenue?etape=3');
+	await page.getByRole('button', { name: 'Continuer' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vos sommes en cours');
+	await page.goto('/bienvenue');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Votre cahier est prêt.');
+
 	const b = base();
 	const exercices = b
 		.prepare('SELECT libelle, statut, debut FROM exercice ORDER BY annee_debut')
@@ -103,6 +126,7 @@ test('l’assistant prépare le cahier, étape par étape', async ({ page }) => 
 		.all();
 	const natures = b.prepare('SELECT libelle FROM nature').pluck().all();
 	const actions = b.prepare('SELECT libelle FROM action').pluck().all();
+	const listeGroupes = b.prepare('SELECT libelle FROM groupe ORDER BY ordre').pluck().all();
 	const systeme = b
 		.prepare('SELECT code_systeme FROM nature WHERE code_systeme IS NOT NULL')
 		.pluck()
@@ -116,6 +140,13 @@ test('l’assistant prépare le cahier, étape par étape', async ({ page }) => 
 		{ libelle: 'Compte courant', solde: 150050, exercice: '2026-2027' },
 		{ libelle: 'Livret', solde: 900000, exercice: '2026-2027' },
 		{ libelle: 'Caisse', solde: 25040, exercice: '2026-2027' }
+	]);
+	expect(listeGroupes).toEqual([
+		'Évènements',
+		'Subventions',
+		'Produits financiers',
+		'Fonctionnement',
+		'Communes'
 	]);
 	expect(natures).toContain('Transport');
 	expect(natures).not.toContain('Buvette');
