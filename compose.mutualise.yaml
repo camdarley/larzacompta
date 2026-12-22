@@ -1,0 +1,24 @@
+# Plusieurs associations sur un serveur (AD-21) : cette instance ne lance que `app`, et le Caddy
+# de `proxy/` la sert. S'active dans `.env` : COMPOSE_FILE=compose.mutualise.yaml.
+# COMPOSE_PROJECT_NAME y est obligatoire : il nomme le volume, l'image, et l'instance sur le réseau
+# du proxy. Deux instances d'un serveur portent deux noms, sinon l'une écraserait l'autre.
+name: ${COMPOSE_PROJECT_NAME:?Posez COMPOSE_PROJECT_NAME dans .env, un nom par association}
+
+services:
+  app:
+    extends:
+      file: compose.yaml
+      service: app
+    image: ${APE_IMAGE:-${COMPOSE_PROJECT_NAME}:local}
+    networks:
+      proxy-compta:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME}
+
+networks:
+  # Créé par `proxy/compose.yaml` : le proxy se lance en premier.
+  proxy-compta:
+    external: true
+
+volumes:
+  donnees:

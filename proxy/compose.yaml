@@ -1,0 +1,41 @@
+# L'unique Caddy d'un serveur à plusieurs associations (AD-21), seul à publier des ports.
+# Un seul dossier `proxy/` par serveur le lance : celui d'une des installations, les autres
+# n'y touchent pas. Ses adresses : `Caddyfile`, à partir de `Caddyfile.exemple`.
+# Il se lance avant les instances, une fois `Caddyfile` en place.
+name: proxy-compta
+
+services:
+  caddy:
+    image: caddy:2.11.8-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      # Sans `Caddyfile`, le démarrage échoue : Docker ne crée pas un dossier à sa place.
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy_certificats:/data
+      - caddy_reglages:/config
+    networks:
+      - proxy-compta
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+networks:
+  # Chaque instance s'y relie sous le nom de son projet (COMPOSE_PROJECT_NAME). Toutes y portent
+  # aussi le nom de service `app` : il ne désigne donc aucune instance, le Caddy ne s'en sert jamais.
+  proxy-compta:
+    name: proxy-compta
+
+volumes:
+  caddy_certificats:
+  caddy_reglages:

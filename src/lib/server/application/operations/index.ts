@@ -1,0 +1,806 @@
+/** Seul module qui écrit dans `operation`, `cote`, `ligne` et `liaison` (AD-7). */
+import {
+	formaterMontant,
+	formaterCsv,
+	centimes,
+	MONTANT_MAX,
+	sommeCentimes,
+	type Centimes
+} from '#lib/domaine/montant.ts';
+import {
+	dateProposee,
+	etatPointage,
+	cotesPointes,
+	intentionDe,
+	montantOperation
+} from '#lib/domaine/operations/lecture.ts';
+import {
+	deciderAnnulation,
+	deciderModification,
+	estSpecialisee,
+	exerciceFigeant
+} from '#lib/domaine/operations/corrections.ts';
+import {
+	formeCompensee,
+	formeInterne,
+	formeStandard,
+	type Intention,
+	type SaisieCompensee,
+	type SaisieInterne,
+	type SaisieStandard
+} from '#lib/domaine/operations/formes.ts';
+import {
+	deciderLiaison,
+	estSommeARendre,
+	phraseLiaison,
+	resteARendre,
+	resumeLiaison
+} from '#lib/domaine/operations/liaisons.ts';
+import { recents } from '#lib/domaine/operations/recents.ts';
+import { noteSuggestion, suggerer, type Suggestion } from '#lib/domaine/operations/suggestions.ts';
+import {
+	validerOperation,
+	type Brouillon,
+	type BrouillonValide,
+	type ExistantLignes,
+	type ReferencesSaisie
+} from '#lib/domaine/operations/validation.ts';
+import {
+	coteFigeParSession,
+	rattacherCotes,
+	sessionsDeSaisie,
+	type PhasesChoisies
+} from '#lib/domaine/caisse/saisie.ts';
+import { controlerCorrection, sommesSoldees } from '#lib/domaine/creances/index.ts';
+import type { DateCivile } from '#lib/domaine/dates.ts';
+import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
+import type { Exercice } from '#lib/domaine/exercices.ts';
+import {
+	LIBELLES_MODE_PAIEMENT,
+	type GrandJournal,
+	type ModePaiement,
+	type OperationJ
+} from '#lib/domaine/journal.ts';
+import { comptesTenus, type Action, type Compte, type Nature } from '#lib/domaine/parametrage.ts';
+import {
+	chercherPalette,
+	phraseLigneTrouvee,
+	rechercher,
+	resumeAnalytique,
+	resumeCompte,
+	type FiltresRecherche,
+	type Trouvee
+} from '#lib/domaine/recherche/index.ts';
+import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
+import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
+import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
+import { inscrireChequeEmis, retirerChequeEmis, suivreChequeEmis } from '../cheques/registre.ts';
+import { rattacherPieces } from '../pieces/index.ts';
+import { reajusterEcartOuverture } from '../caisses/ecart.ts';
+import type {
+	ContexteSaisie,
+	DetailOperation,
+	PageOperations,
+	RangeeOperation
+} from '#lib/domaine/operations/vues.ts';
+
+export const TAILLE_PAGE_OPERATIONS = 50;
+
+export type EntreeOperation =
+	| ({ forme: 'standard' } & SaisieStandard)
+	| ({ forme: 'interne' } & SaisieInterne)
+	| ({ forme: 'compensee' } & SaisieCompensee);
+
+export type OptionsEcriture = {
+	/** Clé de saisie : renvoyer la même saisie après une coupure n'écrit rien de plus. */
+	cle?: string;
+	/** Réponse à « Cette somme était-elle encore dans la caisse au Comptage final ? ». */
+	phases?: PhasesChoisies;
+	/** Reprise d'une Opération existante : une Nature devenue inactive y reste permise (O11). */
+	existant?: ExistantLignes;
+};
+
+export type EntreeCreation = EntreeOperation &
+	OptionsEcriture & {
+		/** Rendre une somme reçue : relie les deux Opérations (FR-8). */
+		rendDe?: number;
+		/** Pièces déposées pendant la saisie : rattachées avec l'Opération, dans sa transaction. */
+		pieces?: number[];
+	};
+
+export type EntreeModification = {
+	id: number;
+	version: number;
+	saisie: EntreeOperation;
+} & OptionsEcriture;
+
+export function versBrouillon(e: EntreeOperation): Brouillon {
+	if (e.forme === 'interne') return formeInterne(e);
+	if (e.forme === 'compensee') return formeCompensee(e);
+	return formeStandard(e);
+}
+
+function referencesSaisie(o: Pick<Outils, 'depots'>): ReferencesSaisie {
+	const p = o.depots.parametrage;
+	return {
+		exercices: o.depots.exercices.lister(),
+		ancres: p.ancres(),
+		comptes: p.comptes(),
+		natures: p.natures(),
+		actions: p.actions()
+	};
+}
+
+const coteIdsPointes = (o: Pick<Outils, 'depots'>, op: OperationJ) =>
+	cotesPointes({ pointages: o.depots.operations.journal().pointages }, op);
+
+function nomDeForme(b: Pick<Brouillon, 'genre' | 'origine' | 'cotes'>) {
+	if (b.origine === 'ecart_caisse') return 'l’Écart de caisse';
+	if (b.origine === 'recette_especes') return 'la Recette d’espèces';
+	if (b.origine === 'cheque_recu') return 'le Chèque reçu';
+	if (b.origine === 'cheque_rejete') return 'le rejet de chèque';
+	if (b.origine === 'remise') return 'la Remise';
+	if (b.genre === 'interne') return 'le Mouvement interne';
+	if (b.genre === 'compensee') return 'l’Opération compensée';
+	return (b.cotes[0]?.montant ?? 0) < 0 ? 'la Dépense' : 'la Recette';
+}
+
+function montantDeForme(b: Brouillon): Centimes {
+	const premier = b.cotes[0]?.montant ?? 0;
+	return centimes(Math.abs(premier));
+}
+
+/**
+ * Écrit une Opération validée, avec son entrée de Journal.
+ * Un module qui a besoin d'une Opération passe par ici, avec son `origine` (AD-7).
+ */
+export function ecrireOperation(
+	o: Outils,
+	brouillon: Brouillon,
+	options: OptionsEcriture = {}
+): Resultat<{ id: number }> {
+	const decision = validerOperation(brouillon, referencesSaisie(o), options.existant);
+	if (!decision.ok) return decision;
+	// Une Recette ou un Écart naissent d'un calcul : aucun schéma ne les a bornés.
+	if (decision.valeur.cotes.some((c) => Math.abs(c.montant) > MONTANT_MAX)) {
+		return echec('montant_invalide', { champ: 'montant' });
+	}
+	const acces = o.ctx.acces as NonNullable<Ctx['acces']>;
+	const id = o.depots.operations.creer({
+		...decision.valeur,
+		cotes: rattacherCotes(o.depots.operations.journal(), decision.valeur, options.phases),
+		creeLe: o.ctx.maintenant,
+		creePar: acces.id
+	});
+	o.noter({
+		evenement: 'operation.creee',
+		entiteType: 'operation',
+		entiteId: id,
+		resume: `a enregistré ${nomDeForme(brouillon)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
+		apres: { ...decision.valeur, cle: options.cle }
+	});
+	// Q6 : le registre s'écrit dans la transaction de l'Opération.
+	const registre = inscrireChequeEmis(o, id, decision.valeur);
+	if (!registre.ok) return registre;
+	if (brouillon.origine === 'ecart_caisse') return succes({ id });
+	const ecart = reajusterEcartOuverture(o, decision.valeur.cotes);
+	return ecart.ok ? succes({ id }) : ecart;
+}
+
+function existantDe(op: OperationJ): ExistantLignes {
+	return {
+		natureIds: op.lignes.map((l) => l.natureId),
+		actionIds: op.lignes.flatMap((l) => (l.actionId === null ? [] : [l.actionId]))
+	};
+}
+
+/**
+ * Change la date d'un seul Côté, par le chemin normal : version, Journal et verrous s'appliquent.
+ * La date de l'Opération suit son Côté sortant (O3), ou son Côté unique.
+ */
+export function redaterCote(
+	o: Outils,
+	op: OperationJ,
+	coteId: number,
+	date: DateCivile
+): Resultat<{ id: number }> {
+	const base = brouillonDe(op);
+	const cotes = base.cotes.map((c, i) => (op.cotes[i]?.id === coteId ? { ...c, date } : c));
+	const reference = cotes.find((c) => c.montant < 0) ?? cotes[0];
+	return ecrireModification(
+		o,
+		{ id: op.id, version: op.version },
+		{ ...base, cotes, date: op.genre === 'interne' ? (reference?.date ?? date) : date }
+	);
+}
+
+function brouillonDe(op: OperationJ): BrouillonValide {
+	return {
+		genre: op.genre,
+		origine: op.origine,
+		date: op.date,
+		libelle: op.libelle,
+		reference: op.reference,
+		modePaiement: op.modePaiement,
+		note: op.note,
+		tiers: op.tiers,
+		sansPiece: op.sansPiece,
+		cotes: op.cotes.map((c) => ({ compteId: c.compteId, date: c.date, montant: c.montant })),
+		lignes: op.lignes.map((l) => ({
+			montant: l.montant,
+			estReduction: l.estReduction,
+			natureId: l.natureId,
+			actionId: l.actionId,
+			exerciceRattachementId: l.exerciceRattachementId,
+			note: l.note
+		}))
+	};
+}
+
+/**
+ * L'Avoir a transformé cet encaissement en Dette : le reprendre laisserait l'association devoir une somme
+ * qu'elle n'a plus. La Dette s'annule d'abord, à la main.
+ */
+function repriseParAvoir(o: Outils, j: GrandJournal, operationId: number): boolean {
+	const creances = j.creancesDettes.filter(
+		(c) =>
+			c.sens === 'creance' &&
+			c.annuleeLe !== null &&
+			(c.factureId ?? null) !== null &&
+			c.reglements.some((r) => r.operationId === operationId)
+	);
+	if (creances.length === 0) return false;
+	const avoirs = o.depots.factures
+		.lister()
+		.filter((f) => creances.some((c) => c.factureId === f.avoirDeId))
+		.map((f) => f.id);
+	return j.creancesDettes.some(
+		(d) => d.sens === 'dette' && d.annuleeLe === null && avoirs.includes(d.factureId ?? 0)
+	);
+}
+
+/** FR-8 : une correction ne fait pas sortir plus que ce qui a été reçu. */
+function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
+	if (op.liaisonId === null) return null;
+	if (j.liaisons.find((l) => l.id === op.liaisonId)?.type !== 'somme_a_rendre') return null;
+	const autres = j.operations
+		.filter((x) => x.liaisonId === op.liaisonId && x.id !== op.id)
+		.reduce<number>((n, x) => n + montantOperation(x), 0);
+	if (autres + nouveau >= 0) return null;
+	return echec('rendu_excessif', {
+		champ: 'montant',
+		montant: formaterMontant(centimes(Math.max(0, autres)))
+	});
+}
+
+function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: number }> {
+	return ecrireModification(o, e, versBrouillon(e.saisie));
+}
+
+/** La modification, avec sa saisie déjà mise en forme. `parSonModule` : voir O9. */
+export function ecrireModification(
+	o: Outils,
+	e: Omit<EntreeModification, 'saisie'>,
+	brouillon: Brouillon,
+	options: { parSonModule?: boolean } = {}
+): Resultat<{ id: number }> {
+	const depot = o.depots.operations;
+	const avant = depot.parId(e.id);
+	if (avant === null) return echec('element_introuvable');
+
+	const references = referencesSaisie(o);
+	const decision = deciderModification(avant, brouillon, {
+		versionLue: e.version,
+		coteIdsPointes: coteIdsPointes(o, avant),
+		exercices: references.exercices,
+		parSonModule: options.parSonModule
+	});
+	if (!decision.ok) return decision;
+
+	const validation = validerOperation(decision.valeur, references, existantDe(avant));
+	if (!validation.ok) return validation;
+
+	const j = depot.journal();
+	if (coteFigeParSession(j, avant, validation.valeur.cotes)) return echec('session_cloturee');
+	const nouveau = sommeCentimes(validation.valeur.cotes.map((c) => c.montant));
+	if (nouveau !== montantOperation(avant)) {
+		if (repriseParAvoir(o, j, e.id)) return echec('reglement_repris_par_avoir');
+		const rendu = renduExcessif(j, avant, nouveau);
+		if (rendu !== null) return rendu;
+	}
+
+	// Une Opération qui solde une somme doit encore la couvrir, dans le même sens (F1).
+	const montant = validation.valeur.cotes[0]?.montant ?? centimes(0);
+	const parts = controlerCorrection(e.id, montant, j);
+	if (!parts.ok) return parts;
+
+	const apres = {
+		...validation.valeur,
+		cotes: rattacherCotes(j, validation.valeur, e.phases, avant)
+	};
+	if (!depot.modifier(e.id, e.version, apres)) {
+		return echec('modification_concurrente');
+	}
+	o.noter({
+		evenement: 'operation.modifiee',
+		entiteType: 'operation',
+		entiteId: e.id,
+		resume: `a modifié ${nomDeForme(validation.valeur)} « ${validation.valeur.libelle} ».`,
+		avant: brouillonDe(avant),
+		apres: { ...validation.valeur, cle: e.cle }
+	});
+	const registre = suivreChequeEmis(o, e.id, validation.valeur);
+	if (!registre.ok) return registre;
+	const ecart = reajusterEcartOuverture(o, [...avant.cotes, ...apres.cotes], avant.creeLe);
+	return ecart.ok ? succes({ id: e.id }) : ecart;
+}
+
+/**
+ * Écrit l'annulation dans la transaction de l'appelant.
+ * `parSonModule` : le module propriétaire d'une Opération spécialisée (O9), et lui seul.
+ */
+export function annulerOperation(
+	o: Outils,
+	id: number,
+	options: { parSonModule?: boolean } = {}
+): Resultat<{ id: number }> {
+	const depot = o.depots.operations;
+	const op = depot.parId(id);
+	if (op === null) return echec('element_introuvable');
+	const decision = deciderAnnulation(op, {
+		coteIdsPointes: coteIdsPointes(o, op),
+		exercices: o.depots.exercices.lister(),
+		parSonModule: options.parSonModule
+	});
+	if (!decision.ok) return decision;
+	if (coteFigeParSession(depot.journal(), op, [])) return echec('session_cloturee');
+	if (repriseParAvoir(o, depot.journal(), id)) return echec('reglement_repris_par_avoir');
+	depot.annuler(id, o.ctx.maintenant, (o.ctx.acces as NonNullable<Ctx['acces']>).id);
+	o.noter({
+		evenement: 'operation.annulee',
+		entiteType: 'operation',
+		entiteId: id,
+		resume: `a annulé l’Opération « ${op.libelle} » de ${formaterMontant(centimes(Math.abs(montantOperation(op))))}.`,
+		avant: brouillonDe(op)
+	});
+	retirerChequeEmis(o, id);
+	if (op.origine === 'ecart_caisse') return succes({ id });
+	const ecart = reajusterEcartOuverture(o, op.cotes, op.creeLe);
+	return ecart.ok ? succes({ id }) : ecart;
+}
+
+type Noms = { comptes: Compte[]; natures: Nature[]; actions: Action[] };
+
+function rangee(
+	j: GrandJournal,
+	noms: Noms,
+	t: Trouvee,
+	compteId: number | undefined
+): RangeeOperation {
+	const op = t.operation;
+	const courant = exerciceDeDate(j.exercices, op.date);
+	const rattaches = new Set(
+		op.lignes.map((l) => l.exerciceRattachementId).filter((id) => id !== courant?.id)
+	);
+	return {
+		id: op.id,
+		date: op.date,
+		libelle: op.libelle,
+		reference: op.reference,
+		genre: op.genre,
+		compte: resumeCompte(op, noms),
+		...resumeAnalytique(op, noms),
+		montant: montantOperation(op),
+		annulee: t.annulee,
+		cloture: exerciceFigeant(op, j.exercices) !== undefined,
+		pieces: op.pieces.length,
+		etat: etatPointage(j, op, compteId),
+		rattachements: [...rattaches].flatMap((id) => {
+			const e = j.exercices.find((x) => x.id === id);
+			return e ? [e.libelle] : [];
+		}),
+		ligneTrouvee: phraseLigneTrouvee(t)
+	};
+}
+
+export type SoldeVue = {
+	compte: Compte;
+	depart: Centimes;
+	mouvements: Centimes;
+	solde: Centimes;
+};
+
+const MOTS_POINTAGE = { pointe: 'Pointée', partiel: 'Pointée en partie', a_pointer: '' };
+
+const nomMode = (m: ModePaiement | null) => (m ? LIBELLES_MODE_PAIEMENT[m] : '');
+
+export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
+	const depots = socle.depots;
+
+	const noms = (): Noms => ({
+		comptes: depots.parametrage.comptes(),
+		natures: depots.parametrage.natures(),
+		actions: depots.parametrage.actions()
+	});
+
+	const casCreation: CasUsage<EntreeCreation, { id: number }> = {
+		droit: 'saisir',
+		faire(o, e) {
+			const brouillon = versBrouillon(e);
+			const cree = ecrireOperation(o, brouillon, { cle: e.cle, phases: e.phases });
+			if (!cree.ok) return cree;
+			const pieces = rattacherPieces(o, e.pieces ?? [], cree.valeur.id);
+			if (!pieces.ok) return pieces;
+			if (e.rendDe === undefined) return cree;
+
+			// Rendre une somme : les deux Opérations se relient par une liaison neutre.
+			const depot = o.depots.operations;
+			const recue = depot.parId(e.rendDe);
+			if (recue === null) return echec('element_introuvable');
+			const rendu = sommeCentimes(brouillon.cotes.map((c) => c.montant));
+			const reste = resteARendre(depot.journal(), recue);
+			if (Math.abs(rendu) > reste) {
+				return echec('rendu_excessif', {
+					champ: 'montant',
+					montant: formaterMontant(reste)
+				});
+			}
+			const liaisonId =
+				recue.liaisonId ?? depot.creerLiaison({ type: 'somme_a_rendre', libelle: recue.libelle });
+			depot.definirLiaison(recue.id, liaisonId);
+			depot.definirLiaison(cree.valeur.id, liaisonId);
+			return cree;
+		}
+	};
+
+	const casModification: CasUsage<EntreeModification, { id: number }> = {
+		droit: 'saisir',
+		faire: modifierOperation
+	};
+
+	const casAnnulation: CasUsage<number, { id: number }> = {
+		droit: 'saisir',
+		faire: (o, id) => annulerOperation(o, id)
+	};
+
+	/** `sans_piece` reste modifiable après clôture : il ne change aucun état (AD-5). */
+	const casSansPiece: CasUsage<{ id: number; sansPiece: boolean }, true> = {
+		droit: 'saisir',
+		faire(o, e) {
+			const op = o.depots.operations.parId(e.id);
+			if (op === null) return echec('element_introuvable');
+			if (op.annuleeLe !== null) return echec('operation_annulee');
+			o.depots.operations.definirSansPiece(e.id, e.sansPiece);
+			o.noter({
+				evenement: 'operation.sans_piece',
+				entiteType: 'operation',
+				entiteId: e.id,
+				resume: e.sansPiece
+					? `a marqué « ${op.libelle} » : pas besoin de Pièce.`
+					: `a de nouveau demandé une Pièce pour « ${op.libelle} ».`
+			});
+			return succes(true);
+		}
+	};
+
+	/** `liaison_id` reste modifiable après clôture : il ne change aucun état (AD-5). */
+	const casRelier: CasUsage<
+		{ id: number; autreId: number; libelle: string },
+		{ liaisonId: number }
+	> = {
+		droit: 'saisir',
+		faire(o, e) {
+			const depot = o.depots.operations;
+			const [a, b] = [depot.parId(e.id), depot.parId(e.autreId)];
+			if (a === null || b === null) return echec('element_introuvable');
+			const decision = deciderLiaison(a, b, depot.liaisons());
+			if (!decision.ok) return decision;
+
+			const d = decision.valeur;
+			let liaisonId: number;
+			if (d.type === 'nouvelle') {
+				liaisonId = depot.creerLiaison({ type: 'paiement_multiple', libelle: e.libelle });
+			} else if (d.type === 'rejoindre') {
+				liaisonId = d.liaisonId;
+			} else {
+				liaisonId = d.garderId;
+				depot.deplacerLiaison(d.retirerId, d.garderId);
+				depot.retirerLiaison(d.retirerId);
+			}
+			depot.definirLiaison(a.id, liaisonId);
+			depot.definirLiaison(b.id, liaisonId);
+			o.noter({
+				evenement: 'operation.reliee',
+				entiteType: 'operation',
+				entiteId: a.id,
+				resume: `a relié « ${a.libelle} » et « ${b.libelle} ».`
+			});
+			return succes({ liaisonId });
+		}
+	};
+
+	const casDelier: CasUsage<number, true> = {
+		droit: 'saisir',
+		faire(o, id) {
+			const depot = o.depots.operations;
+			const op = depot.parId(id);
+			if (op === null) return echec('element_introuvable');
+			const liaisonId = op.liaisonId;
+			if (liaisonId === null) return echec('liaison_invalide');
+			depot.definirLiaison(id, null);
+			// Une liaison d'une seule Opération ne relie plus rien.
+			if (depot.operationsDeLiaison(liaisonId).length < 2) depot.retirerLiaison(liaisonId);
+			o.noter({
+				evenement: 'operation.deliee',
+				entiteType: 'operation',
+				entiteId: id,
+				resume: `a délié « ${op.libelle} ».`
+			});
+			return succes(true);
+		}
+	};
+
+	/** La première écriture a pu aboutir sans que la réponse revienne : on ne la rejoue pas. */
+	function dejaTraite(cle: string | undefined): number | null {
+		return cle === undefined ? null : depots.journal.entiteDeCle(cle);
+	}
+
+	return {
+		creer(ctx: Ctx, e: EntreeCreation): Resultat<{ id: number }> {
+			const lu = lire(ctx, 'saisir', () => dejaTraite(e.cle));
+			if (!lu.ok) return lu;
+			return lu.valeur === null ? executer(casCreation, ctx, e) : succes({ id: lu.valeur });
+		},
+
+		modifier(ctx: Ctx, e: EntreeModification): Resultat<{ id: number }> {
+			const lu = lire(ctx, 'saisir', () => dejaTraite(e.cle));
+			if (!lu.ok) return lu;
+			return lu.valeur === null ? executer(casModification, ctx, e) : succes({ id: lu.valeur });
+		},
+
+		annuler: (ctx: Ctx, id: number) => executer(casAnnulation, ctx, id),
+		definirSansPiece: (ctx: Ctx, e: { id: number; sansPiece: boolean }) =>
+			executer(casSansPiece, ctx, e),
+		relier: (ctx: Ctx, e: { id: number; autreId: number; libelle: string }) =>
+			executer(casRelier, ctx, e),
+		delier: (ctx: Ctx, id: number) => executer(casDelier, ctx, id),
+
+		journal(ctx: Ctx): Resultat<GrandJournal> {
+			return lire(ctx, 'consulter', () => depots.operations.journal());
+		},
+
+		rechercher(ctx: Ctx, filtres: FiltresRecherche, page: number): Resultat<PageOperations> {
+			return lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const trouvees = rechercher(j, filtres);
+				const n = noms();
+				const pages = Math.max(1, Math.ceil(trouvees.length / TAILLE_PAGE_OPERATIONS));
+				const courante = Math.min(page, pages);
+				const debut = (courante - 1) * TAILLE_PAGE_OPERATIONS;
+				return {
+					rangees: trouvees
+						.slice(debut, debut + TAILLE_PAGE_OPERATIONS)
+						.map((t) => rangee(j, n, t, filtres.compteId)),
+					total: trouvees.length,
+					page: courante,
+					pages
+				};
+			});
+		},
+
+		/** Une rangée par Ligne : l'export se retravaille dans un tableur. */
+		exporter(ctx: Ctx, filtres: FiltresRecherche): Resultat<string> {
+			return lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const n = noms();
+				const nom = (liste: readonly { id: number; libelle: string }[], id: number | null) =>
+					liste.find((x) => x.id === id)?.libelle ?? '';
+				const entetes = [
+					'Date',
+					'Libellé',
+					'Compte',
+					'Nature',
+					'Action',
+					'Exercice de rattachement',
+					'Montant de la Ligne',
+					'Montant de l’Opération',
+					'Mode de paiement',
+					'Référence',
+					'Tiers',
+					'Note',
+					'Pièces',
+					'État'
+				];
+				const lignes = rechercher(j, filtres).flatMap(({ operation: op, annulee }) => {
+					const commun = {
+						total: formaterCsv(montantOperation(op)),
+						fin: [
+							nomMode(op.modePaiement),
+							op.reference ?? '',
+							op.tiers ?? '',
+							op.note ?? '',
+							String(op.pieces.length),
+							annulee
+								? 'Annulée'
+								: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer']
+						]
+					};
+					const compte = resumeCompte(op, n);
+					if (op.lignes.length === 0) {
+						return [
+							[
+								op.date,
+								op.libelle,
+								compte,
+								'Mouvement interne',
+								'',
+								'',
+								'',
+								commun.total,
+								...commun.fin
+							]
+						];
+					}
+					return op.lignes.map((l) => [
+						op.date,
+						op.libelle,
+						compte,
+						nom(n.natures, l.natureId),
+						nom(n.actions, l.actionId),
+						nom(j.exercices, l.exerciceRattachementId),
+						formaterCsv(l.montant),
+						commun.total,
+						...commun.fin
+					]);
+				});
+				return socle.exporteurs.csv(entetes, lignes);
+			});
+		},
+
+		/** `calcul-pose` de chaque Compte : départ, mouvements, solde calculé (AD-4). */
+		soldes(ctx: Ctx, exercice: Exercice): Resultat<SoldeVue[]> {
+			return lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const debut = (id: number | undefined) =>
+					j.exercices.find((e) => e.id === id)?.anneeDebut ?? exercice.anneeDebut;
+				return comptesTenus(j.comptes).flatMap((compte) => {
+					const ancre = j.ancres.find((a) => a.compteId === compte.id);
+					if (!compte.actif || debut(ancre?.exerciceId) > exercice.anneeDebut) return [];
+					const depart = soldeDepart(j, compte.id, exercice);
+					const solde = exercice.fin === null ? depart : soldeCompte(j, compte.id, exercice.fin);
+					return [{ compte, depart, mouvements: centimes(solde - depart), solde }];
+				});
+			});
+		},
+
+		contexteSaisie(ctx: Ctx): Resultat<ContexteSaisie> {
+			return lire(ctx, 'consulter', () => {
+				const n = noms();
+				return {
+					...n,
+					comptes: comptesTenus(n.comptes),
+					groupes: depots.parametrage.groupes(),
+					sessions: sessionsDeSaisie(depots.operations.journal()),
+					exercices: depots.exercices.lister(),
+					recents: recents(depots.operations.journal()),
+					natureSommeARendre: n.natures.find((x) => x.codeSysteme === 'somme_a_rendre')?.id ?? null,
+					aujourdhui: ctx.aujourdhui
+				};
+			});
+		},
+
+		detail(ctx: Ctx, id: number): Resultat<DetailOperation> {
+			const r = lire(ctx, 'consulter', () => {
+				const operation = depots.operations.parId(id);
+				if (operation === null) return null;
+				const j = depots.operations.journal();
+				const pointes = cotesPointes(j, operation);
+				const pointages = j.pointages.filter((p) => p.coteIds.some((c) => pointes.includes(c)));
+				const resume = operation.liaisonId === null ? null : resumeLiaison(j, operation.liaisonId);
+				const natures = depots.parametrage.natures();
+				const sommeNature = natures.find((n) => n.codeSysteme === 'somme_a_rendre')?.id;
+				const pieces = vuesPieces(depots.pieces.lister(), depots.pieces.liens(), j).filter((p) =>
+					p.operations.some((o) => o.id === id)
+				);
+				const detail: DetailOperation = {
+					operation,
+					intention: intentionDe(operation),
+					annulee: operation.annuleeLe !== null,
+					pointee: pointes.length > 0,
+					rangsPointes: operation.cotes.flatMap((c, i) => (pointes.includes(c.id) ? [i] : [])),
+					figeePar: exerciceFigeant(operation, j.exercices)?.libelle ?? null,
+					specialisee: estSpecialisee(operation),
+					liaison: resume && {
+						id: resume.liaison.id,
+						type: resume.liaison.type,
+						phrase: phraseLiaison(resume),
+						libelle: resume.liaison.libelle,
+						total: resume.total,
+						operations: resume.operations.map((o) => ({
+							id: o.id,
+							libelle: o.libelle,
+							date: o.date,
+							montant: montantOperation(o)
+						}))
+					},
+					resteARendre:
+						sommeNature !== undefined &&
+						operation.annuleeLe === null &&
+						estSommeARendre(operation, sommeNature)
+							? resteARendre(j, operation)
+							: null,
+					pointageIds: pointages.map((p) => p.id),
+					mouvements: j.lignesReleve
+						.filter((l) => pointages.some((p) => p.ligneReleveIds.includes(l.id)))
+						.map(({ id: ligneId, date, montant, libelle }) => ({
+							id: ligneId,
+							date,
+							montant,
+							libelle
+						})),
+					pieces,
+					estDepense: porteUneDepense(
+						operation,
+						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
+					),
+					soldes: sommesSoldees(operation, j),
+					historique: depots.journal.parEntite('operation', id)
+				};
+				return detail;
+			});
+			if (!r.ok) return r;
+			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);
+		},
+
+		suggestion(
+			ctx: Ctx,
+			texte: string,
+			intention: Intention
+		): Resultat<(Suggestion & { note: string }) | null> {
+			return lire(ctx, 'saisir', () => {
+				const s = suggerer(depots.operations.journal(), noms(), texte, intention);
+				return s && { ...s, note: noteSuggestion(s) };
+			});
+		},
+
+		/** Candidats de `selecteur-recherche` : Opérations à relier, dépense à rembourser. */
+		candidats(
+			ctx: Ctx,
+			texte: string,
+			sens: Intention | null,
+			sauf: number | null
+		): Resultat<RangeeOperation[]> {
+			return lire(ctx, 'saisir', () => {
+				const j = depots.operations.journal();
+				const n = noms();
+				return rechercher({ ...j, operationsAnnulees: [] }, { texte })
+					.filter(
+						(t) =>
+							t.operation.id !== sauf &&
+							t.operation.genre !== 'interne' &&
+							(sens === null || intentionDe(t.operation) === sens)
+					)
+					.slice(0, 8)
+					.map((t) => rangee(j, n, t, undefined));
+			});
+		},
+
+		palette(ctx: Ctx, texte: string) {
+			return lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const n = noms();
+				const trouve = chercherPalette(j, n.actions, texte);
+				return {
+					operations: trouve.operations.map((t) => rangee(j, n, t, undefined)),
+					actions: trouve.actions
+				};
+			});
+		},
+
+		dateParDefaut(ctx: Ctx, exercice: Exercice | null): DateCivile {
+			return dateProposee(ctx.aujourdhui, exercice);
+		}
+	};
+}
+
+export type ModuleOperations = ReturnType<typeof creerOperations>;

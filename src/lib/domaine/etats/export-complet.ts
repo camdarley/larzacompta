@@ -1,0 +1,376 @@
+/**
+ * Export complet (FR-35) : des rangées de texte, lisibles sans l'outil.
+ * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
+ */
+import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
+import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
+import { vueEmis, vueRecus, vueRemises } from '../cheques/vues.ts';
+import { LIBELLES_COMPTAGE } from '../caisse/vues.ts';
+import type { Exercice } from '../exercices.ts';
+import type { GrandJournal, OperationJ } from '../journal.ts';
+import { LIBELLES_MODE_PAIEMENT } from '../journal.ts';
+import type { LigneBudget } from '../budget/index.ts';
+import { totalFacture, type Facture } from '../factures/index.ts';
+import { formaterCsv, sommeCentimes } from '../montant.ts';
+import { colonneDe, exerciceDuMouvement, groupeDe } from './soldes.ts';
+import type { ParametrageEtats } from './resultat.ts';
+
+export type TableCsv = { entetes: string[]; lignes: string[][] };
+
+export type PieceExportee = { id: number; sha256: string; nomOriginal: string };
+
+/** Chemin dans l'archive, sans dossier ni caractère gênant : deux Pièces ne se recouvrent pas. */
+export function cheminPiece(p: Pick<PieceExportee, 'id' | 'nomOriginal'>): string {
+	const nom = p.nomOriginal
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\w.-]+/g, '-')
+		.replace(/^[-.]+/, '');
+	return `pieces/${String(p.id).padStart(4, '0')}-${nom || 'piece'}`;
+}
+
+const nomDe = (liste: readonly { id: number; libelle: string }[], id: number | null) =>
+	liste.find((x) => x.id === id)?.libelle ?? '';
+
+function typeOperation(op: OperationJ): string {
+	if (op.genre === 'interne') return 'Mouvement interne';
+	if (op.genre === 'compensee') return 'Opération compensée';
+	const total = sommeCentimes(op.lignes.map((l) => l.montant));
+	return total < 0 ? 'Dépense' : 'Recette';
+}
+
+export function csvOperations(
+	j: Pick<GrandJournal, 'operations' | 'operationsAnnulees'>,
+	p: ParametrageEtats
+): TableCsv {
+	const montant = (op: OperationJ) =>
+		op.genre === 'interne'
+			? sommeCentimes(op.cotes.filter((c) => c.montant > 0).map((c) => c.montant))
+			: sommeCentimes(op.lignes.map((l) => l.montant));
+	const rangee = (op: OperationJ) => [
+		String(op.id),
+		op.date,
+		typeOperation(op),
+		op.libelle,
+		formaterCsv(montant(op)),
+		op.cotes.map((c) => nomDe(p.comptes, c.compteId)).join(' | '),
+		op.modePaiement ? LIBELLES_MODE_PAIEMENT[op.modePaiement] : '',
+		op.reference ?? '',
+		op.tiers ?? '',
+		op.note ?? '',
+		op.annuleeLe ? 'Annulée' : '',
+		op.pieces.map(cheminPiece).join(' | ')
+	];
+	return {
+		entetes: [
+			'N° d’Opération',
+			'Date',
+			'Type',
+			'Libellé',
+			'Montant',
+			'Comptes',
+			'Mode de paiement',
+			'Référence',
+			'Tiers',
+			'Note',
+			'État',
+			'Fichiers des Pièces'
+		],
+		lignes: [...j.operations, ...j.operationsAnnulees]
+			.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+			.map(rangee)
+	};
+}
+
+/** Une Opération annulée sort des calculs : ses Lignes restent seulement dans `operations.csv`. */
+export function csvLignes(
+	j: Pick<GrandJournal, 'operations' | 'exercices'>,
+	courant: ParametrageEtats,
+	parExercice: (e: Exercice) => ParametrageEtats = () => courant
+): TableCsv {
+	const lignes = j.operations.flatMap((op) => {
+		const exercice = exerciceDuMouvement(j, op);
+		const p = exercice ? parExercice(exercice) : courant;
+		const neutres = new Set(p.natures.filter((n) => n.neutre).map((n) => n.id));
+		return op.lignes.map((l) => {
+			const courante = exercice?.id === l.exerciceRattachementId && !neutres.has(l.natureId);
+			return [
+				String(op.id),
+				op.date,
+				op.libelle,
+				formaterCsv(l.montant),
+				colonneDe(l) === 'recette' ? 'Recette' : 'Dépense',
+				nomDe(p.natures, l.natureId),
+				nomDe(p.actions, l.actionId),
+				nomDe(p.groupes, groupeDe(l, p) ?? null),
+				exercice?.libelle ?? '',
+				nomDe(j.exercices, l.exerciceRattachementId),
+				courante ? (exercice?.libelle ?? '') : ''
+			];
+		});
+	});
+	return {
+		entetes: [
+			'N° d’Opération',
+			'Date',
+			'Libellé',
+			'Montant de la Ligne',
+			'Colonne',
+			'Nature',
+			'Action',
+			'Groupe',
+			'Exercice du mouvement',
+			'Exercice de rattachement',
+			'Compte dans le résultat de'
+		],
+		lignes
+	};
+}
+
+export function csvPointages(
+	j: Pick<GrandJournal, 'operations' | 'pointages' | 'lignesReleve'>,
+	p: Pick<ParametrageEtats, 'comptes'>
+): TableCsv {
+	const lignes = j.pointages.flatMap((pointage) => {
+		const compte = nomDe(p.comptes, pointage.compteId);
+		const cotes = j.operations.flatMap((op) =>
+			op.cotes
+				.filter((c) => pointage.coteIds.includes(c.id))
+				.map((c) => [
+					String(pointage.id),
+					compte,
+					'Opération',
+					c.date,
+					op.libelle,
+					formaterCsv(c.montant),
+					String(op.id)
+				])
+		);
+		const releve = j.lignesReleve
+			.filter((l) => pointage.ligneReleveIds.includes(l.id))
+			.map((l) => [
+				String(pointage.id),
+				compte,
+				'Ligne de relevé',
+				l.date,
+				l.libelle,
+				formaterCsv(l.montant),
+				''
+			]);
+		return [...cotes, ...releve];
+	});
+	return {
+		entetes: [
+			'N° de Pointage',
+			'Compte',
+			'Élément',
+			'Date',
+			'Libellé',
+			'Montant',
+			'N° d’Opération'
+		],
+		lignes
+	};
+}
+
+export function csvComptages(
+	j: Pick<GrandJournal, 'comptages'>,
+	p: Pick<ParametrageEtats, 'comptes'>
+): TableCsv {
+	return {
+		entetes: ['Date', 'Caisse', 'Comptage', 'Total', 'Coupures', 'N° de Session'],
+		lignes: j.comptages.map((c) => [
+			c.date,
+			nomDe(p.comptes, c.compteId),
+			LIBELLES_COMPTAGE[c.type],
+			formaterCsv(totalComptage(c)),
+			totalSeul(c)
+				? 'Total seul'
+				: c.coupures.map((x) => `${x.quantite} × ${formaterCsv(x.coupure)}`).join(' ; '),
+			c.sessionCaisseId === null ? '' : String(c.sessionCaisseId)
+		])
+	};
+}
+
+export function csvChequesRecus(j: GrandJournal, p: ParametrageEtats): TableCsv {
+	return {
+		entetes: [
+			'Reçu le',
+			'Émetteur',
+			'Banque',
+			'N° de chèque',
+			'Montant',
+			'Actions',
+			'État',
+			'N° de Remise',
+			'N° d’Opération'
+		],
+		lignes: [...vueRecus(j, p).rangees]
+			.reverse()
+			.map((r) => [
+				r.date,
+				r.emetteur,
+				r.banque ?? '',
+				r.numero ?? '',
+				formaterCsv(r.montant),
+				r.actions.join(' | '),
+				LIBELLES_ETAT_RECU[r.etat],
+				r.remise === null ? '' : String(r.remise.numero),
+				String(r.operationId)
+			])
+	};
+}
+
+export function csvRemises(j: GrandJournal, p: ParametrageEtats): TableCsv {
+	return {
+		entetes: ['N° de Remise', 'Date', 'Compte', 'Nombre de chèques', 'Total', 'État'],
+		lignes: [...vueRemises(j, p).rangees]
+			.reverse()
+			.map((r) => [
+				String(r.numero),
+				r.date,
+				r.compte,
+				String(r.nombre),
+				formaterCsv(r.total),
+				LIBELLES_ETAT_REMISE[r.etat]
+			])
+	};
+}
+
+export function csvChequesEmis(j: GrandJournal, p: ParametrageEtats): TableCsv {
+	return {
+		entetes: [
+			'N° de chèque',
+			'Bénéficiaire',
+			'Date',
+			'Montant',
+			'Actions',
+			'État',
+			'N° d’Opération'
+		],
+		lignes: [...vueEmis(j, p).rangees]
+			.reverse()
+			.map((r) => [
+				r.numero,
+				r.beneficiaire,
+				r.date ?? '',
+				r.montant === null ? '' : formaterCsv(r.montant),
+				r.actions.join(' | '),
+				LIBELLES_ETAT_EMIS[r.etat],
+				r.operationId === null ? '' : String(r.operationId)
+			])
+	};
+}
+
+export function csvSessions(
+	j: Pick<GrandJournal, 'sessions' | 'comptages' | 'operations'>,
+	p: Pick<ParametrageEtats, 'comptes' | 'actions'>
+): TableCsv {
+	return {
+		entetes: [
+			'N° de Session',
+			'Caisse',
+			'Action',
+			'Ouverte le',
+			'Clôturée le',
+			'Fond de caisse',
+			'Comptage final',
+			'Recette d’espèces'
+		],
+		lignes: j.sessions.map((s) => {
+			const termes = termesRecette(j, s.id);
+			return [
+				String(s.id),
+				nomDe(p.comptes, s.compteId),
+				nomDe(p.actions, s.actionId),
+				s.ouverteLe,
+				s.clotureeLe ?? '',
+				formaterCsv(fondDeCaisse(j, s.id)),
+				termes === null ? '' : formaterCsv(termes.comptageFinal),
+				termes === null || s.clotureeLe === null ? '' : formaterCsv(termes.recette)
+			];
+		})
+	};
+}
+
+export const cheminFacture = (f: Pick<Facture, 'type' | 'numero'>) =>
+	`factures/${f.type === 'avoir' ? 'avoir' : 'facture'}-${f.numero}.pdf`;
+
+export function csvFactures(factures: readonly Facture[]): TableCsv {
+	return {
+		entetes: ['N°', 'Document', 'Date', 'Tiers', 'Adresse', 'Montant', 'État', 'Annule le n°'],
+		lignes: factures.map((f) => [
+			f.numero ?? '',
+			f.type === 'avoir' ? 'Avoir' : 'Facture',
+			f.dateEmission ?? '',
+			f.tiersNom,
+			f.tiersAdresse,
+			formaterCsv(totalFacture(f.lignes)),
+			f.numero === null ? 'Brouillon' : 'Validée',
+			factures.find((x) => x.id === f.avoirDeId)?.numero ?? ''
+		])
+	};
+}
+
+export function csvBudget(
+	lignes: readonly (LigneBudget & { exerciceId: number })[],
+	exercices: readonly Pick<Exercice, 'id' | 'libelle'>[],
+	p: Pick<ParametrageEtats, 'actions' | 'natures'>
+): TableCsv {
+	return {
+		entetes: ['Exercice', 'Action', 'Nature', 'Sens', 'Prévu'],
+		lignes: lignes.map((l) => [
+			exercices.find((e) => e.id === l.exerciceId)?.libelle ?? '',
+			p.actions.find((a) => a.id === l.actionId)?.libelle ?? 'Sans Action',
+			p.natures.find((n) => n.id === l.natureId)?.libelle ?? '',
+			l.sens === 'recette' ? 'Recette' : 'Dépense',
+			formaterCsv(l.montant)
+		])
+	};
+}
+
+/** Texte de `LISEZMOI.txt`, sans vocabulaire de logiciel comptable. */
+/** Rien à dire si tout y est : le fichier n'existe alors pas. */
+export function listePiecesManquantes(chemins: readonly string[]): string | null {
+	if (chemins.length === 0) return null;
+	return [
+		`${chemins.length === 1 ? 'Cette Pièce manque' : 'Ces Pièces manquent'} à l’export : son fichier est absent du serveur.`,
+		'operations.csv garde leur chemin. La commande « ape verifier » dit la même chose.',
+		'',
+		...chemins,
+		''
+	].join('\n');
+}
+
+export function lisezMoi(
+	association: string,
+	date: string,
+	exercices: readonly Exercice[]
+): string {
+	const tenus = exercices.filter((e) => e.statut !== 'repere').map((e) => e.libelle);
+	return [
+		`Export complet de ${association}, du ${date}.`,
+		`Exercices tenus : ${tenus.join(', ') || 'aucun'}.`,
+		'',
+		'Tout se lit sans l’outil : ces fichiers s’ouvrent dans un tableur français.',
+		'Les CSV sont en UTF-8 avec BOM, le séparateur est le point-virgule, les montants s’écrivent 1234,56.',
+		'',
+		'operations.csv : une rangée par Opération, annulées comprises.',
+		'  La colonne « Fichiers des Pièces » donne le chemin de chaque Pièce dans ce dossier.',
+		'lignes.csv : la répartition de chaque Opération non annulée, une rangée par Ligne.',
+		'  Filtrez « Compte dans le résultat de » sur un Exercice : la somme des montants égale son résultat.',
+		'pointages.csv : les Opérations et les Lignes de relevé reliées, une rangée par élément.',
+		'comptages.csv : chaque Comptage de caisse, avec son total et ses coupures.',
+		'  « Total seul » dans la colonne « Coupures » : la caisse a été comptée sans leur détail.',
+		'sessions.csv : chaque Session de caisse, avec son Fond de caisse et sa Recette d’espèces.',
+		'cheques-recus.csv : chaque Chèque reçu, avec son état et sa Remise.',
+		'remises.csv : chaque Remise, avec son Compte et son total.',
+		'cheques-emis.csv : le registre des Chèques émis, formules annulées comprises.',
+		'factures.csv : chaque Facture et chaque Avoir, brouillons compris.',
+		'factures/ : les Factures et les Avoirs validés, tels qu’ils ont été émis.',
+		'budget.csv : le Budget de chaque Exercice, une rangée par Action, Nature et sens.',
+		'pieces/ : les Pièces, telles qu’elles ont été déposées.',
+		'PIECES-MANQUANTES.txt : présent seulement si le fichier d’une Pièce manquait à l’export.',
+		''
+	].join('\r\n');
+}
