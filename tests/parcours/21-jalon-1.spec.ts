@@ -26,14 +26,20 @@ const envServeur = (dossier: string, port: number) => ({
 	BODY_SIZE_LIMIT: '25M',
 	PORT: String(port),
 	HOST: '127.0.0.1',
-	TZ: 'Europe/Paris'
+	TZ: 'Europe/Paris',
+	// Le jour où le jeu fictif est chargé : au-delà de 45 jours, son relevé serait un « Contrôle ancien ».
+	HORLOGE_TEST: '2026-11-05T10:00:00.000Z'
 });
 
 async function demarrer(dossier: string, port: number) {
-	const serveur = spawn('node', ['build/index.js'], {
-		stdio: 'ignore',
-		env: envServeur(dossier, port)
-	});
+	const serveur = spawn(
+		'node',
+		['--import', './tests/parcours/horloge-decalee.ts', 'build/index.js'],
+		{
+			stdio: 'ignore',
+			env: envServeur(dossier, port)
+		}
+	);
 	for (let i = 0; i < 100; i++) {
 		if ((await fetch(`http://localhost:${port}/sante`).catch(() => null))?.ok) return serveur;
 		await new Promise((r) => setTimeout(r, 100));
