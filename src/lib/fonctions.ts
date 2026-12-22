@@ -7,6 +7,7 @@ import { peut, type Droit, type Role } from './domaine/droits.ts';
 export type Fonction =
 	| 'tableau_controle'
 	| 'operations'
+	| 'banque'
 	| 'pointage'
 	| 'caisses'
 	| 'cheques'
@@ -23,6 +24,7 @@ export type Fonction =
 const LIVREES: ReadonlySet<Fonction> = new Set<Fonction>([
 	'tableau_controle',
 	'operations',
+	'banque',
 	'pointage',
 	'caisses',
 	'cheques',
@@ -51,6 +53,7 @@ export function rolesLivres(): readonly Role[] {
 export type NomIcone =
 	| 'accueil'
 	| 'operations'
+	| 'banque'
 	| 'pointage'
 	| 'caisses'
 	| 'cheques'
@@ -71,6 +74,8 @@ export type Entree = {
 	/** Libellé court de `barre-mobile`. */
 	libelleCourt?: string;
 	href: string;
+	/** Autre adresse de la même entrée : elle y reste marquée active. */
+	aussi?: string;
 	droit: Droit;
 	icone: NomIcone;
 };
@@ -94,11 +99,12 @@ const AU_QUOTIDIEN: Entree[] = [
 		icone: 'operations'
 	},
 	{
-		fonction: 'pointage',
-		libelle: 'Pointage',
-		href: '/pointage',
-		droit: 'saisir',
-		icone: 'pointage'
+		fonction: 'banque',
+		libelle: 'Banque',
+		href: '/banque',
+		aussi: '/pointage',
+		droit: 'consulter',
+		icone: 'banque'
 	},
 	{
 		fonction: 'caisses',
@@ -115,6 +121,15 @@ const AU_QUOTIDIEN: Entree[] = [
 		icone: 'cheques'
 	}
 ];
+
+/** Onglet de Banque, que la recherche globale atteint aussi par son nom. */
+const POINTAGE: Entree = {
+	fonction: 'pointage',
+	libelle: 'Pointage',
+	href: '/pointage',
+	droit: 'saisir',
+	icone: 'pointage'
+};
 
 const SUIVI: Entree[] = [
 	{
@@ -193,6 +208,12 @@ const MOBILE_LECTEUR: Entree[] = [
 
 export function entreesMobile(role: Role, livrees = LIVREES): Entree[] {
 	return visibles(role === 'tresorier' ? MOBILE_TRESORIER : MOBILE_LECTEUR, role, livrees);
+}
+
+/** Écrans de la recherche globale : la navigation, et les onglets qu'on cherche par leur nom. */
+export function entreesPalette(role: Role, livrees = LIVREES): Entree[] {
+	const n = navigation(role, livrees);
+	return [...n.groupes.flatMap((g) => g.entrees), ...visibles([POINTAGE], role, livrees), ...n.bas];
 }
 
 export function navigation(role: Role, livrees = LIVREES): Navigation {

@@ -53,7 +53,7 @@ async function connecte(page: Page, role: RoleV1 = 'lecteur') {
  * bouton est une action de trop : la liste est fermée, un bouton nouveau échoue ici.
  */
 const CONSULTATION =
-	/^(Fermer|Se déconnecter|Exporter|Comparer à|Filtres?|Tout déplier|Tout replier|Menu|Plus de filtres|Effacer.*|Précédent|Suivant|Déplier.*|Replier.*|Ouvrir .*|Recherche.*|Voir .*|Détail.*)$/;
+	/^(Fermer|Se déconnecter|Exporter|Comparer à|Filtres?|Tout déplier|Tout replier|Menu|Plus de filtres|Effacer.*|Précédent|Suivant|Déplier.*|Replier.*|Ouvrir .*|Recherche.*|Voir .*|.*, changer de Compte|Détail.*)$/;
 
 const boutonsDeTrop = (page: Page) =>
 	page.evaluate((source) => {
@@ -109,6 +109,7 @@ test('la navigation montre les écrans du rôle, et barre-mobile ses cinq entré
 	for (const entree of [
 		'Tableau de contrôle',
 		'Opérations',
+		'Banque',
 		'Caisses',
 		'Chèques',
 		'Créances et Dettes',

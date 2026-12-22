@@ -186,6 +186,43 @@ describe('Tableau de contrôle', () => {
 	});
 });
 
+describe('Compte en banque (14.5)', () => {
+	it('finit sur le solde de l’État de trésorerie, et s’ouvre en lecture', () => {
+		const i = instanceFictive();
+		jouerExerciceFictif(i);
+		const e = i.exercice('2026-2027');
+		const lecteur = i.app.ctx({ ...i.ctx().acces!, role: 'lecteur' });
+		for (const [compte, fin] of [
+			[i.banque, ATTENDUS.soldeBanqueFin],
+			[i.livret, ATTENDUS.soldeLivretFin]
+		] as const) {
+			const vue = valeur(i.app.etats.compteBanque(lecteur, e, compte));
+			expect(vue.compte.id).toBe(compte);
+			expect(vue.comptes.map((x) => x.id)).toEqual([i.banque, i.livret]);
+			expect(vue.mois.at(-1)?.fin).toBe(fin);
+		}
+	});
+
+	it('refuse une caisse, un Compte inconnu et qui ne consulte pas', () => {
+		const i = instanceFictive();
+		const e = i.exercice('2026-2027');
+		const caisse = i.app.socle.depots.parametrage.creerCompte({
+			libelle: 'Caisse fictive',
+			type: 'caisse',
+			ordre: 9
+		});
+		for (const id of [caisse, 9999, Number.NaN]) {
+			expect(i.app.etats.compteBanque(i.ctx(), e, id)).toMatchObject({
+				ok: false,
+				erreur: { code: 'element_introuvable' }
+			});
+		}
+		const compteur = i.app.ctx({ ...i.ctx().acces!, role: 'compteur' });
+		expect(i.app.etats.compteBanque(compteur, e, i.banque).ok).toBe(false);
+		expect(i.app.etats.comptesBanque(compteur, e).ok).toBe(false);
+	});
+});
+
 describe('droits', () => {
 	it('refuse les états à qui n’a pas le droit de consulter', () => {
 		const i = instanceFictive();

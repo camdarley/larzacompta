@@ -80,7 +80,7 @@ test('seules les entrées livrées apparaissent, sans entrée grisée', async ({
 	await expect(liens).toHaveText([
 		'Tableau de contrôle',
 		'Opérations',
-		'Pointage',
+		'Banque',
 		'Caisses',
 		'Chèques',
 		'Créances et Dettes',
@@ -252,6 +252,7 @@ test('une URL interdite au rôle affiche une page calme', async ({ page, context
 	await expect(liens).toHaveText([
 		'Tableau de contrôle',
 		'Opérations',
+		'Banque',
 		'Caisses',
 		'Chèques',
 		'Créances et Dettes',

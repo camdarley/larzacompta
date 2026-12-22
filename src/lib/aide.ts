@@ -27,7 +27,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Pour transmettre la trésorerie, créez un Accès : un lien à usage unique s’affiche une seule fois, à copier et à envoyer à la personne. Il reste valable 7 jours.',
 			'Il n’y a pas de récupération par e-mail. Un mot de passe perdu se réinitialise par la personne qui gère l’installation.',
-			'Trois rôles existent. Trésorerie tient les comptes et les Réglages. Comptage saisit les Comptages des caisses autorisées, sur téléphone. Lecture convient à un membre du bureau ou à une personne chargée de vérifier les comptes : elle consulte Tableau de contrôle, Opérations, Pièces, Actions, États, Journal, Caisses, Chèques, Créances et Dettes.',
+			'Trois rôles existent. Trésorerie tient les comptes et les Réglages. Comptage saisit les Comptages des caisses autorisées, sur téléphone. Lecture convient à un membre du bureau ou à une personne chargée de vérifier les comptes : elle consulte Tableau de contrôle, Opérations, Banque, Pièces, Actions, États, Journal, Caisses, Chèques, Créances et Dettes.',
 			'Un Accès en lecture ne peut rien modifier. Il montre les mêmes écrans, sans bouton d’action. Le Pointage, le Budget, les Factures et les Réglages ne lui sont pas ouverts : leurs chiffres utiles restent visibles dans les états.'
 		]
 	},
@@ -88,10 +88,19 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'banque',
+		titre: 'Suivre un Compte en banque',
+		paragraphes: [
+			'Banque, onglet Opérations, montre un Compte banque ou épargne mois par mois : chaque Opération à sa date, le solde après elle, et le solde de fin de mois. Posez votre relevé à côté et comparez, sans rien pointer.',
+			'Le premier mois part du solde de départ de l’Exercice. Chaque mois reprend le solde du précédent.',
+			'Quand l’outil connaît un solde de relevé, le mois dit s’il tombe juste, ou de combien il s’écarte. Ce solde vient du fichier importé, ou de votre saisie dans l’onglet Pointage.'
+		]
+	},
+	{
 		id: 'importer',
 		titre: 'Importer un relevé',
 		paragraphes: [
-			'Déposez le fichier OFX ou CSV téléchargé depuis votre banque dans la page Pointage. Réimportez sans crainte : une ligne déjà connue n’est jamais ajoutée deux fois, même si deux fichiers se chevauchent.',
+			'Déposez le fichier OFX ou CSV téléchargé depuis votre banque dans Banque, onglet Pointage. Réimportez sans crainte : une ligne déjà connue n’est jamais ajoutée deux fois, même si deux fichiers se chevauchent.',
 			'Pour un CSV, indiquez une fois les colonnes de votre fichier. Le réglage reste retenu pour ce Compte. Si votre banque change ses colonnes, l’outil le dit et vous les redemande.',
 			'Deux lignes identiques sont À regarder : même date, même montant, même libellé. Gardez-les si ce sont deux mouvements réels, écartez celle qui est en trop.',
 			'Sans fichier à importer, « Saisir une ligne » recopie une ligne de votre relevé à la main. Elle se pointe comme les autres.'

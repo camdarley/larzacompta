@@ -20,6 +20,7 @@ import {
 	sessionsNonCloturees,
 	type Bilan
 } from '#lib/domaine/etats/controle.ts';
+import { compteParMois, comptesBanque } from '#lib/domaine/etats/compte.ts';
 import {
 	comparerResultats,
 	exercicesComparables,
@@ -309,6 +310,37 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				const etat = etatTresorerie(depots.operations.journal(), e, parametrageDe(depots, e));
 				return { etat, anomalies: etat.anomalies.map(messageAnomalie) };
 			});
+		},
+
+		/** Comptes banque et épargne de l'onglet Opérations, sans le droit de pointer (FR-50). */
+		comptesBanque(ctx: Ctx, e: Exercice | null) {
+			return lire(ctx, 'consulter', () => comptesBanque(depots.operations.journal(), e));
+		},
+
+		compteBanque(ctx: Ctx, e: Exercice, compteId: number) {
+			const r = lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const vivant = j.comptes.find((c) => c.id === compteId);
+				if (vivant?.type !== 'banque' && vivant?.type !== 'epargne') return null;
+				const p = parametrageDe(depots, e);
+				// Clôturé, un Compte garde le nom qu'il avait (AD-5).
+				const nomme = <T extends { id: number; libelle: string }>(c: T): T => ({
+					...c,
+					libelle: p.comptes.find((x) => x.id === c.id)?.libelle ?? c.libelle
+				});
+				const { id, libelle, type, actif } = vivant;
+				const comptes = comptesBanque(j, e, compteId);
+				return {
+					compte: nomme({ id, libelle, type, actif }),
+					comptes: comptes.map(nomme),
+					mois: compteParMois(j, compteId, e, ctx.aujourdhui, {
+						...p,
+						comptes: j.comptes.map(nomme)
+					})
+				};
+			});
+			if (!r.ok) return r;
+			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);
 		},
 
 		actions(ctx: Ctx, e: Exercice) {

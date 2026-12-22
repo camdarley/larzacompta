@@ -2,6 +2,17 @@
 
 Ce fichier résume ce que chaque version apporte. Les choix faits en route sont dans [`DECISIONS.md`](DECISIONS.md).
 
+## 1.2.0
+
+Des mots plus justes, une caisse plus rapide à compter, et un compte en banque lisible mois par mois.
+
+- **Banque.** L'entrée « Pointage » devient « Banque ». Son onglet Opérations montre un Compte banque ou épargne mois par mois : chaque Opération, le solde après elle, le solde de fin de mois, et si le relevé tombe juste. L'onglet Pointage garde son adresse et ses raccourcis. Un Accès en lecture ouvre l'onglet Opérations.
+- **Caisses.** Un Comptage peut se saisir par son seul total, sans détailler les coupures. À la clôture d'une Session, la recette d'espèces se range dans la Nature choisie.
+- **Assistant.** Les Groupes se cochent comme les Natures et les Actions, et la liste de départ ne suppose plus une école.
+- **Réglages et états.** Les onglets s'appellent « Trésorerie », « Plan de comptes » et « Groupes des états ». Les Natures propres à l'outil quittent le Plan de comptes. L'explication entre résultat et variation de trésorerie ne se montre plus : le contrôle reste, et un bandeau prévient en cas d'anomalie.
+- **Correction.** Enregistrer l'identité de l'association ne recrée plus un Groupe supprimé ou renommé.
+- Une instance installée garde son paramétrage, ses Sessions et ses Exercices clôturés tels quels. La mise à jour ajoute une colonne à la base, vide pour les Comptages existants.
+
 ## 1.1.0
 
 Un serveur peut accueillir une autre association, et les textes conviennent à toute association.

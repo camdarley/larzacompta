@@ -34,6 +34,9 @@
 	/** Une section à onglets les pose ici : toujours sous le titre et sa phrase d'aide. */
 	const section = getContext<OngletsDePage | undefined>(CLE_ONGLETS);
 
+	/** Un onglet seul n'offre aucun choix : la rangée ne se montre pas. */
+	const onglets = $derived(section?.() ?? null);
+
 	const titreOnglet = $derived(
 		// Sans doublon : sur Connexion, le titre de la page est déjà le nom de l'association.
 		[...new Set([onglet, titre, contexte, page.data.nomApe as string | undefined])]
@@ -60,8 +63,8 @@
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</header>
 {/if}
-{#if section}
-	<div class="onglets-section"><Onglets {...section()} /></div>
+{#if onglets && onglets.onglets.length > 1}
+	<div class="onglets-section"><Onglets {...onglets} /></div>
 {/if}
 
 <style>

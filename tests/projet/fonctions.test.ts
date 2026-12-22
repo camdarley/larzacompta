@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	entreesMobile,
+	entreesPalette,
 	fonctionLivree,
 	navigation,
 	rolesLivres,
@@ -32,10 +33,11 @@ describe('#lib/fonctions', () => {
 		expect(entreesMobile('lecteur').map((e) => e.libelle)).not.toContain('Photo');
 	});
 
-	it('liste toutes les fonctions de la v1, chacune atteinte par la navigation', () => {
+	it('liste toutes les fonctions de la v1, chacune atteinte par la navigation ou la recherche globale', () => {
 		const toutes: Fonction[] = [
 			'tableau_controle',
 			'operations',
+			'banque',
 			'pointage',
 			'caisses',
 			'cheques',
@@ -49,10 +51,18 @@ describe('#lib/fonctions', () => {
 			'journal',
 			'aide'
 		];
-		const n = navigation('tresorier');
-		const presentes = [...n.groupes.flatMap((g) => g.entrees), ...n.bas].map((e) => e.fonction);
+		const presentes = entreesPalette('tresorier').map((e) => e.fonction);
 		expect(toutes.filter((f) => !fonctionLivree(f))).toEqual([]);
 		expect([...presentes].sort()).toEqual([...toutes].sort());
+	});
+
+	it('ouvre Banque en lecture, et garde le Pointage à qui saisit', () => {
+		const libelles = (role: 'tresorier' | 'lecteur') => entreesPalette(role).map((e) => e.libelle);
+		expect(libelles('tresorier')).toEqual(expect.arrayContaining(['Banque', 'Pointage']));
+		expect(libelles('lecteur')).toContain('Banque');
+		expect(libelles('lecteur')).not.toContain('Pointage');
+		const barre = navigation('tresorier').groupes.flatMap((g) => g.entrees);
+		expect(barre.map((e) => e.libelle)).not.toContain('Pointage');
 	});
 
 	it('expose les fonctions et rôles livrés', () => {

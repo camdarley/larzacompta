@@ -32,7 +32,9 @@
 	}: Props = $props();
 
 	const actif = (e: Entree) =>
-		e.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(e.href);
+		e.href === '/'
+			? page.url.pathname === '/'
+			: [e.href, e.aussi].some((h) => h !== undefined && page.url.pathname.startsWith(h));
 
 	let zone = $state<HTMLElement | null>(null);
 

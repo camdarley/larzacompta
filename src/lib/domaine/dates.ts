@@ -103,6 +103,17 @@ export function formaterDateCourte(date: DateCivile): string {
 	return `${deuxChiffres(jour)}/${deuxChiffres(mois)}/${annee}`;
 }
 
+export function finDuMois(date: DateCivile): DateCivile {
+	const { annee, mois } = parties(date);
+	return composer(annee, mois, joursDuMois(annee, mois));
+}
+
+/** `octobre 2026`. */
+export function formaterMois(date: DateCivile): string {
+	const { annee, mois } = parties(date);
+	return `${nomDuMois(mois)} ${annee}`;
+}
+
 export function nomDuMois(mois: number): string {
 	return MOIS[mois - 1] ?? '';
 }

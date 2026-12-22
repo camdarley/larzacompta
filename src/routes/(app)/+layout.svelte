@@ -41,8 +41,6 @@
 	let paletteOuverte = $state(false);
 	let raccourcisOuverts = $state(false);
 
-	const entreesPalette = $derived([...data.nav.groupes.flatMap((g) => g.entrees), ...data.nav.bas]);
-
 	function dansUnChamp(cible: EventTarget | null) {
 		const e = cible as HTMLElement | null;
 		return e !== null && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName));
@@ -155,7 +153,7 @@
 	<DialogueReconnexion identifiant={data.acces.identifiant} />
 	<Palette
 		bind:ouvert={paletteOuverte}
-		entrees={entreesPalette}
+		entrees={data.entreesPalette}
 		peutSaisir={saisieVisible}
 		{lien}
 		ouvrirRaccourcis={() => (raccourcisOuverts = true)}

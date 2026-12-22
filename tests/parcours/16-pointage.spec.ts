@@ -161,7 +161,7 @@ test('3.3 : déposer un OFX affiche le récapitulatif sans changer de page', asy
 
 	await expect(
 		page
-			.getByRole('link', { name: /Pointage/ })
+			.getByRole('link', { name: /Banque/ })
 			.locator('.compteur, span')
 			.filter({ hasText: '3' })
 	).toBeVisible();

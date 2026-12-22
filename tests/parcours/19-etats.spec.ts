@@ -147,6 +147,88 @@ async function textePdf(donnees: Uint8Array) {
 	return pages.join('\n');
 }
 
+test('14.5 : Banque montre un Compte mois par mois, et dit si le relevé tombe juste', async ({
+	page
+}) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page
+		.getByRole('complementary')
+		.getByRole('link', { name: /^Banque/ })
+		.click();
+	await expect(page).toHaveURL(new RegExp(`/banque/${jeu.ccp}$`));
+	await expect(page).toHaveTitle(/^CCP imaginaire, Banque,/);
+
+	const principal = page.getByRole('main');
+	const mois = principal.getByRole('region');
+	await expect(mois.first().getByRole('row').nth(1)).toContainText('Solde de départ');
+	const autocars = principal.getByRole('row', { name: /Autocars du Vallon/ });
+	await expect(autocars).toContainText('Transport, 2 Actions');
+	// 2 400 + 1 200 - 450 - 300 au départ de l'Exercice, moins 1 000 : 1 850.
+	await expect(autocars).toContainText(/1.850,00/);
+	// La Facture tardive (120) manque au relevé, qui porte une assurance (25) non saisie.
+	await expect(principal.getByText(/Écart de 95,00/)).toBeVisible();
+	await expect(principal.getByRole('link', { name: /Chercher la cause/ })).toHaveAttribute(
+		'href',
+		`/pointage/${jeu.ccp}`
+	);
+
+	// Une Opération s'ouvre depuis sa rangée, et le Compte regardé reste derrière.
+	await autocars.getByRole('link').click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL(new RegExp(`/banque/${jeu.ccp}$`));
+
+	// L'onglet Pointage garde le Compte, et l'entrée Banque reste marquée.
+	const onglets = page.getByRole('navigation', { name: 'Banque' });
+	await onglets.getByRole('link', { name: 'Pointage (1)' }).click();
+	await expect(page).toHaveURL(new RegExp(`/pointage/${jeu.ccp}$`));
+	await expect(
+		page.getByRole('complementary').getByRole('link', { name: /^Banque/ })
+	).toHaveAttribute('aria-current', 'page');
+	await onglets.getByRole('link', { name: 'Opérations' }).click();
+
+	await page.getByRole('button', { name: /changer de Compte/ }).click();
+	await page.getByRole('link', { name: 'Livret imaginaire' }).click();
+	await expect(page).toHaveURL(new RegExp(`/banque/${jeu.livret}$`));
+	await expect(principal.getByText('Tombe juste')).toBeVisible();
+	await expect(principal.getByRole('row', { name: /Virement vers le livret/ })).toContainText(
+		'CCP imaginaire vers Livret imaginaire'
+	);
+
+	// L'Exercice écoulé : douze mois, du premier au dernier jour.
+	await page.goto(`/banque/${jeu.ccp}?exercice=${jeu.ecoule}`, { waitUntil: 'networkidle' });
+	await expect(principal.getByRole('heading', { level: 2 })).toHaveCount(12);
+	await expect(mois.last()).toContainText('Solde au 31 août');
+	await expect(mois.last()).toContainText(/2.850,00/);
+	expect((await page.goto(`/banque/${jeu.caisse}`))?.status()).toBe(404);
+
+	// Désactivé, un Compte se lit encore. Il ne se pointe plus : l'onglet mène au premier qui se pointe.
+	const activer = (actif: 0 | 1) => {
+		const b = new Database(join(dossier, 'base.sqlite'));
+		b.prepare('UPDATE compte SET actif = ? WHERE id = ?').run(actif, jeu.livret);
+		b.close();
+	};
+	activer(0);
+	await page.goto(`/banque/${jeu.livret}`, { waitUntil: 'networkidle' });
+	await onglets.getByRole('link', { name: /Pointage/ }).click();
+	await expect(page).toHaveURL(new RegExp(`/pointage/${jeu.ccp}$`));
+	activer(1);
+
+	await ecranAccessible(page, `/banque/${jeu.ccp}`);
+	await capturer(page, 'banque', `/banque/${jeu.ccp}`);
+	await capturer(page, 'banque-pointage', `/pointage/${jeu.ccp}`);
+});
+
+test('14.5 : un Accès en lecture ouvre Banque, sans onglet Pointage', async ({ page, context }) => {
+	await context.addCookies([{ name: 'ape_session', value: JETON_LECTEUR, url: ORIGINE }]);
+	expect((await page.goto('/banque'))?.status()).toBe(200);
+	await expect(page).toHaveURL(new RegExp(`/banque/${jeu.ccp}$`));
+	await expect(page.getByRole('row', { name: /Autocars du Vallon/ })).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Banque' })).toHaveCount(0);
+	await expect(page.getByRole('main').locator('a[href^="/pointage"]')).toHaveCount(0);
+	expect((await page.goto(`/pointage/${jeu.ccp}`))?.status()).toBe(403);
+});
+
 test('5.2 : la phrase, les soldes, les tuiles', async ({ page }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
 	const principal = page.getByRole('main');

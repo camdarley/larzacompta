@@ -102,6 +102,21 @@ describe('après la clôture', () => {
 		return a;
 	}
 
+	it('Banque garde le nom des Comptes à la clôture (AD-5)', () => {
+		const { i, suivant } = close();
+		const e = i.exercice('2026-2027');
+		expect(e.statut).toBe('cloture');
+		const lire = (x: typeof e) => valeur(i.app.etats.compteBanque(i.ctx(), x, i.banque));
+		const avant = lire(e);
+		expect(JSON.stringify(avant.mois)).toContain(`${avant.compte.libelle} vers `);
+		i.app.socle.depots.parametrage.modifierCompte(i.banque, {
+			libelle: 'Banque renommée',
+			type: 'banque'
+		});
+		expect(lire(e)).toEqual(avant);
+		expect(lire(suivant).compte.libelle).toBe('Banque renommée');
+	});
+
 	it('refuse une Opération, un Côté, une Ligne ou un Constat daté dedans', () => {
 		const { i } = close();
 		expect(

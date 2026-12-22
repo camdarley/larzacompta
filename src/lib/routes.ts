@@ -26,6 +26,8 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/(app)/journal': 'consulter',
 	'/(app)/operations': 'consulter',
 	'/(app)/operations/export': 'consulter',
+	'/(app)/banque': 'consulter',
+	'/(app)/banque/[compte]': 'consulter',
 	'/(app)/pointage': 'saisir',
 	'/(app)/pointage/[compte]': 'saisir',
 	'/(app)/caisses': 'consulter_suivi',

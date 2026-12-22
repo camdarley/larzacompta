@@ -104,7 +104,7 @@ export function phraseLigneTrouvee(t: Pick<Trouvee, 'operation' | 'ligne'>): str
 	return `Ligne de ${ligne} dans ${t.operation.libelle}, ${total}`;
 }
 
-type Noms = {
+export type Noms = {
 	comptes: readonly Pick<Compte, 'id' | 'libelle'>[];
 	natures: readonly Pick<Nature, 'id' | 'libelle'>[];
 	actions: readonly Pick<Action, 'id' | 'libelle'>[];
