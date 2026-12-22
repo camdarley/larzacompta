@@ -4,6 +4,7 @@ import {
 	comparerAuSoldeAttendu,
 	comptageDe,
 	controlerDateComptage,
+	controlerReleve,
 	dernierComptageSession,
 	phasesARecaler,
 	prefillOuverture,
@@ -12,6 +13,7 @@ import {
 	soldeAttendu,
 	termesRecette,
 	totalComptage,
+	totalSeul,
 	deciderReouverture
 } from '#lib/domaine/caisse/index.ts';
 import {
@@ -36,6 +38,8 @@ import { brouillonCaisse, ecrireEcart } from './ecart.ts';
 
 type SaisieComptage = {
 	coupures: CoupureJ[];
+	/** Total seul, sans coupures (FR-17). */
+	totalSaisi?: Centimes | null;
 	date: DateCivile;
 	confirmation: Centimes | null;
 };
@@ -118,7 +122,7 @@ function noterComptage(
 	o: Outils,
 	compte: Compte,
 	id: number,
-	total: Centimes,
+	e: SaisieComptage,
 	evenement: 'comptage.enregistre' | 'comptage.corrige'
 ) {
 	const verbe = evenement === 'comptage.corrige' ? 'corrigé' : 'enregistré';
@@ -126,7 +130,7 @@ function noterComptage(
 		evenement,
 		entiteType: 'comptage',
 		entiteId: id,
-		resume: `a ${verbe} le Comptage de ${compte.libelle} : ${formaterMontant(total)}.`
+		resume: `a ${verbe} le Comptage de ${compte.libelle} : ${formaterMontant(totalComptage(e))}${totalSeul(e) ? ', total seul' : ''}.`
 	});
 }
 
@@ -173,7 +177,8 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			compteLe: maintenant,
 			saisiLe: maintenant,
 			saisiPar: acteur(o),
-			coupures: e.coupures
+			coupures: e.coupures,
+			totalSaisi: e.totalSaisi ?? null
 		});
 		// Une ouverture antidatée recouvre des Côtés déjà saisis : le solde attendu ne les a pas lus.
 		revoirRattachements(o, { id: sessionId, compteId: compte.id, ouverteLe: maintenant }, e.date);
@@ -209,12 +214,13 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			compteLe: o.ctx.maintenant,
 			saisiLe: o.ctx.maintenant,
 			saisiPar: acteur(o),
-			coupures: e.coupures
+			coupures: e.coupures,
+			totalSaisi: e.totalSaisi ?? null
 		});
 		const ecart = ecrireEcart(o, compte, e.date, comparaison.valeur.ecart);
 		if (!ecart.ok) return ecart;
 		if (ecart.valeur !== null) o.depots.caisses.lierEcart(id, ecart.valeur);
-		noterComptage(o, compte, id, total, 'comptage.enregistre');
+		noterComptage(o, compte, id, e, 'comptage.enregistre');
 		return succes({ sessionId: null, ecart: comparaison.valeur.ecart });
 	}
 
@@ -228,7 +234,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			if (!compte.actif) return echec('compte_inactif');
 			const date = controlerDate(o, compte.id, e.date, dernierComptageDate(j, compte.id));
 			if (!date.ok) return date;
-			const total = totalComptage(e.coupures);
+			const releve = controlerReleve(e);
+			if (!releve.ok) return releve;
+			const total = releve.valeur;
 			if (e.inventaire && !compte.reserve) {
 				if (!peut((o.ctx.acces as NonNullable<Ctx['acces']>).role, 'saisir')) {
 					return echec('acces_refuse');
@@ -280,7 +288,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			if (!autorisee(o.depots, o.ctx, session.compteId)) return echec('acces_refuse');
 			if (session.clotureeLe !== null) return echec('session_invalide');
 			const compte = caisseDe(j, session.compteId) as Compte;
-			const total = totalComptage(e.coupures);
+			const releve = controlerReleve(e);
+			if (!releve.ok) return releve;
+			const total = releve.valeur;
 			const ouverture = comptageDe(j, session.id, 'ouverture');
 			const fin = comptageDe(j, session.id, 'fin');
 			const dernier = dernierComptageSession(j, session.id);
@@ -296,10 +306,11 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 					compteLe: o.ctx.maintenant,
 					saisiLe: o.ctx.maintenant,
 					saisiPar: acteur(o),
-					coupures: e.coupures
+					coupures: e.coupures,
+					totalSaisi: e.totalSaisi ?? null
 				});
 				recalerPhases(o, session.id, e.date);
-				noterComptage(o, compte, id, total, 'comptage.enregistre');
+				noterComptage(o, compte, id, e, 'comptage.enregistre');
 				return succes({ sessionId: session.id, ecart: centimes(0) });
 			}
 
@@ -320,10 +331,11 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				date: e.date,
 				saisiLe: o.ctx.maintenant,
 				saisiPar: acteur(o),
-				coupures: e.coupures
+				coupures: e.coupures,
+				totalSaisi: e.totalSaisi ?? null
 			});
 			if (dernier.type === 'fin') recalerPhases(o, session.id, e.date);
-			noterComptage(o, compte, dernier.id, total, 'comptage.corrige');
+			noterComptage(o, compte, dernier.id, e, 'comptage.corrige');
 			return succes({ sessionId: session.id, ecart });
 		}
 	};
@@ -429,6 +441,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			caisse: compte.libelle,
 			action: null,
 			quantites: [],
+			totalSaisi: null,
 			message: null,
 			actions: [],
 			date: ctx.aujourdhui,
@@ -437,8 +450,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				? {
 						source: 'dernier',
 						date: dernier.date,
-						total: totalComptage(dernier.coupures),
-						coupures: dernier.coupures
+						total: totalComptage(dernier),
+						coupures: dernier.coupures,
+						totalSaisi: dernier.totalSaisi
 					}
 				: null
 		};
@@ -454,6 +468,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			caisse: compte.libelle,
 			action: null,
 			quantites: prefill?.type === 'repris' ? prefill.coupures : [],
+			totalSaisi: prefill?.type === 'repris' ? prefill.totalSaisi : null,
 			message:
 				prefill?.type === 'repris' ? 'repris' : prefill?.type === 'a_compter' ? 'a_compter' : null,
 			actions: compte.reserve
@@ -489,6 +504,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			caisse: compte.libelle,
 			action: depots.parametrage.actions().find((a) => a.id === session.actionId)?.libelle ?? null,
 			quantites: repris?.coupures ?? [],
+			totalSaisi: repris?.totalSaisi ?? null,
 			message: null,
 			actions: [],
 			date: repris?.date ?? ctx.aujourdhui,
@@ -499,8 +515,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 					? {
 							source: 'ouverture',
 							date: ouverture.date,
-							total: totalComptage(ouverture.coupures),
-							coupures: ouverture.coupures
+							total: totalComptage(ouverture),
+							coupures: ouverture.coupures,
+							totalSaisi: ouverture.totalSaisi
 						}
 					: null
 		};

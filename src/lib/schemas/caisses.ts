@@ -1,4 +1,4 @@
-/** Comptage, partagé par l'écran et les endpoints JSON. Les totaux ne voyagent jamais. */
+/** Comptage, partagé par l'écran et les endpoints JSON. Un total calculé ne voyage jamais. */
 import { z } from 'zod';
 import { COUPURES } from '#lib/domaine/caisse/index.ts';
 import { dateValide } from '#lib/domaine/dates.ts';
@@ -22,6 +22,15 @@ const coupures = z
 
 const commun = {
 	coupures,
+	/** Total seul, sans coupures (FR-17). Les deux ensemble : le domaine refuse. */
+	totalSaisi: z
+		.number()
+		.int()
+		.min(0, 'montant_invalide')
+		.max(MONTANT_MAX, 'montant_invalide')
+		.nullable()
+		.optional()
+		.transform((v) => (v == null ? null : centimes(v))),
 	date,
 	/** Total du Comptage précédent : le même total confirme la différence (C9). */
 	confirmation: z

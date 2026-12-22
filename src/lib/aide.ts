@@ -160,6 +160,7 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Compter une caisse',
 		paragraphes: [
 			'Touchez + et − pour chaque coupure, ou touchez la quantité pour la taper. Le total se calcule au fur et à mesure, et reste visible en bas de l’écran.',
+			'Le détail des coupures n’apporte rien ? « Saisir seulement le total » enregistre un seul montant. « Compter par coupures » y revient. Le recomptage et l’Écart de caisse marchent de la même façon, et le Comptage suivant reprend ce total.',
 			'Le Comptage en cours reste sur votre téléphone si la page se recharge. Rien n’est enregistré sans réseau : notez le total sur papier, et saisissez-le ensuite avec « Compté à un autre moment ? ».',
 			'À l’ouverture, si le Comptage diffère de la dernière clôture, recomptez une fois. Enregistrer le même total confirme la différence, qui devient un Écart de caisse. Ça arrive, et ce n’est pas grave.',
 			'Une erreur ? Votre dernier Comptage se corrige tant que la Session n’est pas clôturée.'
@@ -395,7 +396,8 @@ export const GLOSSAIRE: readonly Terme[] = [
 	{
 		terme: 'Comptage',
 		ancre: 'comptage',
-		definition: 'Décompte daté des espèces d’une caisse, par billets et pièces.'
+		definition:
+			'Décompte daté des espèces d’une caisse, par billets et pièces, ou par son seul total.'
 	},
 	{
 		terme: 'Recette d’espèces',

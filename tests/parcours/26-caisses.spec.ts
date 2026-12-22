@@ -416,6 +416,78 @@ test.describe('Compteur au pouce', () => {
 	});
 });
 
+test.describe('Total seul', () => {
+	for (const [largeur, height] of [
+		[320, 640],
+		[1280, 800]
+	] as const) {
+		test(`à ${largeur} px : un seul montant, retour aux coupures, brouillon repris`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width: largeur, height });
+			await connecte(page, 'tresorier');
+			await page.goto(`/caisses/${jeu.reserve}/comptage`, { waitUntil: 'networkidle' });
+			await quantite(page, 'Billets de 10,00 €').fill('3');
+			await page.getByRole('button', { name: 'Saisir seulement le total' }).click();
+			const champ = page.getByLabel('Total compté');
+			await expect(champ).toBeFocused();
+			await expect(champ).toHaveValue('30,00');
+			await expect(quantite(page, 'Billets de 10,00 €')).toHaveCount(0);
+			await ecran(page);
+
+			await champ.fill('');
+			await enregistrer(page).click();
+			await expect(page.getByText('Ce champ est à remplir.')).toBeVisible();
+			await champ.fill('-5');
+			await champ.press('Enter');
+			await expect(page.getByText('Ce montant n’est pas lisible.')).toBeVisible();
+			await expect(page.getByLabel('Total du Comptage')).toHaveText('—');
+			await ecran(page);
+
+			await champ.fill('77,70');
+			await expect(page.getByLabel('Total du Comptage')).toHaveText(euros('77,70 €'));
+			await page.reload({ waitUntil: 'networkidle' });
+			await expect(champ).toHaveValue('77,70');
+
+			await page.getByRole('button', { name: 'Compter par coupures' }).click();
+			await expect(quantite(page, 'Billets de 10,00 €')).toHaveValue('3');
+			await expect(page.getByLabel('Total du Comptage')).toHaveText(euros('30,00 €'));
+			await page.getByRole('button', { name: 'Saisir seulement le total' }).click();
+			await expect(champ).toHaveValue('77,70');
+			await page.getByRole('button', { name: 'Compter par coupures' }).click();
+			await quantite(page, 'Billets de 10,00 €').fill('4');
+			await page.getByRole('button', { name: 'Saisir seulement le total' }).click();
+			await expect(champ).toHaveValue('40,00');
+
+			await champ.fill(`${largeur},00`);
+			await enregistrer(page).click();
+			await expect(page.getByRole('heading', { name: 'Recomptez une fois' })).toBeVisible();
+			await expect(page.getByText('Le total reste là')).toBeVisible();
+			await ecran(page);
+			await enregistrer(page).click();
+			await expect(page.getByRole('heading', { level: 1 })).toContainText('Comptage enregistré.');
+			await expect(page.getByText('est confirmée')).toBeVisible();
+			await ecran(page);
+		});
+	}
+});
+
+test('un total seul se reprend d’un geste à l’inventaire', async ({ page }) => {
+	await connecte(page, 'tresorier');
+	const compter = () =>
+		page.goto(`/caisses/${jeu.caisse2}/comptage?inventaire=1`, { waitUntil: 'networkidle' });
+	await compter();
+	await page.getByRole('button', { name: 'Saisir seulement le total' }).click();
+	await page.getByLabel('Total compté').fill('64,20');
+	await enregistrer(page).click();
+	await expect(page.getByRole('heading', { name: 'Recomptez une fois' })).toBeVisible();
+	await enregistrer(page).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Comptage enregistré.');
+	await compter();
+	await page.getByRole('button', { name: /^Reprendre le comptage du/ }).click();
+	await expect(page.getByLabel('Total compté')).toHaveValue('64,20');
+});
+
 test.describe('Lecture seule et Réglages', () => {
 	test('Lecteur·rice : consulte Caisses et Session, sans rien pouvoir faire', async ({ page }) => {
 		await connecte(page, 'lecteur');

@@ -18,11 +18,14 @@ export function creerDepotCaisses(base: Base): DepotCaisses {
 		`),
 		creerComptage: base.prepare(`
 			INSERT INTO comptage
-				(compte_id, session_caisse_id, type, date, compte_le, saisi_le, saisi_par)
-			VALUES (@compteId, @sessionCaisseId, @type, @date, @compteLe, @saisiLe, @saisiPar)
+				(compte_id, session_caisse_id, type, date, compte_le, saisi_le, saisi_par,
+					total_saisi_centimes)
+			VALUES (@compteId, @sessionCaisseId, @type, @date, @compteLe, @saisiLe, @saisiPar,
+				@totalSaisi)
 		`),
 		corriger: base.prepare(`
-			UPDATE comptage SET date = @date, saisi_le = @saisiLe, saisi_par = @saisiPar
+			UPDATE comptage SET date = @date, saisi_le = @saisiLe, saisi_par = @saisiPar,
+				total_saisi_centimes = @totalSaisi
 			WHERE id = @id
 		`),
 		lierEcart: base.prepare('UPDATE comptage SET operation_ecart_id = ? WHERE id = ?'),

@@ -37,6 +37,7 @@ const comptage = (id: number, type: ComptageJ['type'], montant: number, heure = 
 		saisiLe: `${JOUR}T${heure}:00:00.000Z`,
 		saisiPar: 1,
 		operationEcartId: null,
+		totalSaisi: null,
 		coupures: [{ coupure: c(1), quantite: montant }]
 	}) satisfies ComptageJ;
 

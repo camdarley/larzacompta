@@ -2,7 +2,7 @@
  * Export complet (FR-35) : des rangées de texte, lisibles sans l'outil.
  * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
  */
-import { fondDeCaisse, termesRecette, totalComptage } from '../caisse/index.ts';
+import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
 import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
 import { vueEmis, vueRecus, vueRemises } from '../cheques/vues.ts';
 import { LIBELLES_COMPTAGE } from '../caisse/vues.ts';
@@ -183,8 +183,10 @@ export function csvComptages(
 			c.date,
 			nomDe(p.comptes, c.compteId),
 			LIBELLES_COMPTAGE[c.type],
-			formaterCsv(totalComptage(c.coupures)),
-			c.coupures.map((x) => `${x.quantite} × ${formaterCsv(x.coupure)}`).join(' ; '),
+			formaterCsv(totalComptage(c)),
+			totalSeul(c)
+				? 'Total seul'
+				: c.coupures.map((x) => `${x.quantite} × ${formaterCsv(x.coupure)}`).join(' ; '),
 			c.sessionCaisseId === null ? '' : String(c.sessionCaisseId)
 		])
 	};
@@ -359,6 +361,7 @@ export function lisezMoi(
 		'  Filtrez « Compte dans le résultat de » sur un Exercice : la somme des montants égale son résultat.',
 		'pointages.csv : les Opérations et les Lignes de relevé reliées, une rangée par élément.',
 		'comptages.csv : chaque Comptage de caisse, avec son total et ses coupures.',
+		'  « Total seul » dans la colonne « Coupures » : la caisse a été comptée sans leur détail.',
 		'sessions.csv : chaque Session de caisse, avec son Fond de caisse et sa Recette d’espèces.',
 		'cheques-recus.csv : chaque Chèque reçu, avec son état et sa Remise.',
 		'remises.csv : chaque Remise, avec son Compte et son total.',

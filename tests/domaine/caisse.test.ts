@@ -16,7 +16,8 @@ import {
 	sessionOuverteLe,
 	soldeCourantCaisse,
 	termesRecette,
-	totalComptage
+	totalComptage,
+	controlerReleve
 } from '#lib/domaine/caisse/index.ts';
 import { ecart, ecartExplique, ecartNonExplique } from '#lib/domaine/etats/ecart.ts';
 import { soldeCompte } from '#lib/domaine/etats/soldes.ts';
@@ -49,6 +50,7 @@ function comptage(partiel: Partial<ComptageJ> & { id: number; montant: number })
 		saisiLe: `${JOUR}T10:00:00.000Z`,
 		saisiPar: 1,
 		operationEcartId: null,
+		totalSaisi: null,
 		coupures: de(montant),
 		...reste
 	};
@@ -129,13 +131,28 @@ describe('Comptage (AD-10)', () => {
 
 	it('calcule le total depuis ses coupures, au centime', () => {
 		expect(
-			totalComptage([
-				{ coupure: c(2000), quantite: 3 },
-				{ coupure: c(10), quantite: 7 },
-				{ coupure: c(1), quantite: 3 }
-			])
+			totalComptage({
+				coupures: [
+					{ coupure: c(2000), quantite: 3 },
+					{ coupure: c(10), quantite: 7 },
+					{ coupure: c(1), quantite: 3 }
+				]
+			})
 		).toBe(60_73);
-		expect(totalComptage([])).toBe(0);
+		expect(totalComptage({ coupures: [] })).toBe(0);
+	});
+
+	it('sans coupures, le total saisi fait foi, et les deux ensemble sont refusés', () => {
+		const coupures = [{ coupure: c(5000), quantite: 1 }];
+		expect(totalComptage({ coupures: [], totalSaisi: c(185_00) })).toBe(185_00);
+		expect(controlerReleve({ coupures: [], totalSaisi: c(0) })).toEqual({ ok: true, valeur: 0 });
+		expect(controlerReleve({ coupures, totalSaisi: null })).toEqual({ ok: true, valeur: 50_00 });
+		for (const totalSaisi of [c(0), c(50_00)]) {
+			expect(controlerReleve({ coupures, totalSaisi })).toMatchObject({
+				ok: false,
+				erreur: { code: 'comptage_double' }
+			});
+		}
 	});
 
 	it('ne garde que les coupures comptées, dans l’ordre', () => {
@@ -333,7 +350,11 @@ describe('Ouverture préremplie (FR-17)', () => {
 		const j = caisse({
 			comptages: [{ ...comptage({ id: 1, montant: 0 }), coupures }]
 		});
-		expect(prefillOuverture(j, CAISSE.id, JOUR)).toEqual({ type: 'repris', coupures });
+		expect(prefillOuverture(j, CAISSE.id, JOUR)).toEqual({
+			type: 'repris',
+			coupures,
+			totalSaisi: null
+		});
 	});
 
 	it('reste vide si la caisse a bougé depuis', () => {
@@ -350,7 +371,11 @@ describe('Ouverture préremplie (FR-17)', () => {
 			comptages: [ouverture(), { ...fin(), coupures }],
 			operations: [mouvement(262_50, null, { id: 1 })]
 		});
-		expect(prefillOuverture(j, CAISSE.id, JOUR)).toEqual({ type: 'repris', coupures });
+		expect(prefillOuverture(j, CAISSE.id, JOUR)).toEqual({
+			type: 'repris',
+			coupures,
+			totalSaisi: null
+		});
 	});
 });
 

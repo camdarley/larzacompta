@@ -4,8 +4,9 @@ import { soldeCourantCaisse } from '#lib/domaine/caisse/index.ts';
 import { csvComptages } from '#lib/domaine/etats/export-complet.ts';
 import { soldeCompte } from '#lib/domaine/etats/soldes.ts';
 import type { CoupureJ } from '#lib/domaine/journal.ts';
-import { centimes as c, type Centimes } from '#lib/domaine/montant.ts';
+import { centimes as c, MONTANT_MAX, type Centimes } from '#lib/domaine/montant.ts';
 import { message, messageErreur } from '#lib/messages.ts';
+import { schemaComptageSession } from '#lib/schemas/caisses.ts';
 import { instancePrete, valeur } from './aides/instance.ts';
 
 type Instance = ReturnType<typeof instancePrete>;
@@ -598,6 +599,114 @@ describe('Nature de la recette (C6, FR-20)', () => {
 		valeur(session(sessionId!, FOND));
 		expect(choix(sessionId!)).toBeNull();
 		expect(valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, null)).operationId).toBeNull();
+	});
+});
+
+describe('Total seul (FR-17)', () => {
+	const total = (n: number) => ({ coupures: [], totalSaisi: c(n) });
+	const ouvrirAu = (n: number, confirmation: Centimes | null = null) =>
+		i.app.caisses.compterCaisse(i.ctx(), {
+			compteId: caisse,
+			actionId: kermesse,
+			...total(n),
+			date: JOUR,
+			confirmation
+		});
+	const compterAu = (id: number, n: number, corriger = false) =>
+		i.app.caisses.compterSession(i.ctx(), {
+			sessionId: id,
+			...total(n),
+			date: JOUR,
+			confirmation: null,
+			corriger
+		});
+	const ecranDe = (id: number, corriger = false) =>
+		valeur(i.app.caisses.ecranSession(i.ctx(), id, corriger));
+
+	it('un seul montant s’enregistre, et la Recette le lit', () => {
+		const id = valeur(ouvrirAu(150_00)).sessionId!;
+		valeur(compterAu(id, 412_50));
+		expect(j().comptages.map((x) => [x.totalSaisi, x.coupures])).toEqual([
+			[150_00, []],
+			[412_50, []]
+		]);
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), id));
+		expect(r.recette).toBe(262_50);
+		expect(valeur(i.app.caisses.session(i.ctx(), id)).comptages.map((x) => x.total)).toEqual([
+			150_00, 412_50
+		]);
+		expect(soldeCourantCaisse(j(), caisse, { jour: JOUR })).toBe(412_50);
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+		const table = csvComptages(j(), { comptes: j().comptes });
+		expect(table.lignes.map((l) => [l[3], l[4]])).toEqual([
+			['150,00', 'Total seul'],
+			['412,50', 'Total seul']
+		]);
+	});
+
+	it('différent de l’attendu : recomptage, puis Écart de caisse (C9)', () => {
+		expect(code(ouvrirAu(149_60))).toBe('recomptage_requis');
+		expect(j().comptages).toEqual([]);
+		expect(valeur(ouvrirAu(149_60, c(149_60))).ecart).toBe(-40);
+		expect(soldeCompte(j(), caisse, JOUR)).toBe(149_60);
+	});
+
+	it('le Comptage suivant reprend un total', () => {
+		const id = valeur(ouvrirAu(150_00)).sessionId!;
+		expect(ecranDe(id)).toMatchObject({
+			quantites: [],
+			totalSaisi: null,
+			reprise: { total: 150_00, totalSaisi: 150_00, coupures: [] }
+		});
+		valeur(compterAu(id, 200_00));
+		expect(ecranDe(id, true)).toMatchObject({ correction: true, totalSaisi: 200_00 });
+		valeur(i.app.caisses.cloturer(i.ctx(), id));
+		expect(valeur(i.app.caisses.ecranCaisse(i.ctx(), caisse))).toMatchObject({
+			message: 'repris',
+			quantites: [],
+			totalSaisi: 200_00
+		});
+	});
+
+	it('l’inventaire reprend le total du dernier Comptage', () => {
+		const e = { compteId: caisse, ...total(150_00), date: JOUR, confirmation: null };
+		valeur(i.app.caisses.compterCaisse(i.ctx(), { ...e, inventaire: true }));
+		expect(i.journal().at(-1)?.resume).toMatch(/, total seul\.$/);
+		expect(valeur(i.app.caisses.ecranCaisse(i.ctx(), caisse, true))).toMatchObject({
+			inventaire: true,
+			reprise: { source: 'dernier', total: 150_00, totalSaisi: 150_00, coupures: [] }
+		});
+	});
+
+	it('l’API borne le total, et l’accepte absent d’une page ouverte avant la mise à jour', () => {
+		const lire = (totalSaisi?: unknown) =>
+			schemaComptageSession.safeParse({ coupures: [], date: JOUR, totalSaisi });
+		expect(lire().data?.totalSaisi).toBeNull();
+		expect(lire(0).data?.totalSaisi).toBe(0);
+		for (const n of [-1, 1.5, MONTANT_MAX + 1, '12'])
+			expect(lire(n).success, String(n)).toBe(false);
+	});
+
+	it('une correction change de forme, dans les deux sens', () => {
+		const id = valeur(ouvrirAu(150_00)).sessionId!;
+		valeur(session(id, FINAL));
+		valeur(compterAu(id, 300_00, true));
+		expect(j().comptages.at(-1)).toMatchObject({ totalSaisi: 300_00, coupures: [] });
+		valeur(session(id, FINAL, JOUR, true));
+		expect(j().comptages.at(-1)).toMatchObject({ totalSaisi: null, coupures: FINAL });
+	});
+
+	it('refuse des coupures et un total ensemble, et `ape verifier` les verrait', () => {
+		const deux = { coupures: FOND, totalSaisi: c(150_00), date: JOUR, confirmation: null };
+		const ouverture = { ...deux, compteId: caisse, actionId: kermesse };
+		expect(code(i.app.caisses.compterCaisse(i.ctx(), ouverture))).toBe('comptage_double');
+		const id = valeur(ouvrir()).sessionId!;
+		expect(code(i.app.caisses.compterSession(i.ctx(), { ...deux, sessionId: id }))).toBe(
+			'comptage_double'
+		);
+		expect(j().comptages).toHaveLength(1);
+		i.base.exec('UPDATE comptage SET total_saisi_centimes = 15000');
+		expect(valeur(i.app.etats.verifier(i.ctx())).map((v) => v.invariant)).toEqual(['C3']);
 	});
 });
 

@@ -91,7 +91,7 @@ function ecartAttendu(j: GrandJournal, comptage: ComptageJ): Centimes {
 		jusqua: comptage.compteLe,
 		sauf: comptage.id
 	});
-	return ecartDeComptage(totalComptage(comptage.coupures), attendu);
+	return ecartDeComptage(totalComptage(comptage), attendu);
 }
 
 function remplacerEcart(o: Outils, comptage: ComptageJ, ecart: Centimes): Resultat<true> {

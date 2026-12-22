@@ -102,6 +102,8 @@ const MESSAGES = {
 	comptage_date_future: 'Ce Comptage se date du jour où il a eu lieu, pas d’un jour à venir.',
 	comptage_date_anterieure:
 		'Cette date précède le Comptage d’avant sur cette caisse. Choisissez le jour où vous avez compté.',
+	comptage_double:
+		'Indiquez les coupures, ou seulement le total. Les deux ensemble pourraient se contredire.',
 	comptage_vide: 'Rien n’est compté. Indiquez au moins une quantité, ou vérifiez la caisse.',
 	session_cloturee:
 		'Cette Opération fait partie d’une Session clôturée : la Recette d’espèces en dépend. Rouvrez la Session pour la corriger.',

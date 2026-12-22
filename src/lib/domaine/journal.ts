@@ -143,6 +143,8 @@ export type ComptageJ = {
 	saisiPar: number;
 	operationEcartId: number | null;
 	coupures: CoupureJ[];
+	/** Compté sans détailler les coupures : le total est alors la donnée d'origine (AD-10). */
+	totalSaisi: Centimes | null;
 };
 
 export type SessionJ = {

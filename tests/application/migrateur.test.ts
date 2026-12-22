@@ -37,7 +37,8 @@ describe('migrateur', () => {
 			'0002_corrections_jalon_1.sql',
 			'0003_jalon_2.sql',
 			'0004_jalon_3.sql',
-			'0005_pieces_des_sommes.sql'
+			'0005_pieces_des_sommes.sql',
+			'0006_retouches.sql'
 		]);
 		const compter = (type: string) =>
 			base.prepare(`SELECT count(*) FROM sqlite_master WHERE type = ?`).pluck().get(type);
@@ -48,7 +49,8 @@ describe('migrateur', () => {
 			'0002_corrections_jalon_1.sql',
 			'0003_jalon_2.sql',
 			'0004_jalon_3.sql',
-			'0005_pieces_des_sommes.sql'
+			'0005_pieces_des_sommes.sql',
+			'0006_retouches.sql'
 		]);
 		// Une base neuve n'a rien à protéger.
 		expect(existsSync(copies())).toBe(false);
@@ -91,6 +93,24 @@ describe('migrateur', () => {
 		expect(
 			base.prepare(`SELECT libelle FROM compte WHERE type = 'cheques_a_remettre'`).pluck().all()
 		).toEqual(['Chèques à remettre']);
+	});
+
+	it('0006 garde les Comptages par coupures, et refuse un total négatif', () => {
+		const toutes = chargerMigrations('migrations');
+		const avant = toutes.filter((m) => m.nom < '0006');
+		appliquerMigrations(base, avant, { dossierCopies: copies(), horodatage: H(1) });
+		base.exec(`
+			INSERT INTO acces (id, identifiant, nom_affiche, role, cree_le)
+				VALUES (1, 'test', 'Personne fictive', 'tresorier', '2025-09-01T08:00:00.000Z');
+			INSERT INTO compte (id, libelle, type) VALUES (50, 'Caisse', 'caisse');
+			INSERT INTO comptage (id, compte_id, type, date, compte_le, saisi_le, saisi_par) VALUES
+				(1, 50, 'controle', '2026-10-05', '2026-10-05T18:00:00.000Z', '2026-10-05T18:00:00.000Z', 1);
+			INSERT INTO comptage_coupure VALUES (1, 5000, 3);
+		`);
+		appliquerMigrations(base, toutes, { dossierCopies: copies(), horodatage: H(2) });
+		expect(base.prepare('SELECT total_saisi_centimes FROM comptage').pluck().get()).toBeNull();
+		expect(base.prepare('SELECT quantite FROM comptage_coupure').pluck().get()).toBe(3);
+		expect(() => base.exec('UPDATE comptage SET total_saisi_centimes = -1')).toThrow('CHECK');
 	});
 
 	it('le Compte des chèques ne heurte pas un Compte du même nom', () => {

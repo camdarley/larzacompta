@@ -12,7 +12,14 @@
 	} from '#lib/domaine/caisse/index.ts';
 	import type { EcranComptage } from '#lib/domaine/caisse/vues.ts';
 	import { formaterDateCourte, formaterDateLongue } from '#lib/domaine/dates.ts';
-	import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
+	import {
+		centimes,
+		formaterMontant,
+		formaterSaisie,
+		lireMontant,
+		MONTANT_MAX,
+		type Centimes
+	} from '#lib/domaine/montant.ts';
 	import { messageErreur, message, TEXTES, type CodeMessage } from '#lib/messages.ts';
 	import { envoyer } from '#lib/ui/api.ts';
 	import { suivreClavier } from '#lib/ui/clavier.ts';
@@ -20,6 +27,7 @@
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import Champ from '#lib/ui/Champ.svelte';
 	import ChampListe from '#lib/ui/ChampListe.svelte';
+	import ChampMontant from '#lib/ui/ChampMontant.svelte';
 	import { demanderReconnexion } from '#lib/ui/reconnexion.svelte.ts';
 	import { effacerBrouillon, ecrireBrouillon, lireBrouillon } from './brouillon.ts';
 	import CompteurCoupure from './CompteurCoupure.svelte';
@@ -42,6 +50,13 @@
 	const quantites = new SvelteMap(
 		untrack(() => ecran.quantites.map((c) => [c.coupure, c.quantite]))
 	);
+	/** Texte du total quand on saisit lui seul, `null` par coupures. */
+	let totalTape = $state<string | null>(
+		untrack(() => (ecran.totalSaisi === null ? null : formaterSaisie(ecran.totalSaisi)))
+	);
+	/** Total tapé puis quitté pour les coupures : il revient si elles n'ont pas changé depuis. */
+	let garde: { texte: string; somme: Centimes } | null = null;
+	let erreurTotal = $state<string | null>(null);
 	let date = $state(untrack(() => ecran.date));
 	let dateOuverte = $state(untrack(() => ecran.date !== ecran.aujourdhui));
 	let autresOuvertes = $state(
@@ -62,8 +77,13 @@
 	let fini = $state<{ total: Centimes; coupures: ReturnType<typeof coupuresSaisies> } | null>(null);
 	let liste = $state<HTMLElement | null>(null);
 
-	const coupures = $derived(coupuresSaisies(quantites));
-	const total = $derived(totalComptage(coupures));
+	const totalSeul = $derived(totalTape !== null);
+	const coupures = $derived(totalSeul ? [] : coupuresSaisies(quantites));
+	const totalLu = $derived.by(() => {
+		const lu = lireMontant(totalTape ?? '');
+		return lu.ok && lu.valeur >= 0 && lu.valeur <= MONTANT_MAX ? lu.valeur : null;
+	});
+	const total = $derived(totalSeul ? (totalLu ?? centimes(0)) : totalComptage({ coupures }));
 	const estOuverture = $derived(ecran.mode === 'ouverture' && !ecran.correction);
 	const titreAction = $derived.by(() => {
 		if (estOuverture) {
@@ -79,11 +99,31 @@
 		{ valeur: 'sans', libelle: 'Sans Action' }
 	]);
 
-	function changer(coupure: Centimes, quantite: number) {
-		quantites.set(coupure, quantite);
+	/** Une saisie vient de changer : le brouillon la suit, les refus d'avant ne disent plus rien. */
+	function noter() {
 		reseau = false;
 		erreur = null;
-		ecrireBrouillon(nomBrouillon, coupuresSaisies(quantites));
+		erreurTotal = null;
+		ecrireBrouillon(nomBrouillon, { coupures: coupuresSaisies(quantites), total: totalTape });
+	}
+
+	function changer(coupure: Centimes, quantite: number) {
+		quantites.set(coupure, quantite);
+		noter();
+	}
+
+	/** D'une forme à l'autre, ce qui est déjà compté sert de départ. Les quantités restent en mémoire. */
+	async function basculer() {
+		const somme = totalComptage({ coupures: coupuresSaisies(quantites) });
+		if (totalTape !== null) {
+			garde = { texte: totalTape, somme };
+			totalTape = null;
+		} else if (garde?.somme === somme) totalTape = garde.texte;
+		else totalTape = somme > 0 ? formaterSaisie(somme) : '';
+		noter();
+		if (totalTape === null) return;
+		await tick();
+		document.getElementById('comptage-total')?.focus();
 	}
 
 	let ouvertureReprise = $state(false);
@@ -95,10 +135,10 @@
 		if (ecran.reprise.coupures.some((c) => AUTRES_COUPURES.includes(c.coupure))) {
 			autresOuvertes = true;
 		}
-		ecrireBrouillon(nomBrouillon, coupuresSaisies(quantites));
+		const repris = ecran.reprise.totalSaisi;
+		totalTape = repris === null ? null : formaterSaisie(repris);
+		noter();
 		ouvertureReprise = true;
-		reseau = false;
-		erreur = null;
 	}
 
 	function suivante() {
@@ -111,8 +151,11 @@
 		const brouillon = lireBrouillon(nomBrouillon);
 		if (brouillon !== null) {
 			quantites.clear();
-			for (const c of brouillon) quantites.set(c.coupure, c.quantite);
-			if (brouillon.some((c) => AUTRES_COUPURES.includes(c.coupure))) autresOuvertes = true;
+			for (const c of brouillon.coupures) quantites.set(c.coupure, c.quantite);
+			if (brouillon.coupures.some((c) => AUTRES_COUPURES.includes(c.coupure))) {
+				autresOuvertes = true;
+			}
+			totalTape = brouillon.total;
 		}
 	});
 
@@ -147,7 +190,12 @@
 			: `/api/caisses/${ecran.compteId}/comptage`;
 
 	function corps() {
-		const commun = { coupures, date, confirmation: totalPrecedent };
+		const commun = {
+			coupures,
+			totalSaisi: totalSeul ? totalLu : null,
+			date,
+			confirmation: totalPrecedent
+		};
 		if (ecran.sessionId) return { ...commun, corriger: ecran.correction };
 		return ecran.mode === 'controle'
 			? ecran.inventaire
@@ -160,10 +208,16 @@
 		if (occupe) return;
 		erreurAction = null;
 		erreurDate = null;
+		erreurTotal = null;
 		erreur = null;
 		if (estOuverture && actionId === '') {
 			erreurAction = message('champ_requis');
 			document.getElementById('comptage-action')?.focus();
+			return;
+		}
+		if (totalSeul && totalLu === null) {
+			erreurTotal = message(totalTape?.trim() ? 'montant_invalide' : 'champ_requis');
+			document.getElementById('comptage-total')?.focus();
 			return;
 		}
 		occupe = true;
@@ -260,8 +314,8 @@
 				<h2 class="t-heading">Recomptez une fois</h2>
 				<p>{different}</p>
 				<p class="t-caption t-muted">
-					Les quantités restent là : corrigez si besoin. Enregistrer le même total confirme la
-					différence.
+					{totalSeul ? 'Le total reste là' : 'Les quantités restent là'} : corrigez si besoin. Enregistrer
+					le même total confirme la différence.
 				</p>
 			</section>
 		{:else if ouvertureReprise || ecran.message === 'repris'}
@@ -294,21 +348,46 @@
 			</div>
 		{/if}
 
-		<div class="coupures" bind:this={liste}>
-			<h2 class="visuellement-cache">Billets</h2>
-			<ul>{@render coupuresDe(BILLETS)}</ul>
-			<h2 class="visuellement-cache">Pièces</h2>
-			<ul>{@render coupuresDe(PIECES)}</ul>
-			{#if autresOuvertes}
-				<h2 class="t-caption t-muted autres">Autres coupures</h2>
-				<ul>{@render coupuresDe(AUTRES_COUPURES)}</ul>
-			{:else}
-				<button class="deplier" type="button" onclick={() => (autresOuvertes = true)}>
-					<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
-					Autres coupures
-				</button>
-			{/if}
+		<div class="forme">
+			<button class="deplier" type="button" onclick={basculer}>
+				{totalSeul ? 'Compter par coupures' : 'Saisir seulement le total'}
+			</button>
 		</div>
+
+		{#if totalSeul}
+			<form
+				class="total-seul"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void enregistrer();
+				}}
+			>
+				<ChampMontant
+					etiquette="Total compté"
+					id="comptage-total"
+					name="totalSaisi"
+					bind:valeur={() => totalTape ?? '', (v) => (totalTape = v)}
+					oninput={noter}
+					erreur={erreurTotal ?? undefined}
+				/>
+			</form>
+		{:else}
+			<div class="coupures" bind:this={liste}>
+				<h2 class="visuellement-cache">Billets</h2>
+				<ul>{@render coupuresDe(BILLETS)}</ul>
+				<h2 class="visuellement-cache">Pièces</h2>
+				<ul>{@render coupuresDe(PIECES)}</ul>
+				{#if autresOuvertes}
+					<h2 class="t-caption t-muted autres">Autres coupures</h2>
+					<ul>{@render coupuresDe(AUTRES_COUPURES)}</ul>
+				{:else}
+					<button class="deplier" type="button" onclick={() => (autresOuvertes = true)}>
+						<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+						Autres coupures
+					</button>
+				{/if}
+			</div>
+		{/if}
 
 		<div class="moment">
 			{#if dateOuverte}
@@ -341,7 +420,7 @@
 			<div class="ligne-total">
 				<span class="t-caption t-muted">{ecran.caisse}</span>
 				<output class="total" aria-live="polite" aria-label="Total du Comptage"
-					>{formaterMontant(total)}</output
+					>{totalSeul && totalLu === null ? '—' : formaterMontant(total)}</output
 				>
 			</div>
 			<Bouton pleineLargeur {occupe} onclick={enregistrer}>
@@ -414,6 +493,15 @@
 
 	.reprise {
 		margin-top: var(--espace-3);
+	}
+
+	.forme {
+		margin-top: var(--espace-2);
+	}
+
+	.total-seul {
+		flex: 1;
+		padding: var(--espace-2) 0;
 	}
 
 	.coupures {

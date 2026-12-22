@@ -91,6 +91,7 @@ type ComptageBrut = {
 	saisi_le: string;
 	saisi_par: number;
 	operation_ecart_id: number | null;
+	total_saisi_centimes: number | null;
 };
 type CoupureBrute = { comptage_id: number; coupure_centimes: number; quantite: number };
 type SessionBrute = {
@@ -380,7 +381,8 @@ export function creerDepotOperations(
 			coupures: (coupures.get(c.id) ?? []).map((x) => ({
 				coupure: centimes(x.coupure_centimes),
 				quantite: x.quantite
-			}))
+			})),
+			totalSaisi: c.total_saisi_centimes === null ? null : centimes(c.total_saisi_centimes)
 		}));
 	}
 

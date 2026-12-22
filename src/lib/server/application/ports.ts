@@ -344,6 +344,8 @@ export type NouveauComptage = {
 	saisiLe: Instant;
 	saisiPar: number;
 	coupures: readonly CoupureJ[];
+	/** `null` : le total se calcule depuis les coupures. */
+	totalSaisi: Centimes | null;
 };
 
 /** Seul chemin vers `session_caisse`, `comptage` et `comptage_coupure` (AD-7). */
@@ -357,10 +359,10 @@ export type DepotCaisses = {
 	cloturerSession(id: number, le: Instant, par: number, recetteId: number | null): void;
 	rouvrirSession(id: number): void;
 	creerComptage(c: NouveauComptage): number;
-	/** Remplace les coupures : un Comptage ne stocke aucun total. */
+	/** Remplace les coupures et le total saisi : une correction peut changer de forme. */
 	corrigerComptage(
 		id: number,
-		c: Pick<NouveauComptage, 'date' | 'saisiLe' | 'saisiPar' | 'coupures'>
+		c: Pick<NouveauComptage, 'date' | 'saisiLe' | 'saisiPar' | 'coupures' | 'totalSaisi'>
 	): void;
 	lierEcart(id: number, operationId: number | null): void;
 };

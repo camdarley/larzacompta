@@ -27,8 +27,23 @@ export const COUPURES: readonly Centimes[] = [...AUTRES_COUPURES, ...BILLETS, ..
 
 export const estBillet = (c: Centimes) => c >= 500;
 
-export function totalComptage(coupures: readonly CoupureJ[]): Centimes {
+/** Ce qu'un Comptage a relevé : des coupures, ou un total seul. Jamais les deux. */
+export type Releve = { coupures: readonly CoupureJ[]; totalSaisi?: Centimes | null };
+
+/** Seule lecture du total d'un Comptage : ses coupures, sinon le total saisi (AD-10, C3). */
+export function totalComptage({ coupures, totalSaisi }: Releve): Centimes {
+	if (coupures.length === 0) return totalSaisi ?? centimes(0);
 	return sommeCentimes(coupures.map((c) => centimes(c.coupure * c.quantite)));
+}
+
+/** Un vrai zéro par coupures n'est pas un total seul. */
+export const totalSeul = (r: Releve) => r.coupures.length === 0 && (r.totalSaisi ?? null) !== null;
+
+export const releveDouble = (r: Releve) => r.coupures.length > 0 && (r.totalSaisi ?? null) !== null;
+
+/** Deux sources pour un même total finiraient par se contredire. */
+export function controlerReleve(r: Releve): Resultat<Centimes> {
+	return releveDouble(r) ? echec('comptage_double') : succes(totalComptage(r));
 }
 
 /** Coupures à enregistrer : une quantité nulle ne dit rien de plus qu'une rangée vide. */
@@ -71,7 +86,7 @@ export const comptageDe = (
 /** C3 : le total du Comptage d'ouverture, jamais une copie. */
 export function fondDeCaisse(j: Pick<GrandJournal, 'comptages'>, sessionId: number): Centimes {
 	const ouverture = comptageDe(j, sessionId, 'ouverture');
-	return ouverture ? totalComptage(ouverture.coupures) : centimes(0);
+	return ouverture ? totalComptage(ouverture) : centimes(0);
 }
 
 /** Dernier Comptage de la Session : le seul qui se corrige (C11). */
@@ -118,7 +133,7 @@ export function termesRecette(
 ): TermesRecette | null {
 	const final = comptageDe(j, sessionId, 'fin');
 	if (final === undefined) return null;
-	const comptageFinal = totalComptage(final.coupures);
+	const comptageFinal = totalComptage(final);
 	const fond = fondDeCaisse(j, sessionId);
 	let depenses = 0;
 	let transfertsSortants = 0;
@@ -185,7 +200,7 @@ export function repereCaisse(
 		return {
 			source: 'comptage',
 			date: comptage.date,
-			total: totalComptage(comptage.coupures),
+			total: totalComptage(comptage),
 			comptage
 		};
 	}
@@ -307,7 +322,9 @@ export function mouvementsDepuisRepere(
 }
 
 export type PrefillOuverture =
-	{ type: 'repris'; coupures: CoupureJ[] } | { type: 'a_compter' } | { type: 'sans_repere' };
+	| { type: 'repris'; coupures: CoupureJ[]; totalSaisi: Centimes | null }
+	| { type: 'a_compter' }
+	| { type: 'sans_repere' };
 
 /**
  * Comptage d'ouverture : repris du dernier Comptage si rien n'a bougé. Des quantités anciennes
@@ -322,7 +339,11 @@ export function prefillOuverture(
 	if (repere?.source !== 'comptage') return { type: 'sans_repere' };
 	return mouvements.length > 0
 		? { type: 'a_compter' }
-		: { type: 'repris', coupures: repere.comptage.coupures };
+		: {
+				type: 'repris',
+				coupures: repere.comptage.coupures,
+				totalSaisi: repere.comptage.totalSaisi
+			};
 }
 
 /** Écart à enregistrer (C8) : total du Comptage moins solde attendu. */

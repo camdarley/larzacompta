@@ -114,7 +114,7 @@ export function friseCaisse(j: GrandJournal, compteId: number): EvenementFrise[]
 			date: c.date,
 			type: 'comptage',
 			libelle: LIBELLES_COMPTAGE[c.type],
-			montant: totalComptage(c.coupures),
+			montant: totalComptage(c),
 			operationId: null,
 			sessionId: c.sessionCaisseId,
 			instant: c.compteLe
@@ -225,7 +225,7 @@ function ligneComptage(j: GrandJournal, c: ComptageJ): LigneComptage {
 		id: c.id,
 		type: c.type,
 		date: c.date,
-		total: totalComptage(c.coupures),
+		total: totalComptage(c),
 		coupures: c.coupures,
 		ecart: op === undefined ? null : sommeCentimes(op.cotes.map((x) => x.montant))
 	};
@@ -351,6 +351,8 @@ export type EcranComptage = {
 	caisse: string;
 	action: string | null;
 	quantites: CoupureJ[];
+	/** Le Comptage repris n'a pas de coupures : l'écran s'ouvre sur son total. */
+	totalSaisi: Centimes | null;
 	message: 'repris' | 'a_compter' | null;
 	/** Ouverture : les Actions « avec caisse ». */
 	actions: { id: number; libelle: string }[];
@@ -367,5 +369,6 @@ export type EcranComptage = {
 		date: DateCivile;
 		total: Centimes;
 		coupures: CoupureJ[];
+		totalSaisi: Centimes | null;
 	} | null;
 };

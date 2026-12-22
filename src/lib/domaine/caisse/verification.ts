@@ -1,10 +1,11 @@
 /**
- * C1 à C12, rejoués par `ape verifier` sur la base telle qu'elle est. C3, C9 et C10 ne laissent
- * aucune trace à relire : le Fond n'est stocké nulle part, le recomptage est sans état, et une
- * recette attendue n'est jamais écrite. Leur preuve est dans les tests d'application.
+ * C1 à C12, rejoués par `ape verifier` sur la base telle qu'elle est. C9 et C10 ne laissent aucune
+ * trace à relire : le recomptage est sans état, et une recette attendue n'est jamais écrite. Leur
+ * preuve est dans les tests d'application. De C3 se relit la source du total, jamais double ; le Fond
+ * de caisse, lui, n'est stocké nulle part.
  */
 import type { GrandJournal, OperationJ } from '../journal.ts';
-import { comptageDe, dateSession, phaseDuCote, termesRecette } from './index.ts';
+import { comptageDe, dateSession, phaseDuCote, releveDouble, termesRecette } from './index.ts';
 
 type Violation = { invariant: string; message: string };
 
@@ -51,6 +52,13 @@ function violationsRecettes(j: GrandJournal): Violation[] {
 		}
 	}
 	return v;
+}
+
+function violationsReleves(j: GrandJournal): Violation[] {
+	return j.comptages.filter(releveDouble).map((c) => ({
+		invariant: 'C3',
+		message: `Comptage ${c.id} : des coupures et un total saisi.`
+	}));
 }
 
 function violationsEcarts(j: GrandJournal): Violation[] {
@@ -127,6 +135,7 @@ export function violationsCaisses(
 	return [
 		...violationsSession(j),
 		...violationsRecettes(j),
+		...violationsReleves(j),
 		...violationsEcarts(j),
 		...violationsCotes(j, rouvertes)
 	];
