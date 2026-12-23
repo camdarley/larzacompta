@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Plus, Tags } from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import {
+		controlerNumero,
+		decrireNumeros,
+		proposerNumeros,
+		sensManquant,
+		signature
+	} from '#lib/domaine/numeros.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import CaseACocher from '#lib/ui/CaseACocher.svelte';
@@ -12,6 +21,7 @@
 	import { creerEnvoi } from '#lib/ui/envoi.svelte.ts';
 	import EtatVide from '#lib/ui/EtatVide.svelte';
 	import Panneau from '#lib/ui/Panneau.svelte';
+	import Pastille from '#lib/ui/Pastille.svelte';
 	import Tableau from '#lib/ui/Tableau.svelte';
 	import { changerUrl, urlAvec } from '#lib/ui/url.ts';
 
@@ -24,12 +34,64 @@
 	const envoi = creerEnvoi({ apres: fermer });
 	const envoiEtat = creerEnvoi({ apres: fermer });
 
+	const listePropositions = $derived(page.url.searchParams.get('numeros') === 'proposes');
+	const fermerPropositions = () => changerUrl({ numeros: null });
+	let propositions = $state<HTMLElement | null>(null);
+	/** La rangée confirmée disparaît : le focus passe à celle qui prend sa place. */
+	let rangConfirme = 0;
+	const envoiNumero = creerEnvoi({
+		async apres() {
+			await tick();
+			const suivants = propositions?.querySelectorAll<HTMLElement>('li button') ?? [];
+			(suivants[Math.min(rangConfirme, suivants.length - 1)] ?? propositions)?.focus();
+		}
+	});
+	const envoiNumeros = creerEnvoi({ apres: fermerPropositions, surRefus: invalidateAll });
+	const propose = (id: number) =>
+		data.proposes.find((p) => p.type === 'nature' && p.id === id) ?? null;
+	const numerosDe = (n: { numeroDepense?: string | null; numeroRecette?: string | null }) => ({
+		depense: n.numeroDepense ?? null,
+		recette: n.numeroRecette ?? null
+	});
+	const texteDe = (p: (typeof data.proposes)[number]) =>
+		p.type === 'nature' ? decrireNumeros(p.numeros) : p.numero;
+
 	let confirmerSuppression = $state(false);
 
 	const saisie = $derived((form?.saisie ?? {}) as Record<string, string>);
 	const erreurs = $derived(form?.erreur?.champs ?? {});
 	const groupes = $derived(data.groupes.map((g) => ({ valeur: String(g.id), libelle: g.libelle })));
 	const nomGroupe = (id: number) => data.groupes.find((g) => g.id === id)?.libelle ?? '—';
+
+	// Le panneau suit la frappe : le nom change, la proposition aussi. Rien ne se remplit seul.
+	// `parametre` y est lu : une saisie abandonnée ne revient pas à la réouverture.
+	const depart = $derived({
+		parametre,
+		libelle: saisie.libelle ?? nature?.libelle ?? '',
+		neutre: nature?.neutre ?? false,
+		depense: saisie.numeroDepense ?? nature?.numeroDepense ?? '',
+		recette: saisie.numeroRecette ?? nature?.numeroRecette ?? ''
+	});
+	let libelle = $derived(depart.libelle);
+	let neutre = $derived(depart.neutre);
+	let numeroDepense = $derived(depart.depense);
+	let numeroRecette = $derived(depart.recette);
+	let modifie = $state(false);
+	const usage = $derived(neutre ? 'neutre' : 'resultat');
+	/** Vide, ou d'une classe que la case « neutre » vient d'exclure. */
+	const aRevoir = $derived(
+		[numeroDepense, numeroRecette].every(
+			(n) => n.trim() === '' || !controlerNumero(n.trim(), usage, '').ok
+		)
+	);
+	const suggestion = $derived(proposerNumeros({ libelle, neutre }));
+	const texteSuggestion = $derived(aRevoir ? decrireNumeros(suggestion) : '');
+
+	function reprendreSuggestion() {
+		numeroDepense = suggestion.depense ?? '';
+		numeroRecette = suggestion.recette ?? '';
+		modifie = true;
+	}
 </script>
 
 <EnTete
@@ -52,6 +114,20 @@
 	<Bandeau ton="erreur" alerte>{form.erreur.message}</Bandeau>
 {/if}
 
+{#if data.proposes.length > 0}
+	<Bandeau>
+		L’outil propose un numéro du plan comptable pour {data.proposes.length === 1
+			? '1 élément'
+			: `${data.proposes.length} éléments`}, d’après leur nom ou leur type. Rien n’est enregistré
+		sans vous.
+		{#snippet action()}
+			<Bouton variante="secondaire" href={urlAvec({ numeros: 'proposes' })} conserverFocus>
+				Voir les propositions
+			</Bouton>
+		{/snippet}
+	</Bandeau>
+{/if}
+
 {#if data.natures.length === 0}
 	<EtatVide
 		icone={Tags}
@@ -65,6 +141,7 @@
 		<thead>
 			<tr>
 				<th scope="col">Nature</th>
+				<th scope="col">Numéro</th>
 				<th scope="col">Groupe</th>
 				<th scope="col">État</th>
 			</tr>
@@ -74,6 +151,17 @@
 				<tr>
 					<td class="principale">
 						<a href={urlAvec({ nature: String(n.id) })} data-sveltekit-reset="false">{n.libelle}</a>
+					</td>
+					<td>
+						{#if n.numeroDepense || n.numeroRecette}
+							{@const manque = sensManquant(n)}
+							{decrireNumeros(numerosDe(n))}
+							{#if manque}<Pastille etat="a_completer" texte="Sans numéro en {manque}" />{/if}
+						{:else}
+							{@const p = propose(n.id)}
+							<Pastille etat="a_completer" texte="À numéroter" />
+							{#if p}<span class="t-caption t-muted">Proposé : {texteDe(p)}</span>{/if}
+						{/if}
 					</td>
 					<td>{nomGroupe(n.groupeId)}</td>
 					<td class="t-caption t-muted">
@@ -90,6 +178,7 @@
 	ouvert={nouveau || nature !== null}
 	titre={nouveau ? 'Nouvelle Nature' : (nature?.libelle ?? '')}
 	{fermer}
+	bind:modifie
 >
 	{#key parametre}
 		<form
@@ -104,7 +193,7 @@
 				etiquette="Nom de la Nature"
 				name="libelle"
 				required
-				valeur={saisie.libelle ?? nature?.libelle ?? ''}
+				bind:valeur={libelle}
 				erreur={erreurs.libelle}
 			/>
 			<ChampListe
@@ -116,11 +205,42 @@
 			/>
 			<CaseACocher
 				name="neutre"
-				coche={nature?.neutre ?? false}
+				bind:coche={neutre}
 				aide="Reçu puis rendu, par exemple : la somme reste hors du résultat."
 			>
 				Somme neutre
 			</CaseACocher>
+			<fieldset class="numeros">
+				<legend class="t-label">Plan comptable</legend>
+				<div class="paire">
+					<Champ
+						etiquette="Numéro en dépense"
+						name="numeroDepense"
+						inputmode="numeric"
+						autocomplete="off"
+						bind:valeur={numeroDepense}
+						erreur={erreurs.numeroDepense}
+					/>
+					<Champ
+						etiquette="Numéro en recette"
+						name="numeroRecette"
+						inputmode="numeric"
+						autocomplete="off"
+						bind:valeur={numeroRecette}
+						erreur={erreurs.numeroRecette}
+					/>
+				</div>
+				{#if texteSuggestion}
+					<p class="suggestion">
+						<Pastille etat="suggestion" />
+						<span>{texteSuggestion}</span>
+						<Bouton variante="discret" onclick={reprendreSuggestion}>Reprendre</Bouton>
+					</p>
+				{/if}
+				<p class="t-caption t-muted">
+					Facultatif : il sert à la personne qui suit vos comptes, et n’apparaît pas à la saisie.
+				</p>
+			</fieldset>
 		</form>
 	{/key}
 	{#if nature}
@@ -147,6 +267,51 @@
 	{/if}
 	{#snippet pied()}
 		<Bouton type="submit" form="form-nature" occupe={envoi.occupe}>Enregistrer</Bouton>
+	{/snippet}
+</Panneau>
+
+<Panneau
+	ouvert={listePropositions}
+	titre="Numéros proposés"
+	fermer={fermerPropositions}
+	sansConfirmation
+	lecture
+>
+	{#if form?.erreur}<Bandeau ton="erreur" alerte>{form.erreur.message}</Bandeau>{/if}
+	{#if data.proposes.length === 0}
+		<p bind:this={propositions} tabindex="-1">Il ne reste rien à confirmer.</p>
+	{:else}
+		<p>Confirmez ce qui vous convient. Un numéro se change ensuite dans la fiche.</p>
+		<ul class="propositions" bind:this={propositions} tabindex="-1">
+			{#each data.proposes as p, i (`${p.type}-${p.id}`)}
+				<li>
+					<span class="nom">
+						{p.libelle}
+						<span class="t-caption t-muted">
+							{p.type === 'compte' ? 'Compte, ' : ''}{texteDe(p)}
+						</span>
+					</span>
+					<form method="post" action="?/confirmer" use:enhance={envoiNumero.soumettre}>
+						<input type="hidden" name="propositions" value={signature(p)} />
+						<Bouton
+							variante="discret"
+							type="submit"
+							occupe={envoiNumero.occupe}
+							onclick={() => (rangConfirme = i)}
+							aria-label="Confirmer {p.libelle}">Confirmer</Bouton
+						>
+					</form>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#snippet pied()}
+		{#if data.proposes.length > 0}
+			<form method="post" action="?/confirmer" use:enhance={envoiNumeros.soumettre}>
+				<input type="hidden" name="propositions" value={data.proposes.map(signature).join(',')} />
+				<Bouton type="submit" occupe={envoiNumeros.occupe}>Tout confirmer</Bouton>
+			</form>
+		{/if}
 	{/snippet}
 </Panneau>
 
@@ -180,6 +345,55 @@
 	.pile {
 		display: grid;
 		gap: var(--espace-4);
+	}
+
+	.numeros {
+		display: grid;
+		gap: var(--espace-2);
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.numeros legend {
+		padding: 0;
+		margin-bottom: var(--espace-2);
+	}
+
+	.paire {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		gap: var(--espace-3);
+		align-items: start;
+	}
+
+	.suggestion {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--espace-2);
+	}
+
+	.propositions {
+		display: grid;
+		margin: var(--espace-3) 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.propositions li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--espace-3);
+		padding: var(--espace-2) 0;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.nom {
+		display: grid;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.zone-etat {

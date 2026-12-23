@@ -27,13 +27,16 @@ export type Compte = {
 	reserve: boolean;
 	ordre: number;
 	actif: boolean;
+	/** Au plan de comptes (N1). `null` : à numéroter. Absent d'un paramétrage figé avant la 1.4.0. */
+	numero?: string | null;
 };
 
 /** Rangé après tous les autres. Il naît seul, et l'epic 8 le fera vivre. */
 export const COMPTE_CHEQUES = {
 	libelle: 'Chèques à remettre',
 	type: 'cheques_a_remettre',
-	ordre: 1_000_000
+	ordre: 1_000_000,
+	numero: '5112'
 } as const;
 
 /** Comptes que l'association tient elle-même : ceux qu'on crée, range et choisit à la saisie. */
@@ -61,6 +64,9 @@ export type Nature = {
 	neutre: boolean;
 	codeSysteme: CodeSysteme | null;
 	actif: boolean;
+	/** Un numéro par sens (N1), comme pour un Compte. */
+	numeroDepense?: string | null;
+	numeroRecette?: string | null;
 };
 
 export type Action = {

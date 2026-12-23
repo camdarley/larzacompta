@@ -104,6 +104,7 @@ import {
 	type FiltresRecherche,
 	type Trouvee
 } from '#lib/domaine/recherche/index.ts';
+import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -912,7 +913,8 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 				const n = noms();
 				return {
 					...n,
-					comptes: comptesTenus(n.comptes),
+					natures: sansNumero(n.natures),
+					comptes: sansNumero(comptesTenus(n.comptes)),
 					groupes: depots.parametrage.groupes(),
 					sessions: sessionsDeSaisie(depots.operations.journal()),
 					exercices: depots.exercices.lister(),

@@ -47,6 +47,15 @@ describe('vocabulaire d’interface (FR-42)', () => {
 		expect(lignes).toEqual([]);
 	});
 
+	it('aucun écran hors des Réglages ne lit un numéro du plan comptable (FR-44)', () => {
+		const permis = ['natures', 'comptes'].map((d) => `src/routes/(app)/reglages/${d}/`);
+		const fautifs = [...sources('src/lib/ui'), ...sources('src/routes')]
+			.filter((f) => !permis.some((d) => f.chemin.startsWith(d)))
+			.filter((f) => /numero(?:Depense|Recette)|numerosProposes|domaine\/numeros/.test(f.contenu))
+			.map((f) => f.chemin);
+		expect(fautifs).toEqual([]);
+	});
+
 	it('repère un mot interdit, y compris dans une chaîne de script', () => {
 		expect(INTERDITS.test(sansCode('a.svelte', '<p>Votre débit</p>'))).toBe(true);
 		expect(INTERDITS.test(sansCode('a.svelte', "<script>const t = 'une écriture';</script>"))).toBe(

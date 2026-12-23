@@ -1,5 +1,6 @@
 import {
 	schemaActivation,
+	schemaConfirmation,
 	schemaId,
 	schemaNature,
 	schemaNatureExistante
@@ -14,13 +15,17 @@ export function load({ locals }) {
 	return {
 		// Les Natures de l'outil ne se règlent pas : elles ne se lisent que dans les états.
 		natures: exiger(app.parametrage.natures(ctx)).filter((n) => n.codeSysteme === null),
-		groupes: exiger(app.parametrage.groupes(ctx))
+		groupes: exiger(app.parametrage.groupes(ctx)),
+		proposes: exiger(app.parametrage.numerosProposes(ctx))
 	};
 }
 
 export const actions = {
 	creer: action(schemaNature, (app, ctx, e) => app.parametrage.creerNature(ctx, e)),
 	modifier: action(schemaNatureExistante, (app, ctx, e) => app.parametrage.modifierNature(ctx, e)),
+	confirmer: action(schemaConfirmation, (app, ctx, e) =>
+		app.parametrage.confirmerNumeros(ctx, e.propositions)
+	),
 	activer: action(schemaActivation, (app, ctx, e) =>
 		app.parametrage.activerNature(ctx, e.id, e.actif)
 	),

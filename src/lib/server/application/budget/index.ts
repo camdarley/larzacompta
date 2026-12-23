@@ -12,6 +12,7 @@ import { modeleBudget } from '#lib/domaine/budget/document.ts';
 import { compteDeResultat } from '#lib/domaine/etats/resultat.ts';
 import { exercicePrecedent, type Exercice } from '#lib/domaine/exercices.ts';
 import type { GrandJournal } from '#lib/domaine/journal.ts';
+import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { EntreeLigneBudget } from '#lib/schemas/budget.ts';
 import { parametrageDe } from '../etats/index.ts';
@@ -109,7 +110,7 @@ export function creerBudget(socle: Socle, executer: Executer, lire: Lire) {
 				return {
 					lignes: depots.budget.lignes(e.id),
 					realise: realiseDeLExercice(depots, j, e),
-					parametrage: { groupes: p.groupes, actions: p.actions, natures: p.natures },
+					parametrage: { groupes: p.groupes, actions: p.actions, natures: sansNumero(p.natures) },
 					modifiable,
 					// Tout se prévoit, même ce qui n'a encore aucun mouvement.
 					vides: modifiable

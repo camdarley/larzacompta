@@ -30,6 +30,7 @@ export const actions = {
 			libelle: e.libelle,
 			type: e.type,
 			reserve: e.reserve,
+			numero: e.numero,
 			ancre: ancreDe(e)
 		})
 	),
@@ -39,6 +40,7 @@ export const actions = {
 			libelle: e.libelle,
 			type: e.type,
 			reserve: e.reserve,
+			numero: e.numero,
 			ancre: ancreDe(e)
 		})
 	),

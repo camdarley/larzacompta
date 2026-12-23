@@ -33,6 +33,7 @@ import {
 } from '#lib/domaine/factures/index.ts';
 import type { CreanceDetteJ, GrandJournal, OperationJ } from '#lib/domaine/journal.ts';
 import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
+import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { natureCourante } from '#lib/domaine/parametrage.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -530,7 +531,7 @@ export function creerFactures(socle: Socle, executer: Executer, lire: Lire) {
 		references(ctx: Ctx) {
 			return lire(ctx, 'saisir', () => ({
 				actions: depots.parametrage.actions().filter((a) => a.actif),
-				natures: depots.parametrage.natures().filter(natureCourante)
+				natures: sansNumero(depots.parametrage.natures().filter(natureCourante))
 			}));
 		},
 

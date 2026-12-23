@@ -28,6 +28,13 @@ import {
 	type Nature,
 	type TypeCompte
 } from '#lib/domaine/parametrage.ts';
+import {
+	controlerNumero,
+	numerosProposes,
+	signature,
+	type NumeroPropose,
+	type UsageNumero
+} from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { AVANT_TOUT, reajusterEcartOuverture } from '../caisses/ecart.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -50,8 +57,18 @@ export type EntreeCompte = {
 	reserve?: boolean;
 	/** Solde de départ : au début d'un Exercice ouvert (E6). */
 	ancre?: { exerciceId: number; solde: Centimes };
+	/** Au plan de comptes. Absent : inchangé. */
+	numero?: string | null;
 };
-export type EntreeNature = { libelle: string; groupeId: number; neutre: boolean };
+export type EntreeNature = {
+	libelle: string;
+	groupeId: number;
+	neutre: boolean;
+	numeroDepense?: string | null;
+	numeroRecette?: string | null;
+};
+/** Les propositions lues à l'écran, par leur `signature` : une ou plusieurs. */
+export type EntreeConfirmation = readonly string[];
 export type EntreeAction = { libelle: string; groupeId: number; avecCaisse: boolean };
 export type SelectionListeType = { groupes: string[]; natures: string[]; actions: string[] };
 
@@ -69,7 +86,14 @@ function assurerSocle(o: Outils) {
 		depot.groupes().find((g) => g.libelle === GROUPE_SYSTEME)?.id ??
 		depot.creerGroupe({ libelle: GROUPE_SYSTEME, ordre: rangGroupe(GROUPE_SYSTEME) });
 	for (const n of manquantes) {
-		depot.creerNature({ libelle: n.libelle, groupeId, neutre: n.neutre, codeSysteme: n.code });
+		depot.creerNature({
+			libelle: n.libelle,
+			groupeId,
+			neutre: n.neutre,
+			codeSysteme: n.code,
+			numeroDepense: n.numeroDepense,
+			numeroRecette: n.numeroRecette
+		});
 	}
 }
 
@@ -131,6 +155,20 @@ function compte(n: number, nom: string) {
 	return `${n} ${nom}${n > 1 ? 's' : ''}`;
 }
 
+/** Les numéros retenus, ceux d'avant s'ils ne sont pas envoyés. Chacun dans la classe de la Nature (N1). */
+function numerosDe(
+	e: Pick<EntreeNature, 'neutre' | 'numeroDepense' | 'numeroRecette'>,
+	avant?: Nature
+): Resultat<{ depense: string | null; recette: string | null }> {
+	const usage: UsageNumero = e.neutre ? 'neutre' : 'resultat';
+	const voulu = (cle: 'numeroDepense' | 'numeroRecette') =>
+		controlerNumero(e[cle] === undefined ? (avant?.[cle] ?? null) : e[cle], usage, cle);
+	const depense = voulu('numeroDepense');
+	if (!depense.ok) return depense;
+	const recette = voulu('numeroRecette');
+	return recette.ok ? succes({ depense: depense.valeur, recette: recette.valeur }) : recette;
+}
+
 function trouver<T extends { id: number }>(liste: readonly T[], id: number): Resultat<T> {
 	const e = liste.find((x) => x.id === id);
 	return e ? succes(e) : echec('element_introuvable');
@@ -174,18 +212,21 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			const comptes = o.depots.parametrage.comptes();
 			const libre = libelleDisponible(e.libelle, comptes);
 			if (!libre.ok) return libre;
+			const numero = controlerNumero(e.numero ?? null, 'compte', 'numero');
+			if (!numero.ok) return numero;
 			const id = o.depots.parametrage.creerCompte({
 				libelle: e.libelle,
 				type: e.type,
 				ordre: prochainOrdre(comptesTenus(comptes)),
-				reserve: e.type === 'caisse' && e.reserve === true
+				reserve: e.type === 'caisse' && e.reserve === true,
+				numero: numero.valeur
 			});
 			o.noter({
 				evenement: 'compte.cree',
 				entiteType: 'compte',
 				entiteId: id,
 				resume: `a créé le Compte ${e.libelle}.`,
-				apres: { libelle: e.libelle, type: e.type }
+				apres: { libelle: e.libelle, type: e.type, numero: numero.valeur }
 			});
 			if (e.ancre) {
 				const compte = { id, libelle: e.libelle };
@@ -205,6 +246,12 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!compte.ok) return compte;
 			const libre = libelleDisponible(e.libelle, comptes, id);
 			if (!libre.ok) return libre;
+			const numero = controlerNumero(
+				e.numero === undefined ? (compte.valeur.numero ?? null) : e.numero,
+				'compte',
+				'numero'
+			);
+			if (!numero.ok) return numero;
 			// Le type d'un Compte qui porte des mouvements ne change plus.
 			const type = o.depots.parametrage.compteUtilise(id) ? compte.valeur.type : e.type;
 			const sessions = o.depots.operations.journal().sessions;
@@ -213,6 +260,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				type === 'caisse' &&
 				(sessions.some((s) => s.compteId === id) ? false : (e.reserve ?? compte.valeur.reserve));
 			o.depots.parametrage.modifierCompte(id, { libelle: e.libelle, type, reserve });
+			o.depots.parametrage.numeroterCompte(id, numero.valeur);
 			o.noter({
 				evenement: 'compte.modifie',
 				entiteType: 'compte',
@@ -222,7 +270,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 						? `a modifié le Compte ${e.libelle}.`
 						: `a renommé le Compte ${compte.valeur.libelle} en ${e.libelle}.`,
 				avant: compte.valeur,
-				apres: { libelle: e.libelle, type, reserve }
+				apres: { libelle: e.libelle, type, reserve, numero: numero.valeur }
 			});
 			if (e.ancre) {
 				const exercices = o.depots.exercices.lister();
@@ -381,6 +429,8 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
+			const numeros = numerosDe(e);
+			if (!numeros.ok) return numeros;
 			const id = o.depots.parametrage.creerNature({ ...e, codeSysteme: null });
 			o.noter({
 				evenement: 'nature.creee',
@@ -404,7 +454,10 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
+			const numeros = numerosDe(e, nature.valeur);
+			if (!numeros.ok) return numeros;
 			o.depots.parametrage.modifierNature(id, e);
+			o.depots.parametrage.numeroterNature(id, numeros.valeur);
 			o.noter({
 				evenement: 'nature.modifiee',
 				entiteType: 'nature',
@@ -414,7 +467,11 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 						? `a modifié la Nature ${e.libelle}.`
 						: `a renommé la Nature ${nature.valeur.libelle} en ${e.libelle}.`,
 				avant: nature.valeur,
-				apres: e
+				apres: {
+					...e,
+					numeroDepense: numeros.valeur.depense,
+					numeroRecette: numeros.valeur.recette
+				}
 			});
 			return succes(true);
 		}
@@ -452,6 +509,42 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				resume: `a supprimé la Nature ${nature.valeur.libelle}.`
 			});
 			return succes(true);
+		}
+	};
+
+	const proposesDe = (d: Outils['depots']['parametrage']) =>
+		numerosProposes(d.natures(), comptesTenus(d.comptes()));
+
+	/** Rien ne se numérote sans ce geste : une proposition reste une proposition. */
+	const casConfirmerNumeros: CasUsage<EntreeConfirmation, number> = {
+		droit: 'parametrer',
+		faire(o, e) {
+			const retenus = proposesDe(o.depots.parametrage).filter((x) => e.includes(signature(x)));
+			const [seul] = retenus;
+			// Renommée ou numérotée entre-temps : on n'écrit pas ce que personne n'a lu.
+			if (seul === undefined || retenus.length !== new Set(e).size) {
+				return echec('propositions_changees');
+			}
+			for (const x of retenus) {
+				if (x.type === 'nature') o.depots.parametrage.numeroterNature(x.id, x.numeros);
+				else o.depots.parametrage.numeroterCompte(x.id, x.numero);
+			}
+			const natures = retenus.filter((x) => x.type === 'nature').length;
+			const enTout = [
+				...(natures > 0 ? [compte(natures, 'Nature')] : []),
+				...(retenus.length > natures ? [compte(retenus.length - natures, 'Compte')] : [])
+			];
+			o.noter({
+				evenement: 'numeros.confirmes',
+				entiteType: retenus.length === 1 ? seul.type : 'association',
+				entiteId: retenus.length === 1 ? seul.id : 1,
+				resume:
+					retenus.length === 1
+						? `a confirmé le numéro proposé pour ${seul.libelle}.`
+						: `a confirmé les numéros proposés pour ${enTout.join(' et ')}.`,
+				apres: retenus
+			});
+			return succes(retenus.length);
 		}
 	};
 
@@ -692,6 +785,12 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		activerNature: (ctx: Ctx, id: number, actif: boolean) =>
 			executer(casActiverNature, ctx, { id, actif }),
 		supprimerNature: (ctx: Ctx, id: number) => executer(casSupprimerNature, ctx, id),
+
+		/** Natures et Comptes sans numéro, avec celui que l'outil propose (FR-44). */
+		numerosProposes(ctx: Ctx): Resultat<NumeroPropose[]> {
+			return lire(ctx, 'parametrer', () => proposesDe(depot));
+		},
+		confirmerNumeros: (ctx: Ctx, e: EntreeConfirmation) => executer(casConfirmerNumeros, ctx, e),
 
 		actions(ctx: Ctx): Resultat<ActionVue[]> {
 			return lire(ctx, 'parametrer', () =>

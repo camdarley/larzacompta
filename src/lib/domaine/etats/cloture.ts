@@ -40,20 +40,29 @@ export function deciderCloture(
 	return succes(e);
 }
 
-/** Groupes, ordres, libellés, affectations, et les Comptes présentés à la clôture. */
+/** Groupes, ordres, libellés, affectations, numéros, et les Comptes présentés à la clôture. */
 export function figerParametrage(p: ParametrageEtats, comptesPresentes: readonly number[]) {
 	const figes: ParametrageEtats = {
 		groupes: p.groupes.map(({ id, libelle, ordre }) => ({ id, libelle, ordre })),
-		natures: p.natures.map(({ id, libelle, groupeId, neutre }) => ({
+		natures: p.natures.map(({ id, libelle, groupeId, neutre, numeroDepense, numeroRecette }) => ({
 			id,
 			libelle,
 			groupeId,
-			neutre
+			neutre,
+			numeroDepense,
+			numeroRecette
 		})),
 		actions: p.actions.map(({ id, libelle, groupeId }) => ({ id, libelle, groupeId })),
 		comptes: p.comptes
 			.filter((c) => comptesPresentes.includes(c.id))
-			.map(({ id, libelle, type, ordre }) => ({ id, libelle, type, ordre, actif: true }))
+			.map(({ id, libelle, type, ordre, numero }) => ({
+				id,
+				libelle,
+				type,
+				ordre,
+				actif: true,
+				numero
+			}))
 	};
 	return figes;
 }

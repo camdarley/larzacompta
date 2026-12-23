@@ -24,6 +24,7 @@ import type { ModeleDocument } from '#lib/domaine/etats/documents.ts';
 import type { StatutSauvegarde } from '#lib/domaine/exploitation.ts';
 import type { BrouillonValide } from '#lib/domaine/operations/validation.ts';
 import type { Centimes } from '#lib/domaine/montant.ts';
+import type { Numeros } from '#lib/domaine/numeros.ts';
 import type { PieceStockee } from '#lib/domaine/pieces/index.ts';
 import type {
 	Action,
@@ -167,8 +168,15 @@ export type DepotParametrage = {
 	definirEtapeAssistant(etape: number): void;
 
 	comptes(): Compte[];
-	creerCompte(c: { libelle: string; type: TypeCompte; ordre: number; reserve?: boolean }): number;
+	creerCompte(c: {
+		libelle: string;
+		type: TypeCompte;
+		ordre: number;
+		reserve?: boolean;
+		numero?: string | null;
+	}): number;
 	modifierCompte(id: number, c: { libelle: string; type: TypeCompte; reserve?: boolean }): void;
+	numeroterCompte(id: number, numero: string | null): void;
 	definirOrdreCompte(id: number, ordre: number): void;
 	activerCompte(id: number, actif: boolean): void;
 	supprimerCompte(id: number): void;
@@ -187,8 +195,11 @@ export type DepotParametrage = {
 		groupeId: number;
 		neutre: boolean;
 		codeSysteme: CodeSysteme | null;
+		numeroDepense?: string | null;
+		numeroRecette?: string | null;
 	}): number;
 	modifierNature(id: number, n: { libelle: string; groupeId: number; neutre: boolean }): void;
+	numeroterNature(id: number, n: Numeros): void;
 	activerNature(id: number, actif: boolean): void;
 	supprimerNature(id: number): void;
 	natureUtilisee(id: number): boolean;

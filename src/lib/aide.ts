@@ -13,6 +13,16 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'plan-de-comptes',
+		titre: 'Numéros du plan comptable',
+		paragraphes: [
+			'Une personne comptable range chaque somme sous un numéro : 616 pour l’assurance, 741 pour une subvention. Donnez le sien à chaque Nature dans Réglages, « Plan de comptes », et à chaque Compte dans « Trésorerie ». Rien ne change à la saisie.',
+			'L’outil propose un numéro d’après le nom de la Nature ou le type du Compte. « Voir les propositions » les réunit : confirmez-les une à une, ou toutes ensemble. Tant que vous n’avez pas confirmé, rien n’est enregistré, et tout se corrige ensuite.',
+			'Une Nature a deux numéros quand elle coûte et rapporte. Buvette porte 607 pour ses achats et 707 pour ses ventes. Une Nature qui ne sert que dans un sens n’en demande qu’un.',
+			'Un numéro a 2 à 8 chiffres. Les tirets et les espaces se retirent : 512-1 devient 5121. En cas de doute, demandez à la personne qui suit vos comptes.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -361,6 +371,11 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Nature',
 		ancre: 'nature',
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
+	},
+	{
+		terme: 'Plan de comptes',
+		ancre: 'plan-de-comptes-terme',
+		definition: 'Liste des Natures avec leur numéro au plan comptable, dans les Réglages.'
 	},
 	{
 		terme: 'Action',

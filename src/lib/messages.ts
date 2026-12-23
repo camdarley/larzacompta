@@ -210,6 +210,11 @@ const MESSAGES = {
 		'Ce lien n’est plus valable : il a déjà servi ou il a expiré. Demandez-en un nouveau à la personne qui tient la trésorerie.',
 	libelle_deja_utilise: 'Ce nom existe déjà. Choisissez-en un autre.',
 	libelle_reserve: 'L’outil se sert déjà de ce nom pour ses calculs. Choisissez-en un autre.',
+	numero_invalide:
+		'Un numéro a 2 à 8 chiffres et commence par 1 à 7. Écrivez par exemple 616 ou 512-1.',
+	propositions_changees:
+		'Les propositions ont changé depuis l’affichage. Rien n’a été enregistré : relisez-les.',
+	numero_hors_classe: 'Ici, un numéro commence par {classes}. Changez-le, ou videz le champ.',
 	identifiant_deja_utilise: 'Cet identifiant existe déjà. Choisissez-en un autre.',
 	deja_utilise: 'Cette valeur existe déjà. Choisissez-en une autre.',
 	element_utilise: 'Cet élément est déjà utilisé : il se désactive, mais ne se supprime pas.',

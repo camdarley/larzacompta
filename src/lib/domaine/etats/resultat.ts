@@ -14,9 +14,12 @@ import { colonneDe, exerciceDuMouvement, groupeDe, soldeCompte, soldeDepart } fr
 /** Entrées du calcul : courantes, ou figées à la clôture (AD-5). Jamais un résultat. */
 export type ParametrageEtats = {
 	groupes: readonly Pick<Groupe, 'id' | 'libelle' | 'ordre'>[];
-	natures: readonly Pick<Nature, 'id' | 'libelle' | 'groupeId' | 'neutre'>[];
+	natures: readonly Pick<
+		Nature,
+		'id' | 'libelle' | 'groupeId' | 'neutre' | 'numeroDepense' | 'numeroRecette'
+	>[];
 	actions: readonly Pick<Action, 'id' | 'libelle' | 'groupeId'>[];
-	comptes: readonly Pick<Compte, 'id' | 'libelle' | 'type' | 'ordre' | 'actif'>[];
+	comptes: readonly Pick<Compte, 'id' | 'libelle' | 'type' | 'ordre' | 'actif' | 'numero'>[];
 	/** Exercice clôturé : l'instant de sa clôture. Une annulation venue après ne le touche plus. */
 	clotureLe?: Instant;
 };

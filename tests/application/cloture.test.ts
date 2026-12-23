@@ -229,6 +229,20 @@ describe('après la clôture', () => {
 		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
 	});
 
+	it('les numéros se figent avec le reste, sans toucher à l’empreinte', () => {
+		const { i, e } = anneeTerminee();
+		const natures = i.app.socle.depots.parametrage;
+		natures.numeroterNature(i.nature('Transport'), { depense: '624', recette: null });
+		valeur(cloturer(i, e.id));
+		const fige = JSON.parse(i.app.socle.depots.exercices.cloture(e.id)!.parametrageFigeJson);
+		expect(fige.natures.find((n: { id: number }) => n.id === i.nature('Transport'))).toMatchObject({
+			numeroDepense: '624',
+			numeroRecette: null
+		});
+		natures.numeroterNature(i.nature('Transport'), { depense: '6241', recette: null });
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+	});
+
 	it('FR-2 : les soldes de départ et les restes suivants se recalculent, sans copie', () => {
 		const { i, suivant } = close();
 		const j = i.app.socle.depots.operations.journal();
