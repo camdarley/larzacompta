@@ -73,7 +73,10 @@ function violationsOperation(j: GrandJournal, op: OperationJ): Violation[] {
 	}
 	for (const l of op.lignes) {
 		const cible = j.exercices.find((e) => e.id === l.exerciceRattachementId);
-		if (exercice && (cible === undefined || cible.anneeDebut > exercice.anneeDebut)) {
+		if (
+			exercice && // Ouvert au moment de la saisie, l'Exercice suivant a pu être clôturé depuis.
+			(cible === undefined || (cible.anneeDebut > exercice.anneeDebut && cible.statut === 'repere'))
+		) {
 			ajouter('O6', `${nom} : rattachement invalide.`, exercice.libelle);
 		}
 	}

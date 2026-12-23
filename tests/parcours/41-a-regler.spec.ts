@@ -295,3 +295,48 @@ test('un Chèque reçu règle une Créance', async ({ page }) => {
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
 	await expect(page.getByRole('row', { name: /Artisan fictif/ })).toHaveCount(0);
 });
+
+test('une somme payée d’avance compte dans l’Exercice suivant, au clavier et à 320 px', async ({
+	page
+}) => {
+	await page.goto('/reglages/exercices', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Ouvrir l’Exercice suivant' }).click();
+	await expect(page.getByText('2027-2028').first()).toBeVisible();
+
+	await page.setViewportSize({ width: 320, height: 800 });
+	await page.goto('/operations?op=nouvelle&exercice=2026-2027', { waitUntil: 'networkidle' });
+	await depense(page, {
+		libelle: 'Acompte du séjour',
+		montant: '90',
+		nature: 'Fournitures',
+		date: '2027-06-15'
+	});
+	const menu = panneau(page).getByRole('button', { name: 'Actions de la ligne 1' });
+	await menu.focus();
+	await page.keyboard.press('Enter');
+	const geste = panneau(page).getByRole('button', { name: 'Rattacher à un autre Exercice' });
+	await geste.focus();
+	await page.keyboard.press('Enter');
+	await panneau(page).getByLabel('Exercice de rattachement').selectOption({ label: '2027-2028' });
+	await expect(panneau(page).getByText('Sur 2027-2028')).toBeVisible();
+	expect(await sansDefilementHorizontal(page)).toBe(true);
+	await axeSansViolation(page);
+	await enregistrer(page).click();
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+	await page.goto('/etats?exercice=2026-2027', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('heading', { name: 'Sur Exercices suivants' })).toBeVisible();
+	expect(await sansDefilementHorizontal(page)).toBe(true);
+	await axeSansViolation(page);
+
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/etats?exercice=2027-2028', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('heading', { name: 'Sur Exercices suivants' })).toHaveCount(0);
+	const grille = page.getByRole('treegrid').first();
+	await grille.getByRole('row').filter({ hasText: '90,00' }).first().click();
+	await grille.getByRole('row', { name: /Fournitures/ }).click();
+	await expect(grille.getByRole('row', { name: /Acompte du séjour/ })).toContainText(
+		'Payé en 2026-2027'
+	);
+	await axeSansViolation(page);
+});

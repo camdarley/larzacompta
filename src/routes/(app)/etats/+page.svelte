@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { noeudAnterieur, noeudGroupe } from '#lib/domaine/etats/arbre.ts';
+	import { noeudAnterieur, noeudGroupe, noeudSuivant } from '#lib/domaine/etats/arbre.ts';
 	import { formaterMontantSigne } from '#lib/domaine/montant.ts';
 	import AideTerme from '#lib/ui/AideTerme.svelte';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
@@ -21,6 +21,7 @@
 		comparaison ? [...comparaison.noeuds, comparaison.total] : groupesUtiles.map(noeudGroupe)
 	);
 	const anterieurs = $derived(r?.anterieurs.groupes.map(noeudAnterieur) ?? []);
+	const suivants = $derived(r?.suivants.groupes.map(noeudSuivant) ?? []);
 	const nomExercice = (id: number) => data.reperes.find((e) => e.id === id)?.libelle ?? '';
 	const avecExercice = (href: string) => {
 		const choisi = page.url.searchParams.get('exercice');
@@ -92,6 +93,24 @@
 			<div class="pied">
 				<p class="t-label">Total hors résultat</p>
 				<p class="montant-lg">{formaterMontantSigne(r.anterieurs.resultat)}</p>
+			</div>
+		</section>
+	{/if}
+
+	{#if suivants.length > 0}
+		<section class="anterieurs" aria-labelledby="titre-suivants">
+			<h2 id="titre-suivants" class="t-heading">Sur Exercices suivants</h2>
+			<p class="t-muted">Payées ou reçues d’avance, ces sommes comptent dans l’Exercice visé.</p>
+			<TableauDepliable
+				noeuds={suivants}
+				legende="Sur Exercices suivants"
+				exerciceId={data.exercice?.id ?? null}
+				{nomExercice}
+				reduit
+			/>
+			<div class="pied">
+				<p class="t-label">Total hors résultat</p>
+				<p class="montant-lg">{formaterMontantSigne(r.suivants.resultat)}</p>
 			</div>
 		</section>
 	{/if}

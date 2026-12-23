@@ -420,7 +420,10 @@ describe('vérification', () => {
 		const rattachee = avec(operationJ({ date: '2025-10-05' }), {
 			exerciceRattachementId: E2026.id
 		});
-		expect(codes(journal({ ancres: [], operations: [rattachee] }))).toContain('O6');
+		// Payée d'avance pour un Exercice qui suit : permis.
+		expect(codes(journal({ ancres: [], operations: [rattachee] }))).toEqual([]);
+		const perdue = avec(operationJ({}), { exerciceRattachementId: 9999 });
+		expect(codes(journal({ ancres: [], operations: [perdue] }))).toContain('O6');
 	});
 
 	it('nomme l’Exercice touché par une équation fausse', () => {

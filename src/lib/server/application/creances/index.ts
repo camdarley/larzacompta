@@ -19,8 +19,9 @@ import {
 } from '#lib/domaine/creances/index.ts';
 import {
 	brouillonAbandon,
+	exercicesAVenir,
 	dateAbandon,
-	effetAbandon,
+	effetsAbandon,
 	lignesDOrigine,
 	lignesOpposees,
 	resteSansNature,
@@ -207,13 +208,18 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			}
 			const quand = dateAbandon(o.depots.exercices.lister(), o.ctx.aujourdhui, c.date);
 			if (quand === null) return echec('date_hors_exercice');
+			const aVenir = exercicesAVenir(j.exercices, quand.exercice);
 			const parts = [{ creanceId: id, montant: reste }];
-			const cree = ecrireOperation(o, brouillonAbandon(c, origine, reste, quand.date, gardee), {
-				parts,
-				nom: gardee ? 'la recette' : undefined,
-				// La Nature ou l'Action d'origine a pu être désactivée depuis (O11).
-				existant: existantDe({ lignes: origine })
-			});
+			const cree = ecrireOperation(
+				o,
+				brouillonAbandon(c, origine, reste, quand.date, gardee, aVenir),
+				{
+					parts,
+					nom: gardee ? 'la recette' : undefined,
+					// La Nature ou l'Action d'origine a pu être désactivée depuis (O11).
+					existant: existantDe({ lignes: origine })
+				}
+			);
 			if (!cree.ok) return cree;
 			o.depots.creances.regler(id, cree.valeur.id, reste);
 			o.noter({
@@ -347,14 +353,25 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 						);
 						// Un ancien chèque rejeté : aucune recette n'avait compté, rien n'est à retirer.
 						if (demandeNature && c.sens === 'creance') return null;
-						return {
-							exercice: quand.exercice.libelle,
-							reste,
-							effet: demandeNature
-								? centimes(-signer(c.sens, reste))
-								: effetAbandon(lignesOpposees(origine, reste, c.sens), neutres),
-							demandeNature
-						};
+						const effets = demandeNature
+							? [
+									{
+										exercice: quand.exercice.libelle,
+										effet: centimes(-signer(c.sens, reste))
+									}
+								]
+							: effetsAbandon(
+									lignesOpposees(
+										origine,
+										reste,
+										c.sens,
+										exercicesAVenir(j.exercices, quand.exercice)
+									),
+									neutres,
+									j.exercices,
+									quand.exercice
+								);
+						return { reste, effets, demandeNature };
 					},
 					(c) => completionDe(c, j)
 				);

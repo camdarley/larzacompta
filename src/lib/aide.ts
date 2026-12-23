@@ -47,7 +47,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Une facture peut concerner plusieurs Actions : répartissez-la en Lignes. Tant que la somme des Lignes n’égale pas le montant, le reste s’affiche et rien ne s’enregistre.',
 			'Une Ligne de sens contraire réduit une dépense : c’est le cas d’un avoir sur une facture. Une Ligne sans Action est permise : le fonctionnement courant n’en a pas besoin.',
-			'Une Ligne peut se rattacher à un Exercice antérieur, par exemple un paiement tardif. Elle compte dans l’Exercice où l’argent a bougé, dans un bloc à part.'
+			'Une Ligne peut se rattacher à un autre Exercice. Un paiement tardif se rattache à un Exercice antérieur : il reste hors du résultat de l’année. Une somme payée ou reçue d’avance se rattache à l’Exercice suivant, s’il est ouvert : elle compte dans le résultat de cet Exercice.'
 		]
 	},
 	{
@@ -86,7 +86,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Pointé : l’Opération est reliée à une ligne de votre relevé. À pointer : pas encore.',
 			'À régler : la somme compte dans le résultat, mais n’est pas encore payée ou encaissée. Cela ne dit rien du Pointage. Le filtre « Règlement » les réunit.',
-			'Clôturé : l’Exercice de l’Opération est clôturé, elle ne change plus. « Sur 2025-2026 » : une Ligne est rattachée à cet Exercice antérieur.',
+			'Clôturé : l’Exercice de l’Opération est clôturé, elle ne change plus. « Sur 2025-2026 » : une Ligne est rattachée à cet autre Exercice. « Payé en 2026-2027 » ou « Reçu en 2026-2027 » : la somme compte ici, mais l’argent a bougé cette année-là. « Daté en 2026-2027 » : elle n’est pas encore réglée.',
 			'Suggestion : l’outil propose une Nature et une Action d’après une Opération semblable. Tab accepte, taper remplace.'
 		]
 	},
@@ -138,7 +138,7 @@ export const ARTICLES: readonly Article[] = [
 			'Une somme d’avant l’outil, reprise à l’assistant ou ajoutée depuis le menu de cette page, ne compte ni en recette, ni en dépense tant qu’elle attend. Son règlement demande une Nature et se rattache à son Exercice d’origine.',
 			'« Régler » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, une même Opération peut régler plusieurs sommes, et le surplus se répartit comme une autre dépense. Une nouvelle Opération ou un Chèque reçu proposent aussi « Régler une somme ».',
 			'Une somme déjà comptée ne redemande ni Nature, ni Action à son règlement : elle ne compte pas deux fois.',
-			'Une somme qui ne sera jamais payée s’abandonne : le reste dû sort du résultat de l’Exercice ouvert, et l’Exercice d’origine ne bouge pas.',
+			'Une somme qui ne sera jamais payée s’abandonne : le reste dû sort du résultat de l’Exercice ouvert, ou de l’Exercice suivant si elle y comptait d’avance. Un Exercice clôturé ne bouge pas.',
 			'Si l’Opération qui règle une somme est annulée, ou si son chèque est rejeté, elle est de nouveau due.',
 			'Une somme de l’an passé, reprise à l’assistant, se rattache à son Exercice d’origine au moment du paiement : elle ne compte pas dans le résultat de l’Exercice en cours.'
 		]
@@ -272,7 +272,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		paragraphes: [
 			'L’écran Actions range vos activités par Groupe. Dépliez un Groupe, une Action, une Nature, puis ouvrez une Ligne : vous arrivez à l’Opération, à sa Pièce et à son mouvement bancaire.',
 			'Les Lignes sans Action sont réunies à part, par Nature. Le pied de page se raccorde au résultat de l’Exercice : c’est la preuve que rien n’a été oublié.',
-			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un Exercice antérieur forment un bloc séparé, sous le pied.'
+			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un autre Exercice forment des blocs séparés, sous le pied.'
 		]
 	},
 	{
@@ -280,7 +280,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Compte de résultat',
 		paragraphes: [
 			'Il dit ce que l’Exercice a rapporté et coûté, Groupe par Groupe, dans l’ordre choisi dans Réglages, Groupes des états. Une dépense remboursée vient en moins des Dépenses, pas en Recettes.',
-			'Une Ligne compte toujours dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année.',
+			'Une Ligne compte dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année. Rattachée à l’Exercice suivant, elle rejoint « Sur Exercices suivants », et compte dans le résultat de l’Exercice suivant.',
 			'Comparer à ajoute une colonne de résultat par Exercice choisi, sur ordinateur. Une Action absente d’une année y reste vide : elle n’a rien coûté ni rapporté, elle n’existait pas. Un Exercice clôturé se compare avec le paramétrage de sa clôture. Les exports portent les mêmes colonnes.'
 		]
 	},

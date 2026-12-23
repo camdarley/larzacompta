@@ -114,7 +114,29 @@ function controlerDates(b: Brouillon, r: ReferencesSaisie): Resultat<true> {
 	return succes(true);
 }
 
-/** O6 : l'Exercice de la date, ou un Exercice d'`annee_debut` inférieure. Par défaut, le premier. */
+/**
+ * O6 : l'Exercice de la date, un Exercice d'avant, ou un Exercice d'après encore ouvert, pour ce qui
+ * se paie ou se reçoit d'avance. Par défaut, le premier.
+ */
+export const rattachable = (cible: Exercice, courant: Exercice) =>
+	cible.anneeDebut <= courant.anneeDebut || cible.statut === 'ouvert';
+
+/** Sans Exercice suivant ouvert, une somme payée d'avance n'a pas où aller : quoi faire d'abord. */
+export function aideRattachement(
+	exercices: readonly Exercice[],
+	courant: Exercice | undefined
+): string | undefined {
+	const ouverts = exercices.filter((e) => e.statut === 'ouvert');
+	if (courant === undefined || ouverts.some((e) => e.anneeDebut > courant.anneeDebut)) {
+		return undefined;
+	}
+	const avant = ouverts.find((e) => e.anneeDebut < courant.anneeDebut);
+	// Deux Exercices ouverts au plus.
+	return avant
+		? `Pour une somme payée d’avance, clôturez d’abord ${avant.libelle}, puis ouvrez l’Exercice suivant dans les Réglages.`
+		: 'Pour une somme payée d’avance, ouvrez d’abord l’Exercice suivant dans les Réglages.';
+}
+
 function controlerRattachements(
 	b: Brouillon,
 	r: ReferencesSaisie,
@@ -124,7 +146,7 @@ function controlerRattachements(
 	for (const [i, l] of b.lignes.entries()) {
 		const id = l.exerciceRattachementId ?? courant.id;
 		const cible = r.exercices.find((e) => e.id === id);
-		if (cible === undefined || cible.anneeDebut > courant.anneeDebut) {
+		if (cible === undefined || !rattachable(cible, courant)) {
 			return echec('rattachement_invalide', { champ: `lignes.${i}.rattachement` });
 		}
 		lignes.push({ ...l, exerciceRattachementId: id });

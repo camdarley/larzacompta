@@ -61,6 +61,8 @@ export type ContexteCorrection = {
 	exercices: readonly Exercice[];
 	/** Le module propriétaire d'une Opération spécialisée (O9), et lui seul. */
 	parSonModule?: boolean;
+	/** Une saisie dit elle-même où compte chaque Ligne : O7 n'a plus rien à déplacer. */
+	rattachementsDits?: boolean;
 };
 
 export function deciderModification(
@@ -92,11 +94,13 @@ export function deciderModification(
 		...apres,
 		origine: avant.origine,
 		sansPiece: avant.sansPiece,
-		lignes: deplacerRattachements(
-			apres.lignes,
-			exerciceDeDate(ctx.exercices, avant.date)?.id,
-			exerciceDeDate(ctx.exercices, apres.date)?.id
-		)
+		lignes: ctx.rattachementsDits
+			? apres.lignes
+			: deplacerRattachements(
+					apres.lignes,
+					exerciceDeDate(ctx.exercices, avant.date)?.id,
+					exerciceDeDate(ctx.exercices, apres.date)?.id
+				)
 	});
 }
 

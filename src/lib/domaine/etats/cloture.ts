@@ -71,10 +71,16 @@ function serialiserGroupe(g: NoeudGroupe) {
 }
 
 function serialiserResultat(cr: CompteDeResultat) {
+	const bloc = (b: CompteDeResultat['suivants']) => ({
+		t: totaux(b),
+		g: b.groupes.map(serialiserGroupe)
+	});
 	return {
 		t: totaux(cr),
 		g: cr.groupes.map(serialiserGroupe),
-		anterieurs: { t: totaux(cr.anterieurs), g: cr.anterieurs.groupes.map(serialiserGroupe) },
+		anterieurs: bloc(cr.anterieurs),
+		// AD-27 : absent s'il est vide, comme les sommes.
+		...(cr.suivants.groupes.length > 0 ? { suivants: bloc(cr.suivants) } : {}),
 		neutres: cr.neutres
 	};
 }

@@ -5,6 +5,7 @@
 	import type { FicheChequeRecu } from '#lib/domaine/cheques/vues.ts';
 	import { exerciceDeDate } from '#lib/domaine/etats/soldes.ts';
 	import { centimes, formaterMontant, lireMontant, type Centimes } from '#lib/domaine/montant.ts';
+	import { aideRattachement, rattachable } from '#lib/domaine/operations/validation.ts';
 	import type { ContexteSaisie } from '#lib/domaine/operations/vues.ts';
 	import { message, messageErreur, TEXTES, type CodeMessage } from '#lib/messages.ts';
 	import { envoyer } from '#lib/ui/api.ts';
@@ -74,11 +75,14 @@
 	const natures = $derived(options(contexte.natures.filter((n) => n.codeSysteme === null)));
 	const actions = $derived(options(contexte.actions));
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
-	const anterieurs = $derived(
+	const rattachables = $derived(
 		exerciceDeLaDate
-			? contexte.exercices.filter((e) => e.anneeDebut < exerciceDeLaDate.anneeDebut)
+			? contexte.exercices.filter(
+					(e) => e.id !== exerciceDeLaDate.id && rattachable(e, exerciceDeLaDate)
+				)
 			: []
 	);
+	const aideSuivant = $derived(aideRattachement(contexte.exercices, exerciceDeLaDate));
 	const titre = $derived(fiche ? `Chèque de ${fiche.emetteur}` : 'Nouveau Chèque reçu');
 
 	function montantPositif(texte: string, champ: string): Centimes | null {
@@ -278,7 +282,8 @@
 				actions={[...actions, ...actionsCreees]}
 				recentsNatures={contexte.recents.natures}
 				recentsActions={contexte.recents.actions}
-				{anterieurs}
+				{rattachables}
+				{aideSuivant}
 				{erreurs}
 				ligneDeRecette
 				creerNature={(t) => creerVolee('/api/natures', t, naturesCreees)}

@@ -12,6 +12,7 @@
 	} from '#lib/domaine/journal.ts';
 	import { centimes, formaterMontant, lireMontant, type Centimes } from '#lib/domaine/montant.ts';
 	import { dateProposee } from '#lib/domaine/operations/lecture.ts';
+	import { aideRattachement, rattachable } from '#lib/domaine/operations/validation.ts';
 	import type { ContexteSaisie, DetailOperation } from '#lib/domaine/operations/vues.ts';
 	import type { LigneASaisir } from '#lib/domaine/releve/vues.ts';
 	import { message, messageErreur, TEXTES, type CodeMessage } from '#lib/messages.ts';
@@ -300,11 +301,14 @@
 	);
 
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
-	const anterieurs = $derived(
+	const rattachables = $derived(
 		exerciceDeLaDate
-			? contexte.exercices.filter((e) => e.anneeDebut < exerciceDeLaDate.anneeDebut)
+			? contexte.exercices.filter(
+					(e) => e.id !== exerciceDeLaDate.id && rattachable(e, exerciceDeLaDate)
+				)
 			: []
 	);
+	const aideSuivant = $derived(aideRattachement(contexte.exercices, exerciceDeLaDate));
 	let telephone = $state(false);
 
 	$effect(() => {
@@ -1297,7 +1301,8 @@
 							{actions}
 							recentsNatures={contexte.recents.natures}
 							recentsActions={contexte.recents.actions}
-							anterieurs={factureLiee ? [] : anterieurs}
+							rattachables={factureLiee ? null : rattachables}
+							{aideSuivant}
 							{erreurs}
 							ligneDeRecette={recetteSens}
 							etiquettes={repartitionSumup ? ['Brut', 'Frais'] : []}

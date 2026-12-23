@@ -100,7 +100,7 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 				o,
 				{ id: cheque.operationId, version: e.version },
 				brouillonChequeRecu(e, compte.id),
-				{ parSonModule: true }
+				{ parSonModule: true, rattachementsDits: true }
 			);
 			if (!fait.ok) return fait;
 			o.depots.cheques.modifierRecu(e.id, {

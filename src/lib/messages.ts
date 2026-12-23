@@ -85,7 +85,7 @@ const MESSAGES = {
 	date_hors_exercice:
 		'Cette date ne tombe dans aucun Exercice ouvert. Choisissez une date dans un Exercice ouvert, ou ouvrez l’Exercice suivant dans Réglages.',
 	rattachement_invalide:
-		'Une Ligne se rattache à son Exercice ou à un Exercice antérieur. Choisissez-en un autre.',
+		'Une Ligne se rattache à son Exercice, à un Exercice antérieur ou à l’Exercice suivant s’il est ouvert. Choisissez-en un autre.',
 	reference_inactive: 'Cette Nature ou cette Action est désactivée. Choisissez-en une autre.',
 	operation_geree_ailleurs:
 		'Cette Opération vient d’une autre page. Ici, seuls le libellé, la note et les Pièces se modifient.',

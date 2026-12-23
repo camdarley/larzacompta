@@ -54,6 +54,7 @@ const etat = (exerciceId: number, groupes: NoeudGroupe[]): CompteDeResultat => (
 	),
 	groupes,
 	anterieurs: { ...t(0, 0), groupes: [] },
+	suivants: { ...t(0, 0), groupes: [] },
 	neutres: c(0),
 	anomalies: []
 });

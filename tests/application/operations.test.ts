@@ -216,14 +216,10 @@ describe('correction (2.5)', () => {
 	it('O7 : l’Opération déplacée emmène ses Lignes courantes, pas les rattachements antérieurs', () => {
 		const i = instance();
 		i.app.exercices.ouvrirSuivant(i.ctx());
-		const [e2026, e2027, repere] = [
-			i.exercice('2026-2027'),
-			i.exercice('2027-2028'),
-			i.exercice('2025-2026')
-		];
+		const [e2027, repere] = [i.exercice('2027-2028'), i.exercice('2025-2026')];
 		const base = depense(i) as { lignes: Record<string, unknown>[] };
 		const lignes = [
-			{ ...base.lignes[0], montant: c(60_00), exerciceRattachementId: e2026.id },
+			{ ...base.lignes[0], montant: c(60_00), exerciceRattachementId: null },
 			{ ...base.lignes[0], montant: c(40_00), exerciceRattachementId: repere.id }
 		];
 		const id = creer(i, { ...depense(i), lignes } as EntreeCreation);
@@ -463,7 +459,7 @@ describe('jeu fictif complet (2.7 à 2.11)', () => {
 });
 
 describe('rattachement (2.7)', () => {
-	it('O6 : refuse un Exercice postérieur, accepte un repère', () => {
+	it('O6 : refuse un Exercice qui n’existe pas, accepte le suivant ouvert et un repère', () => {
 		const i = instance();
 		i.app.exercices.ouvrirSuivant(i.ctx());
 		const base = depense(i) as { lignes: Record<string, unknown>[] };
@@ -472,9 +468,8 @@ describe('rattachement (2.7)', () => {
 				...depense(i),
 				lignes: [{ ...base.lignes[0], exerciceRattachementId: id }]
 			}) as EntreeCreation;
-		expect(code(i.app.operations.creer(i.ctx(), avec(i.exercice('2027-2028').id)))).toBe(
-			'rattachement_invalide'
-		);
+		expect(code(i.app.operations.creer(i.ctx(), avec(9999)))).toBe('rattachement_invalide');
+		expect(i.app.operations.creer(i.ctx(), avec(i.exercice('2027-2028').id)).ok).toBe(true);
 		const id = creer(i, avec(i.exercice('2025-2026').id));
 		const op = i.app.socle.depots.operations.parId(id)!;
 		expect(op.lignes[0]?.exerciceRattachementId).toBe(i.exercice('2025-2026').id);

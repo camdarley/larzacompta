@@ -148,7 +148,7 @@ describe('compléter', () => {
 		const { aPayer } = valeur(i.app.creances.suivi(i.ctx(), annee()));
 		expect(aPayer.rangees.find((r) => r.id === id)?.abandon).toMatchObject({
 			demandeNature: true,
-			effet: 100_00
+			effets: [{ effet: 100_00 }]
 		});
 		const dons = natures.find((n) => n.actif && !n.neutre && n.codeSysteme === null)!.id;
 		const op = valeur(i.app.creances.abandonner(i.ctx(), id, dons)).id;

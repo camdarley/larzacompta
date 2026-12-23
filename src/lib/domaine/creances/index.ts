@@ -233,10 +233,11 @@ const attendUnePiece = (op: OperationJ | undefined) =>
 	op !== undefined && !op.sansPiece && op.lignes.some((l) => l.montant < 0);
 
 /** L'abandon se date d'aujourd'hui : il porte sur le reste d'aujourd'hui, pas de la date regardée. */
+export type EffetExercice = { exercice: string; effet: Centimes };
 export type EffetAbandon = {
-	exercice: string;
 	reste: Centimes;
-	effet: Centimes;
+	/** Vide : l'abandon ne change aucun résultat. */
+	effets: EffetExercice[];
 	demandeNature: boolean;
 };
 

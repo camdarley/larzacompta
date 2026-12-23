@@ -262,11 +262,16 @@ describe('validerOperation', () => {
 				}
 			]
 		};
-		const r = validerOperation(
-			{ ...base, lignes: [{ ...base.lignes[0]!, exerciceRattachementId: 4 }] },
-			suivant
-		);
-		expect(code(r)).toBe('rattachement_invalide');
+		const versSuivant = (statut: 'ouvert' | 'cloture') =>
+			validerOperation(
+				{ ...base, lignes: [{ ...base.lignes[0]!, exerciceRattachementId: 4 }] },
+				{
+					...suivant,
+					exercices: suivant.exercices.map((e) => (e.id === 4 ? { ...e, statut } : e))
+				}
+			);
+		expect(versSuivant('ouvert').ok).toBe(true);
+		expect(code(versSuivant('cloture'))).toBe('rattachement_invalide');
 	});
 
 	it('O11 : une Nature ou Action inactive est refusée sur une nouvelle Ligne', () => {

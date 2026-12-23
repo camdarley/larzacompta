@@ -506,10 +506,13 @@
 			? 'l’association ne recevra pas ce reste'
 			: a.demandeNature
 				? 'l’association ne rendra pas ce reste, il devient une recette'
-				: 'l’association ne paiera pas ce reste'}. Le résultat de {a.exercice}
-		{#if a.effet === 0}ne change pas : sa Nature n’y compte pas.{:else}{a.effet < 0
-				? 'baisse'
-				: 'monte'} de {formaterMontant(centimes(Math.abs(a.effet)))}.{/if}
+				: 'l’association ne paiera pas ce reste'}.
+		{#each a.effets as x (x.exercice)}
+			Le résultat de {x.exercice}
+			{x.effet < 0 ? 'baisse' : 'monte'} de {formaterMontant(centimes(Math.abs(x.effet)))}.
+		{:else}
+			Aucun résultat ne change : cette somme n’y compte pas.
+		{/each}
 		Aucun Compte ne bouge.
 	</Dialogue>
 {/if}

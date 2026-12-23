@@ -58,6 +58,7 @@ import {
 	type PartReglement
 } from '#lib/domaine/creances/index.ts';
 import {
+	abandonsDe,
 	avecNaissance,
 	MOTS_REGLEMENT,
 	reglementDe,
@@ -437,6 +438,7 @@ function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: num
 		? { ...lu, lignes: lu.lignes.map((l) => ({ ...l, estReduction: true })) }
 		: lu;
 	return ecrireModification(o, e, brouillon, {
+		rattachementsDits: true,
 		naissance: naissanceDeSaisie(e.saisie)
 	});
 }
@@ -445,11 +447,27 @@ function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: num
  * La modification, avec sa saisie déjà mise en forme. `parSonModule` : voir O9.
  * `naissance` : la somme que dit la saisie. Absente, l'appelant ne touche pas aux sommes.
  */
+/** Ce que l'Opération compte dans chaque Exercice, comparable d'une version à l'autre. */
+function parExercice(
+	lignes: readonly { exerciceRattachementId: number | null; montant: Centimes }[]
+) {
+	const totaux = new Map<number | null, number>();
+	for (const l of lignes) {
+		const id = l.exerciceRattachementId;
+		totaux.set(id, (totaux.get(id) ?? 0) + l.montant);
+	}
+	return JSON.stringify([...totaux].sort(([a], [b]) => (a ?? 0) - (b ?? 0)));
+}
+
 export function ecrireModification(
 	o: Outils,
 	e: Omit<EntreeModification, 'saisie'>,
 	brouillon: Brouillon,
-	options: { parSonModule?: boolean; naissance?: Naissance | null } = {}
+	options: {
+		parSonModule?: boolean;
+		rattachementsDits?: boolean;
+		naissance?: Naissance | null;
+	} = {}
 ): Resultat<{ id: number }> {
 	const depot = o.depots.operations;
 	const avant = depot.parId(e.id);
@@ -460,7 +478,8 @@ export function ecrireModification(
 		versionLue: e.version,
 		coteIdsPointes: coteIdsPointes(o, avant),
 		exercices: references.exercices,
-		parSonModule: options.parSonModule
+		parSonModule: options.parSonModule,
+		rattachementsDits: options.rattachementsDits
 	});
 	if (!decision.ok) return decision;
 
@@ -474,6 +493,16 @@ export function ecrireModification(
 	const sommes = avecNaissance(sommesLiees(e.id, j.creancesDettes), naissance ?? null);
 	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
 	if (!validation.ok) return validation;
+
+	// L'abandon a retiré la somme là où elle comptait : la déplacer ferait monter une année pour rien.
+	const nee = j.creancesDettes.find((c) => estNee(c) && c.operationId === e.id);
+	if (
+		nee !== undefined &&
+		abandonsDe(nee, j).length > 0 &&
+		parExercice(avant.lignes) !== parExercice(validation.valeur.lignes)
+	) {
+		return echec('somme_abandonnee');
+	}
 
 	const document = protegerDocument(o, j, avant, validation.valeur);
 	if (!document.ok) return document;

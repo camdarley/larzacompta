@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Shapes } from '@lucide/svelte';
-	import { noeudAnterieur, noeudGroupe, noeudSansAction } from '#lib/domaine/etats/arbre.ts';
+	import {
+		noeudAnterieur,
+		noeudGroupe,
+		noeudSansAction,
+		noeudSuivant
+	} from '#lib/domaine/etats/arbre.ts';
 	import { formaterMontantSigne } from '#lib/domaine/montant.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
@@ -26,6 +31,7 @@
 				]
 	);
 	const anterieurs = $derived(r?.anterieurs.groupes.map(noeudAnterieur) ?? []);
+	const suivants = $derived(r?.suivants.groupes.map(noeudSuivant) ?? []);
 	const nomExercice = (id: number) => data.reperes.find((e) => e.id === id)?.libelle ?? '';
 	const peutCreer = $derived(data.peutSaisir);
 </script>
@@ -88,6 +94,19 @@
 				<TableauDepliable
 					noeuds={anterieurs}
 					legende="Sur Exercices antérieurs"
+					exerciceId={data.exercice?.id ?? null}
+					{nomExercice}
+				/>
+			</section>
+		{/if}
+
+		{#if suivants.length > 0}
+			<section class="anterieurs" aria-labelledby="titre-suivants">
+				<h2 id="titre-suivants" class="t-heading">Sur Exercices suivants</h2>
+				<p class="t-muted">Payées ou reçues d’avance, ces sommes comptent dans l’Exercice visé.</p>
+				<TableauDepliable
+					noeuds={suivants}
+					legende="Sur Exercices suivants"
 					exerciceId={data.exercice?.id ?? null}
 					{nomExercice}
 				/>

@@ -163,9 +163,8 @@ describe('abandonner', () => {
 		valeur(i.app.exercices.cloturer(i.ctx(), annee().id));
 		const { aRecevoir } = valeur(i.app.creances.suivi(i.ctx(), annee('2027-2028')));
 		expect(aRecevoir.rangees[0]?.abandon).toEqual({
-			exercice: '2027-2028',
 			reste: 100_00,
-			effet: -100_00,
+			effets: [{ exercice: '2027-2028', effet: -100_00 }],
 			demandeNature: false
 		});
 		valeur(i.app.creances.abandonner(i.ctx(), id));
@@ -182,7 +181,11 @@ describe('abandonner', () => {
 		const { aRecevoir } = valeur(i.app.creances.suivi(i.ctx(), annee()));
 		expect(aRecevoir.rangees[0]).toMatchObject({
 			reste: 100_00,
-			abandon: { exercice: '2027-2028', reste: 60_00, effet: -60_00, demandeNature: false }
+			abandon: {
+				reste: 60_00,
+				effets: [{ exercice: '2027-2028', effet: -60_00 }],
+				demandeNature: false
+			}
 		});
 	});
 
@@ -191,7 +194,7 @@ describe('abandonner', () => {
 		valeur(i.app.parametrage.creerNature(i.ctx(), { libelle: 'Caution', groupeId, neutre: true }));
 		due(30_00, { lignes: [ligne(30_00, { natureId: i.nature('Caution') })] });
 		const { aPayer } = valeur(i.app.creances.suivi(i.ctx(), annee()));
-		expect(aPayer.rangees[0]?.abandon).toMatchObject({ reste: 30_00, effet: 0 });
+		expect(aPayer.rangees[0]?.abandon).toMatchObject({ reste: 30_00, effets: [] });
 	});
 
 	it('ni un règlement, ni un abandon ne passe pour la dépense d’un remboursement', () => {
@@ -359,7 +362,7 @@ describe('somme à rendre (story 12.5, FR-8)', () => {
 		expect(aPayer.rangees.find((r) => r.id === id)?.abandon).toMatchObject({
 			demandeNature: true,
 			reste: 70_00,
-			effet: 70_00
+			effets: [{ effet: 70_00 }]
 		});
 		expect(code(i.app.creances.abandonner(i.ctx(), id))).toBe('champ_requis');
 		const neutre = i.app.socle.depots.parametrage.natures().find((n) => n.neutre)!;

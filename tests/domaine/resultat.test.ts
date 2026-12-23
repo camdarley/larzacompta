@@ -300,6 +300,7 @@ const arbitraireOperation = fc.record({
 	action: fc.constantFrom(null, 1, 2),
 	reduction: fc.boolean(),
 	anterieure: fc.boolean(),
+	avance: fc.boolean(),
 	compte: fc.constantFrom(1, 2),
 	interne: fc.boolean(),
 	ecart: fc.integer({ min: 0, max: 30 })
@@ -348,11 +349,14 @@ function genere(ops: OperationGeneree[]): GrandJournal {
 					]
 				};
 			}
-			const rattachement = o.anterieure
-				? exercice.id === E2026.id
-					? E2025.id
-					: REPERE.id
-				: exercice.id;
+			const avance = o.avance && exercice.id === E2025.id;
+			const rattachement = avance
+				? E2026.id
+				: o.anterieure
+					? exercice.id === E2026.id
+						? E2025.id
+						: REPERE.id
+					: exercice.id;
 			const base = operationJ({ id, date, montant: o.montant });
 			return {
 				...base,

@@ -23,11 +23,13 @@ function lire<T>(sql: string, ...p: unknown[]): T[] {
 	return r;
 }
 
-test('2.7 : une Ligne se rattache à un Exercice antérieur, pas à un suivant', async ({ page }) => {
+test('2.7 : une Ligne se rattache à un Exercice antérieur, et au suivant seulement s’il est ouvert', async ({
+	page
+}) => {
 	await page.goto('/operations?op=nouvelle');
 	await depense(page, { libelle: 'Facture tardive', montant: '50', date: '2027-10-20' });
 	await panneau(page).getByRole('button', { name: 'Actions de la ligne 1' }).click();
-	await panneau(page).getByRole('button', { name: 'Rattacher à un Exercice antérieur' }).click();
+	await panneau(page).getByRole('button', { name: 'Rattacher à un autre Exercice' }).click();
 	const liste = panneau(page).getByLabel('Exercice de rattachement');
 	await expect(liste.getByRole('option')).toHaveText([
 		'L’Exercice de l’Opération',
@@ -35,6 +37,7 @@ test('2.7 : une Ligne se rattache à un Exercice antérieur, pas à un suivant',
 		'2025-2026',
 		'2026-2027'
 	]);
+	await expect(panneau(page).getByText('ouvrez d’abord l’Exercice suivant')).toBeVisible();
 	await liste.selectOption({ label: '2025-2026' });
 	await expect(panneau(page).getByText('Sur 2025-2026')).toBeVisible();
 	await enregistrer(page).click();

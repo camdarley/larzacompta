@@ -3,9 +3,10 @@ import type { DateCivile } from '../dates.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
 import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, Genre, GrandJournal, OperationJ } from '../journal.ts';
-import { centimes, type Centimes } from '../montant.ts';
+import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import type { Nature } from '../parametrage.ts';
 import type { Brouillon, LigneSaisie } from '../operations/validation.ts';
+import type { EffetExercice } from './index.ts';
 import { estNee, signer } from './sommes.ts';
 
 /** Aujourd'hui, ramené dans le dernier Exercice ouvert, et jamais avant la somme (F9, F10). */
@@ -25,6 +26,11 @@ export function dateAbandon(
 		.at(-1);
 	return ouvert(voulue) ?? (dernier && voulue > dernier.fin! ? ouvert(dernier.fin!) : null);
 }
+
+/** Les Exercices ouverts après celui de l'abandon : des Lignes peuvent y compter d'avance. */
+export const exercicesAVenir =
+	(exercices: readonly Exercice[], de: Pick<Exercice, 'anneeDebut'>) => (id: number) =>
+		exercices.some((e) => e.id === id && e.anneeDebut > de.anneeDebut && e.statut === 'ouvert');
 
 /** Répartit `cible` comme `montants` : l'arrondi va au plus grand, la somme tombe juste. */
 function auProrata(montants: readonly number[], cible: number): number[] {
@@ -66,7 +72,11 @@ export function sommesDOrigine(
 type LigneSource = Pick<
 	OperationJ['lignes'][number],
 	'montant' | 'estReduction' | 'natureId' | 'actionId'
->;
+> & {
+	exerciceRattachementId?: number | null;
+	/** Rattachée à un Exercice d'avant : elle n'a jamais compté, son abandon non plus. */
+	anterieure?: boolean;
+};
 
 /**
  * Les Lignes qui ont fait compter la somme. Renée d'un chèque rejeté, elle n'en a pas : ce sont
@@ -74,11 +84,18 @@ type LigneSource = Pick<
  */
 export function lignesDOrigine(
 	c: CreanceDetteJ,
-	j: Pick<GrandJournal, 'operations' | 'creancesDettes' | 'chequesRecus'>
+	j: Pick<GrandJournal, 'operations' | 'creancesDettes' | 'chequesRecus' | 'exercices'>
 ): LigneSource[] {
 	const op = j.operations.find((o) => o.id === c.operationId);
 	if (op === undefined) return [];
-	if (op.origine !== 'cheque_rejete') return op.lignes;
+	if (op.origine !== 'cheque_rejete') {
+		const annee = exerciceDeDate(j.exercices, op.date)?.anneeDebut;
+		const avant = (id: number) => {
+			const vise = j.exercices.find((e) => e.id === id)?.anneeDebut;
+			return annee !== undefined && vise !== undefined && vise < annee;
+		};
+		return op.lignes.map((l) => ({ ...l, anterieure: avant(l.exerciceRattachementId) }));
+	}
 	const cheque = j.chequesRecus.find((x) => x.operationRejetId === op.id);
 	return j.creancesDettes.flatMap((s) =>
 		s.id === c.id || !estNee(s)
@@ -102,7 +119,9 @@ export function lignesDOrigine(
 export function lignesOpposees(
 	lignes: readonly LigneSource[],
 	reste: Centimes,
-	sens: CreanceDetteJ['sens']
+	sens: CreanceDetteJ['sens'],
+	/** Une somme comptée d'avance se retire de l'Exercice où elle comptera. */
+	aVenir: (exerciceId: number) => boolean = () => false
 ): LigneSaisie[] {
 	const parts = auProrata(
 		lignes.map((l) => l.montant),
@@ -117,7 +136,10 @@ export function lignesOpposees(
 						estReduction: !l.estReduction,
 						natureId: l.natureId,
 						actionId: l.actionId,
-						exerciceRattachementId: null,
+						exerciceRattachementId:
+							l.exerciceRattachementId != null && (l.anterieure || aVenir(l.exerciceRattachementId))
+								? l.exerciceRattachementId
+								: null,
 						note: null
 					}
 				]
@@ -137,14 +159,29 @@ export const resteSansNature = (
 export const natureARendre = (natures: readonly Pick<Nature, 'id' | 'codeSysteme'>[]) =>
 	natures.find((n) => n.codeSysteme === 'somme_a_rendre')?.id;
 
-/** Ce que l'abandon change au résultat. Une Nature neutre n'y compte pas. */
-export function effetAbandon(
+/**
+ * Ce que l'abandon change, Exercice par Exercice. Une Nature neutre n'y compte pas, une somme
+ * rattachée à un Exercice d'avant non plus.
+ */
+export function effetsAbandon(
 	lignes: readonly LigneSaisie[],
-	neutres: ReadonlySet<number>
-): Centimes {
-	return centimes(
-		lignes.reduce((t, l) => t + (l.natureId !== null && neutres.has(l.natureId) ? 0 : l.montant), 0)
+	neutres: ReadonlySet<number>,
+	exercices: readonly Exercice[],
+	de: Exercice
+): EffetExercice[] {
+	const comptees = lignes.flatMap((l) => {
+		const vise = exercices.find((e) => e.id === l.exerciceRattachementId) ?? de;
+		return neutres.has(l.natureId) || vise.anneeDebut < de.anneeDebut
+			? []
+			: [{ vise, montant: l.montant }];
+	});
+	const vises = [...new Set(comptees.map((x) => x.vise))].sort(
+		(a, b) => a.anneeDebut - b.anneeDebut
 	);
+	return vises.map((vise) => ({
+		exercice: vise.libelle,
+		effet: sommeCentimes(comptees.filter((x) => x.vise === vise).map((x) => x.montant))
+	}));
 }
 
 export function brouillonAbandon(
@@ -153,7 +190,8 @@ export function brouillonAbandon(
 	reste: Centimes,
 	date: DateCivile,
 	/** Une somme à rendre qu'on garde : une recette, pas une perte. */
-	gardee = false
+	gardee = false,
+	aVenir?: (exerciceId: number) => boolean
 ): Brouillon {
 	return {
 		genre: 'standard',
@@ -167,7 +205,7 @@ export function brouillonAbandon(
 		// Elle retire une somme : il n'y a rien à justifier.
 		sansPiece: true,
 		cotes: [],
-		lignes: lignesOpposees(origine, reste, c.sens)
+		lignes: lignesOpposees(origine, reste, c.sens, aVenir)
 	};
 }
 
