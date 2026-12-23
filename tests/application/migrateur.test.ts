@@ -42,7 +42,8 @@ describe('migrateur', () => {
 			'0005_pieces_des_sommes.sql',
 			'0006_retouches.sql',
 			'0007_a_regler.sql',
-			'0008_plan_de_comptes.sql'
+			'0008_plan_de_comptes.sql',
+			'0009_recette_especes.sql'
 		]);
 		const compter = (type: string) =>
 			base.prepare(`SELECT count(*) FROM sqlite_master WHERE type = ?`).pluck().get(type);
@@ -56,7 +57,8 @@ describe('migrateur', () => {
 			'0005_pieces_des_sommes.sql',
 			'0006_retouches.sql',
 			'0007_a_regler.sql',
-			'0008_plan_de_comptes.sql'
+			'0008_plan_de_comptes.sql',
+			'0009_recette_especes.sql'
 		]);
 		// Une base neuve n'a rien à protéger.
 		expect(existsSync(copies())).toBe(false);
@@ -119,7 +121,7 @@ describe('migrateur', () => {
 		expect(() => base.exec('UPDATE comptage SET total_saisi_centimes = -1')).toThrow('CHECK');
 	});
 
-	it('0008 ne numérote que ce que l’outil tient, et refuse un numéro mal formé (N1)', () => {
+	it('0008 et 0009 ne numérotent que ce que l’outil tient, et refusent un numéro mal formé (N1)', () => {
 		const toutes = chargerMigrations('migrations');
 		const avant = toutes.filter((m) => m.nom < '0008');
 		appliquerMigrations(base, avant, { dossierCopies: copies(), horodatage: H(1) });

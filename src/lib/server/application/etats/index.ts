@@ -369,8 +369,14 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				const j = depots.operations.journal();
 				const b = balanceDe(j, e);
 				const reglable = ctx.acces !== null && peut(ctx.acces.role, 'parametrer');
+				// Une Nature de l'outil n'a pas de fiche : la Session se rouvre pour en choisir une vraie.
+				const outil = new Set(
+					depots.parametrage.natures().flatMap((n) => (n.codeSysteme === null ? [] : [n.id]))
+				);
 				const numeroter = (s: { type: 'nature' | 'compte'; id: number } | null) =>
-					s === null || !reglable ? undefined : `/reglages/${s.type}s?${s.type}=${s.id}`;
+					s === null || !reglable || (s.type === 'nature' && outil.has(s.id))
+						? undefined
+						: `/reglages/${s.type}s?${s.type}=${s.id}`;
 				const { debit, credit, charges, produits, resultat } = b;
 				return {
 					noeuds: noeudsBalance(b, new Map(j.operations.map((o) => [o.id, o])), numeroter),

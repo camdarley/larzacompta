@@ -418,7 +418,9 @@ describe('numéros du plan de comptes', () => {
 	it('ce que l’outil tient naît numéroté, comme à la migration', () => {
 		valeur(e.ouvrirPremier(b.ctx(), { anneeDebut: 2026, soldes: [] }));
 		const depot = b.app.socle.depots.parametrage;
-		expect(depot.natures().filter((n) => n.codeSysteme && !n.numeroDepense)).toEqual([]);
+		const sans = depot.natures().filter((n) => n.codeSysteme && !n.numeroDepense);
+		// Une recette de caisse va au compte de sa vraie Nature.
+		expect(sans.map((n) => n.codeSysteme)).toEqual(['recette_especes']);
 		expect(depot.comptes().find((c) => c.type === 'cheques_a_remettre')?.numero).toBe('5112');
 	});
 });

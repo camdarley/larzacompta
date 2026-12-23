@@ -287,6 +287,25 @@ describe('Mouvements de Session (C4, C12)', () => {
 		}
 	});
 
+	it('la recette va au numéro de sa Nature, et « Recette d’espèces » n’en a pas', () => {
+		const p = i.app.parametrage;
+		const nature = i.app.socle.depots.parametrage.natures().find((n) => n.id === i.natureId)!;
+		valeur(p.modifierNature(i.ctx(), { ...nature, numeroDepense: '607', numeroRecette: '706' }));
+		const { sessionId } = valeur(ouvrir());
+		valeur(session(sessionId!));
+		const { recette } = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const lire = () => valeur(i.app.etats.balance(i.ctx(), i.courant)).noeuds;
+		const sansNumero = lire().find((n) => n.cle === 'bx')!.enfants;
+		const especes = sansNumero.find((n) => n.libelle.startsWith('Recette d’espèces'))!;
+		expect(especes).toMatchObject({ depenses: recette });
+		expect(especes.href).toBeUndefined();
+
+		valeur(i.app.caisses.rouvrir(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
+		expect(lire().find((n) => n.numero === '706')).toMatchObject({ depenses: recette });
+		expect(JSON.stringify(lire())).not.toContain('Recette d’espèces, recettes');
+	});
+
 	it('après le Comptage final : Oui par défaut pour un transfert, Non pour une dépense', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!));

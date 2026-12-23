@@ -7,7 +7,7 @@ Ce fichier résume ce que chaque version apporte. Les choix faits en route sont 
 Une personne comptable retrouve ses numéros et sa balance, et une Action se découpe en éditions. La saisie ne change pas.
 
 - **Plan de comptes.** Une Nature peut porter un numéro pour ses dépenses et un pour ses recettes, un Compte en porte un. L'outil les propose d'après le nom ou le type, à confirmer un par un ou tous ensemble dans les Réglages. Aucun écran de saisie ne les montre.
-- **Balance.** Un nouvel onglet des États donne, numéro par numéro, débit, crédit et solde, ouvertures comprises. Chaque compte se déplie jusqu'aux Opérations. Ce qui n'a pas de numéro est réuni dans « À numéroter ». Elle s'exporte en PDF et en XLSX.
+- **Balance.** Un nouvel onglet des États donne, numéro par numéro, débit, crédit et solde, ouvertures comprises. Chaque compte se déplie jusqu'aux Opérations. Ce qui n'a pas de numéro est réuni dans « À numéroter ». Une recette de caisse va au numéro de sa Nature. Elle s'exporte en PDF et en XLSX.
 - **Sous-actions.** Une Action se découpe sur un niveau : « Jeux et gourmandises » et ses éditions de février et de novembre. Chacune a son résultat, l'Action les additionne avec sa part commune. Le Budget se prévoit à l'un ou l'autre niveau, et la comparaison entre Exercices garde l'Action entière. Le Document d'AG s'arrête à l'Action, les autres exports descendent d'un niveau.
 - **Export complet.** `lignes.csv`, `budget.csv`, `creances-dettes.csv` et `sessions.csv` gagnent une dernière colonne, « Sous-action ».
 - **Corrections.** Les fichiers XLSX portent aussi les phrases écrites au-dessus d'un tableau, dont les anomalies : leurs tableaux commencent donc quelques rangées plus bas. Supprimer une Action liée à une Session, une Facture ou un Budget donne un message clair.
@@ -17,6 +17,7 @@ Une personne comptable retrouve ses numéros et sa balance, et une Action se dé
 - La mise à jour ne change aucun chiffre. Les Exercices clôturés gardent leur état et leur empreinte.
 - Une Action que vous rangez dans une autre y est comparée pour toutes les années. Les états d'un Exercice clôturé, eux, la gardent à part.
 - Les numéros des Natures et des Comptes sont vides au départ, sauf ceux que l'outil tient lui-même. Rien n'est obligatoire. Avant de confirmer les propositions, mieux vaut les faire relire par la personne qui suit vos comptes.
+- Les recettes de caisse laissées en « Recette d'espèces » paraissent dans « À numéroter ». Dans un Exercice ouvert, la dernière Session d'une caisse se rouvre et se clôture avec sa vraie Nature. Les plus anciennes y restent, et les totaux les comptent.
 - Un Exercice clôturé se lit en Balance avec les numéros d'aujourd'hui.
 - La base gagne quatre colonnes. Une copie de la base est faite avant la mise à jour.
 

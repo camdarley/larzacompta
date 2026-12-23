@@ -23,13 +23,13 @@ export const GROUPE_ACTIONS: GroupeType = 'Évènements';
 /** Groupes proposés sans être cochés : ils ne parlent qu'à une partie des associations. */
 const GROUPES_DECOCHES: readonly string[] = ['Communes', 'Élémentaire', 'Maternelle'];
 
-/** Ses numéros ne se règlent pas : ils viennent avec elle, comme à la migration 0008. */
+/** Ses numéros ne se règlent pas : ils viennent avec elle, comme aux migrations 0008 et 0009. */
 export type NatureSysteme = {
 	code: CodeSysteme;
 	libelle: string;
 	neutre: boolean;
-	numeroDepense: string;
-	numeroRecette: string;
+	numeroDepense: string | null;
+	numeroRecette: string | null;
 };
 
 const numeros = (numeroDepense: string, numeroRecette = numeroDepense) => ({
@@ -40,7 +40,14 @@ const numeros = (numeroDepense: string, numeroRecette = numeroDepense) => ({
 export const NATURES_SYSTEME: readonly NatureSysteme[] = [
 	{ code: 'ecart_caisse', libelle: 'Écart de caisse', neutre: false, ...numeros('658', '758') },
 	{ code: 'ajustement', libelle: 'Ajustement', neutre: false, ...numeros('658', '758') },
-	{ code: 'recette_especes', libelle: 'Recette d’espèces', neutre: false, ...numeros('707') },
+	// Sans numéro : une recette de caisse va au compte de sa Nature, pas à un compte des espèces.
+	{
+		code: 'recette_especes',
+		libelle: 'Recette d’espèces',
+		neutre: false,
+		numeroDepense: null,
+		numeroRecette: null
+	},
 	{ code: 'somme_a_rendre', libelle: 'Somme à rendre', neutre: true, ...numeros('467') }
 ];
 
