@@ -70,3 +70,5 @@ export const schemaSolder = z.object({
 
 /** La Nature n'est demandée que pour une somme reçue à rendre, finalement gardée. */
 export const schemaAbandon = z.object({ natureId: z.number().int().positive().optional() });
+
+export const schemaCompleter = z.object({ natureId: z.number().int().positive() });

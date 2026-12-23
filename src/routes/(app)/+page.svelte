@@ -5,6 +5,7 @@
 		CircleCheck,
 		Coins,
 		FileUp,
+		Handshake,
 		Landmark,
 		Lock,
 		Paperclip,
@@ -55,6 +56,11 @@
 			libelle: 'Chèques vus en banque, absents du registre',
 			icone: SearchAlert,
 			href: '/cheques/emis'
+		},
+		a_completer: {
+			libelle: 'Sommes à compléter',
+			icone: Handshake,
+			href: '/creances-dettes'
 		}
 	} as const satisfies Record<TacheControle, unknown>;
 

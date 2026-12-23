@@ -105,7 +105,7 @@ export type DetailOperation = {
 	/** La Créance ou la Dette qu'elle a fait naître : elle se règle depuis ici. */
 	sommeNee: number | null;
 	/** La Facture ou l'Avoir dont elle porte la recette, ou la reprise. */
-	document: { id: number; numero: string; type: 'facture' | 'avoir'; annulee: boolean } | null;
+	document: { id: number; numero: string; type: 'facture' | 'avoir'; fige: boolean } | null;
 	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */
 	reglement: { etat: EtatReglement; reste: Centimes } | null;
 	historique: EntreeHistorique[];

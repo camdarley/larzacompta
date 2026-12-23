@@ -125,6 +125,39 @@
 		if (document.activeElement === document.body) rendreFocus(null);
 	}
 
+	/** Une somme d'avant la 1.3.0 : sa Nature la fait compter à sa date. */
+	let aCompleter = $state<RangeeSuivi | null>(null);
+	let natureDonnee = $state('');
+	const neutre = $derived(
+		data.naturesCompletion.find((n) => n.valeur === natureDonnee)?.neutre ?? false
+	);
+
+	function demanderCompletion(r: RangeeSuivi) {
+		natureDonnee = '';
+		erreurNature = undefined;
+		aCompleter = r;
+	}
+
+	async function completer() {
+		const r = aCompleter;
+		if (r === null || occupe) return;
+		if (natureDonnee === '') {
+			erreurNature = message('champ_requis');
+			document.getElementById('nature-donnee')?.focus();
+			return;
+		}
+		occupe = true;
+		const fait = await envoyer(`/api/creances/${r.id}/completer`, {
+			natureId: Number(natureDonnee)
+		});
+		occupe = false;
+		aCompleter = null;
+		if (!suivre(fait)) return;
+		afficherToast('Somme complétée.');
+		await refreshAll();
+		if (document.activeElement === document.body) rendreFocus(null);
+	}
+
 	async function annuler(r: RangeeSuivi) {
 		if (!suivre(await envoyer(`/api/creances/${r.id}/annuler`))) return;
 		afficherToast('Somme annulée.', {
@@ -181,6 +214,23 @@
 								{:else}
 									{r.motif}
 								{/if}
+								{#if r.completion}
+									<div class="a-completer">
+										{#if actif}
+											<button
+												type="button"
+												class="bouton-pastille seulement-ordinateur"
+												aria-label="À compléter : choisir la Nature de {r.tiers}, {r.motif}"
+												onclick={() => demanderCompletion(r)}
+											>
+												<Pastille etat="a_completer" />
+											</button>
+											<span class="seulement-telephone"><Pastille etat="a_completer" /></span>
+										{:else}
+											<Pastille etat="a_completer" />
+										{/if}
+									</div>
+								{/if}
 							</td>
 							<td class="t-muted">{r.action ?? ''}</td>
 							<td>
@@ -225,18 +275,23 @@
 										Régler
 										<span class="visuellement-cache">{r.tiers}, {r.motif}</span>
 									</Bouton>
-									{#if r.abandon !== null || (!r.geree && r.operationId === null)}
+									{#if r.abandon !== null || r.completion || (!r.geree && r.operationId === null)}
 										<Menu nom="Actions de {r.tiers}" flottant classe="bouton-ligne">
 											{#snippet bouton()}
 												<Ellipsis size={20} strokeWidth={1.75} aria-hidden="true" />
 											{/snippet}
+											{#if r.completion}
+												<button type="button" onclick={() => demanderCompletion(r)}>
+													Compléter cette somme
+												</button>
+											{/if}
 											{#if r.abandon !== null}
 												<button type="button" onclick={() => demanderAbandon(r)}>
 													{r.abandon.demandeNature
 														? 'Garder cette somme'
 														: 'Abandonner le reste dû'}
 												</button>
-											{:else}
+											{:else if !r.geree}
 												<button type="button" onclick={() => annuler(r)}>
 													Annuler cette somme
 												</button>
@@ -384,6 +439,55 @@
 	/>
 {/snippet}
 
+{#snippet champCompletion()}
+	<ChampListe
+		etiquette="Nature"
+		id="nature-donnee"
+		name="natureDonnee"
+		bind:valeur={natureDonnee}
+		options={[
+			{ valeur: '', libelle: 'À choisir' },
+			...data.naturesCompletion.filter(
+				(n) =>
+					(!n.dette || aCompleter?.sens === 'dette') &&
+					!(n.neutre && aCompleter?.completion?.deFacture)
+			)
+		]}
+		erreur={erreurNature}
+	/>
+	{#if aCompleter?.completion}
+		{@const c = aCompleter.completion}
+		<p aria-live="polite">
+			Le résultat de {c.exercice.libelle}
+			{#if neutre}ne change pas : cette Nature n’y compte pas.{:else}{aCompleter.sens === 'dette'
+					? 'baisse'
+					: 'monte'} de {formaterMontant(c.reste)}.{/if}
+		</p>
+	{/if}
+{/snippet}
+
+{#if aCompleter?.completion}
+	{@const r = aCompleter}
+	{@const c = aCompleter.completion}
+	<Dialogue
+		ouvert
+		saisie
+		titre="Compléter « {r.tiers}, {r.motif} »"
+		libelleAction="Compléter"
+		champs={champCompletion}
+		{occupe}
+		confirmer={completer}
+		revenir={() => (aCompleter = null)}
+	>
+		Cette somme date du {formaterDateLongue(r.date)}. Choisissez la Nature à laquelle elle
+		correspond. Son règlement ne comptera pas une seconde fois.
+		{#if c.regle > 0}
+			Les {formaterMontant(c.regle)} déjà réglés comptent déjà, et ne changent pas.
+		{/if}
+		Aucun Compte ne bouge.
+	</Dialogue>
+{/if}
+
 {#if aAbandonner?.abandon}
 	{@const r = aAbandonner}
 	{@const a = aAbandonner.abandon}
@@ -464,6 +568,19 @@
 
 	.c-piece {
 		width: 10%;
+	}
+
+	.a-completer {
+		margin-top: var(--espace-1);
+	}
+
+	.bouton-pastille {
+		min-height: 24px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--rayon-full);
+		background: none;
+		cursor: pointer;
 	}
 
 	.lien-pastille {

@@ -218,7 +218,7 @@ describe('validation (F3, story 9.2)', () => {
 		expect(valeur(i.app.operations.detail(i.ctx(), op.id)).document).toMatchObject({
 			id,
 			type: 'facture',
-			annulee: false
+			fige: false
 		});
 
 		// L'Avoir retire la recette là où elle compte maintenant.
@@ -473,6 +473,85 @@ describe('Avoir (F5, story 9.3)', () => {
 		expect(creanceDe(id).annuleeLe).not.toBeNull();
 		const apres = valeur(factures().detail(i.ctx(), id)).facture;
 		expect(apres).toMatchObject({ numero, fichierSha256: avant.facture.fichierSha256 });
+		expect(verifier()).toEqual([]);
+	});
+
+	it('une Facture d’avant la 1.3.0 se complète, puis son Avoir retire la recette (12.6)', async () => {
+		const { id } = await validee();
+		commeAvant(id);
+		expect(resultat()).toBe(0);
+		valeur(i.app.creances.completer(i.ctx(), creanceDe(id).id, i.natureId));
+		expect(resultat()).toBe(100_00);
+		const vue = valeur(factures().detail(i.ctx(), id));
+		expect(vue.nature).not.toBeNull();
+		expect(code(i.app.operations.annuler(i.ctx(), vue.operationId!))).toBe('operation_de_facture');
+		expect(verifier()).toEqual([]);
+		valeur(await factures().creerAvoir(i.ctx(), id));
+		expect(resultat()).toBe(0);
+		expect(verifier()).toEqual([]);
+	});
+
+	it('la Dette d’un ancien Avoir se complète, et sa Nature se corrige (12.6)', async () => {
+		const { id } = await validee();
+		commeAvant(id);
+		valeur(
+			i.app.creances.solder(i.ctx(), {
+				parts: [{ creanceId: creanceDe(id).id, montant: c(100_00) }],
+				saisie: i.saisie('recette', 100_00, { date: '2026-11-04' })
+			})
+		);
+		valeur(await factures().creerAvoir(i.ctx(), id));
+		expect(resultat()).toBe(100_00);
+		const dette = j().creancesDettes.find((x) => x.sens === 'dette')!;
+		const natures = i.app.socle.depots.parametrage.natures();
+		const neutre = natures.find((n) => n.codeSysteme === 'somme_a_rendre')!.id;
+		expect(code(i.app.creances.completer(i.ctx(), dette.id, neutre))).toBe('reference_inactive');
+		const op = valeur(i.app.creances.completer(i.ctx(), dette.id, i.natureId)).id;
+		expect(resultat()).toBe(0);
+		const { operation, document } = valeur(i.app.operations.detail(i.ctx(), op));
+		expect(document).toMatchObject({ type: 'avoir', fige: false });
+		const autre = valeur(
+			i.app.parametrage.creerNature(i.ctx(), {
+				libelle: 'Ventes corrigées',
+				groupeId: natures.find((n) => n.id === i.natureId)!.groupeId,
+				neutre: false
+			})
+		);
+		const corriger = (natureId: number, montant = 100_00) =>
+			i.app.operations.modifier(i.ctx(), {
+				id: op,
+				version: operation.version,
+				saisie: {
+					forme: 'standard',
+					intention: 'depense',
+					libelle: operation.libelle,
+					reference: operation.reference,
+					modePaiement: null,
+					note: null,
+					tiers: operation.tiers,
+					compteId: null,
+					date: operation.date,
+					montant: c(montant),
+					lignes: [
+						{
+							montant: c(montant),
+							contraire: false,
+							reduction: false,
+							natureId,
+							actionId: operation.lignes[0]!.actionId,
+							exerciceRattachementId: null,
+							note: null
+						}
+					]
+				}
+			} as never);
+		expect(code(corriger(neutre))).toBe('operation_d_avoir_complete');
+		expect(code(corriger(autre, 50_00))).toBe('operation_d_avoir_complete');
+		valeur(corriger(autre));
+		expect(i.app.socle.depots.operations.parId(op)!.lignes).toMatchObject([
+			{ natureId: autre, montant: -100_00, estReduction: true }
+		]);
+		expect(resultat()).toBe(0);
 		expect(verifier()).toEqual([]);
 	});
 

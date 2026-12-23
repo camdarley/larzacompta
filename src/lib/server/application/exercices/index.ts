@@ -1,3 +1,4 @@
+import { sommesACompleter } from '#lib/domaine/creances/completer.ts';
 import {
 	anneeExerciceDe,
 	deciderExerciceSuivant,
@@ -282,6 +283,8 @@ export function creerExercices(socle: Socle, executer: Executer, lire: Lire) {
 						e.debut && e.fin
 							? dettesSansPiece(j, { debut: e.debut, fin: e.fin }, cloture?.clotureLe ?? null)
 							: 0,
+					// Clôturé, il ne les laisserait plus compléter.
+					aCompleter: sommesACompleter(j, e),
 					cheques: chequesARemettre(j, e),
 					refus: decision.ok ? null : decision.erreur,
 					cloture: cloture && {

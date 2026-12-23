@@ -23,6 +23,7 @@
 		| 'rattachee'
 		| 'a_regler'
 		| 'partielle'
+		| 'a_completer'
 		| 'ouvert';
 
 	let { etat, texte }: { etat: EtatPastille; texte?: string } = $props();
@@ -39,6 +40,7 @@
 		rattachee: { mot: 'Sur Exercice antérieur', icone: CornerUpLeft, ton: 'creux' },
 		a_regler: { mot: 'À régler', icone: Hourglass, ton: 'creux' },
 		partielle: { mot: 'Réglée en partie', icone: CircleDashed, ton: 'creux' },
+		a_completer: { mot: 'À compléter', icone: CircleAlert, ton: 'ambre' },
 		ouvert: { mot: 'Ouvert', icone: Circle, ton: 'vert' }
 	} as const;
 

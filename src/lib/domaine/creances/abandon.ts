@@ -4,6 +4,7 @@ import { exerciceDeDate } from '../etats/soldes.ts';
 import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, Genre, GrandJournal, OperationJ } from '../journal.ts';
 import { centimes, type Centimes } from '../montant.ts';
+import type { Nature } from '../parametrage.ts';
 import type { Brouillon, LigneSaisie } from '../operations/validation.ts';
 import { estNee, signer } from './sommes.ts';
 
@@ -122,6 +123,19 @@ export function lignesOpposees(
 				]
 	);
 }
+
+/**
+ * Une somme sans Ligne, ou une Dette dite « Somme à rendre » : l'argent est entré sans compter. La garder fait une recette, dont il
+ * faut dire la Nature.
+ */
+export const resteSansNature = (
+	c: Pick<CreanceDetteJ, 'sens'>,
+	origine: readonly LigneSource[],
+	aRendre: number | undefined
+) => origine.length === 0 || (c.sens === 'dette' && origine.every((l) => l.natureId === aRendre));
+
+export const natureARendre = (natures: readonly Pick<Nature, 'id' | 'codeSysteme'>[]) =>
+	natures.find((n) => n.codeSysteme === 'somme_a_rendre')?.id;
 
 /** Ce que l'abandon change au résultat. Une Nature neutre n'y compte pas. */
 export function effetAbandon(

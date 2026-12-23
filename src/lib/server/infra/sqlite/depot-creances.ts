@@ -22,6 +22,9 @@ export function creerDepotCreances(base: Base): DepotCreances {
 				montant_centimes = @montant, date = @date, action_id = @actionId, note = @note
 			WHERE id = @id
 		`),
+		lier: base.prepare(
+			'UPDATE creance_dette SET operation_id = ? WHERE id = ? AND operation_id IS NULL'
+		),
 		regler: base.prepare(
 			'INSERT INTO reglement (creance_dette_id, operation_id, montant_centimes) VALUES (?, ?, ?)'
 		)
@@ -32,6 +35,7 @@ export function creerDepotCreances(base: Base): DepotCreances {
 		annuler: (id, le, par) => void r.annuler.run(le, par, id),
 		retablir: (id) => void r.retablir.run(id),
 		corriger: (id, c) => void r.corriger.run({ ...c, id }),
+		lier: (id, operationId) => void r.lier.run(operationId, id),
 		regler: (creanceId, operationId, montant) => void r.regler.run(creanceId, operationId, montant)
 	};
 }

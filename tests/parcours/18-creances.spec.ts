@@ -194,6 +194,27 @@ test('une somme s’annule, et se rétablit par toast', async ({ page }) => {
 	await expect(rangee).toBeVisible();
 });
 
+test('12.6 : une somme d’avant se complète, l’effet se lit avant de confirmer', async ({
+	page
+}) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: /Sommes à compléter/ }).click();
+	const aRecevoir = bloc(page, 'À recevoir');
+	await aRecevoir.getByRole('button', { name: /^À compléter : .*Mairie imaginaire/ }).click();
+	const dialogue = page.getByRole('dialog', { name: /Compléter « Mairie imaginaire/ });
+	await expect(dialogue.getByLabel('Nature')).toBeFocused();
+	await expect(dialogue).toContainText(/Le résultat de \d{4}-\d{4}\s+monte de 300,00/);
+	await dialogue.getByRole('button', { name: 'Compléter' }).click();
+	await expect(dialogue.getByLabel('Nature')).toHaveAttribute('aria-invalid', 'true');
+	await axeSansViolation(page);
+	await dialogue.getByLabel('Nature').selectOption({ label: 'Papeterie' });
+	await dialogue.getByRole('button', { name: 'Compléter' }).click();
+	const rangee = page.getByRole('row', { name: /Mairie imaginaire/ });
+	await expect(rangee.getByRole('link', { name: 'Subvention', exact: true })).toBeVisible();
+	await expect(rangee).toContainText('300,00');
+	await expect(rangee.getByText('À compléter')).toHaveCount(0);
+});
+
 test('4.4 : le téléphone est en consultation', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });

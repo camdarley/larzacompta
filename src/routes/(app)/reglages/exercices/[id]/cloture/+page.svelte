@@ -3,6 +3,7 @@
 	import {
 		CircleCheck,
 		FileExclamationPoint,
+		Handshake,
 		Landmark,
 		Paperclip,
 		ReceiptText,
@@ -111,6 +112,16 @@
 					href="/creances-dettes{q}"
 				/>
 			</li>
+			{#if data.aCompleter > 0}
+				<li>
+					<TuileAFaire
+						libelle="Sommes à compléter"
+						compteur={data.aCompleter}
+						icone={Handshake}
+						href="/creances-dettes{q}"
+					/>
+				</li>
+			{/if}
 			<li>
 				<TuileAFaire
 					libelle="Chèques reçus à remettre"

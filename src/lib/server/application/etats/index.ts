@@ -8,6 +8,7 @@ import type { Exercice } from '#lib/domaine/exercices.ts';
 import type { CreanceDetteJ, GrandJournal } from '#lib/domaine/journal.ts';
 import { sommeCentimes } from '#lib/domaine/montant.ts';
 import { totalRegle } from '#lib/domaine/creances/index.ts';
+import { sommesACompleter } from '#lib/domaine/creances/completer.ts';
 import { estNee } from '#lib/domaine/creances/sommes.ts';
 import { messageAnomalie } from '#lib/domaine/etats/anomalies.ts';
 import {
@@ -175,6 +176,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 		const caisses = cartes.filter((c) => c.compte.type === 'caisse');
 		const absents = chequesAbsents(j, e.fin as string).length;
 		const recettes = recettesARevoir(j).length;
+		const incompletes = sommesACompleter(j, e);
 		const taches = cloture
 			? []
 			: [
@@ -190,7 +192,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					...(caisses.length > 0
 						? [{ id: 'sessions' as const, compteur: sessionsNonCloturees(j, e) }]
 						: []),
-					...(recettes > 0 ? [{ id: 'recettes' as const, compteur: recettes }] : [])
+					...(recettes > 0 ? [{ id: 'recettes' as const, compteur: recettes }] : []),
+					...(incompletes > 0 ? [{ id: 'a_completer' as const, compteur: incompletes }] : [])
 				];
 		const anomalies = anomaliesEquation(equationDeControle(j, e, p));
 		const { lignes, constats } = j.relevesDemesures;

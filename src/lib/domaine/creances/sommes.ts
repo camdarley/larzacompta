@@ -38,6 +38,8 @@ export type Naissance = {
 	actionId?: number | null;
 	/** La Facture ou l'Avoir qui la porte (AD-12). */
 	factureId?: number;
+	/** Une somme déjà en base, saisie avant la 1.3.0 : l'Opération lui donne son origine. */
+	creanceId?: number;
 };
 
 /** Les sommes liées, avec la naissance que dit la saisie plutôt que celle déjà en base. */

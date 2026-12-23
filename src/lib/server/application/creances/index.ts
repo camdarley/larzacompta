@@ -22,9 +22,16 @@ import {
 	dateAbandon,
 	effetAbandon,
 	lignesDOrigine,
-	lignesOpposees
+	lignesOpposees,
+	resteSansNature,
+	natureARendre
 } from '#lib/domaine/creances/abandon.ts';
 import type { PhasesChoisies } from '#lib/domaine/caisse/saisie.ts';
+import {
+	brouillonCompletion,
+	completionDe,
+	natureDeCompletion
+} from '#lib/domaine/creances/completer.ts';
 import { estNee, signer } from '#lib/domaine/creances/sommes.ts';
 import { natureCourante } from '#lib/domaine/parametrage.ts';
 import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
@@ -184,12 +191,13 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			// Sans Opération d'origine, elle n'a jamais compté : elle s'annule, tout simplement.
 			if (!estNee(c) || reste <= 0) return echec('abandon_invalide');
 			let origine = lignesDOrigine(c, j);
-			const gardee = origine.length === 0;
+			const natures = o.depots.parametrage.natures();
+			const gardee = resteSansNature(c, origine, natureARendre(natures));
 			if (gardee) {
 				if (c.sens === 'creance') return echec('abandon_invalide');
 				// Une somme à rendre qu'on garde devient une recette : il faut dire laquelle.
 				if (natureId === undefined) return echec('champ_requis', { champ: 'natureId' });
-				const nature = o.depots.parametrage.natures().find((n) => n.id === natureId);
+				const nature = natures.find((n) => n.id === natureId);
 				if (nature === undefined || !natureCourante(nature)) {
 					return echec('reference_inactive', { champ: 'natureId' });
 				}
@@ -248,7 +256,54 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
+	/**
+	 * La somme compte à sa date, sans qu'aucun Compte bouge. Réglée en partie, elle se coupe : la part
+	 * réglée garde ses Lignes, le reste devient une somme à part.
+	 */
+	const casCompleter: CasUsage<{ id: number; natureId: number }, { id: number }> = {
+		droit: 'saisir',
+		faire(o, { id, natureId }) {
+			const j = o.depots.operations.journal();
+			const c = j.creancesDettes.find((x) => x.id === id);
+			if (c === undefined) return echec('element_introuvable');
+			const completion = completionDe(c, j);
+			if (completion === null) return echec('completion_invalide');
+			const { reste, regle, exercice } = completion;
+			const nature = o.depots.parametrage.natures().find((n) => n.id === natureId);
+			if (nature === undefined || !natureDeCompletion(nature, c)) {
+				return echec('reference_inactive', { champ: 'natureId' });
+			}
+			const { sens, tiers, motif, montant, date, actionId, note } = c;
+			const avant: EntreeCreance = { sens, tiers, motif, montant, date, actionId, note };
+			if (regle > 0) o.depots.creances.corriger(id, { ...avant, montant: regle });
+			const brouillon = brouillonCompletion(c, reste, natureId);
+			const cree = ecrireOperation(o, brouillon, {
+				naissance: { sens, montant: reste, ...(regle > 0 ? {} : { creanceId: id }) },
+				// L'Action de la somme a pu être désactivée depuis (O11).
+				existant: existantDe(brouillon)
+			});
+			if (!cree.ok) return cree;
+			o.noter({
+				evenement: 'creance.completee',
+				entiteType: 'creance_dette',
+				entiteId: id,
+				resume: `a complété « ${tiers}, ${motif} » : ${formaterMontant(reste)} ${nature.neutre ? 'ne comptent pas dans le résultat' : `comptent en ${exercice.libelle}`}.`,
+				avant,
+				apres: { operationId: cree.valeur.id, natureId, montant: reste }
+			});
+			const pieces = joindrePiecesDeSomme(o, id, cree.valeur.id);
+			if (!pieces.ok) return pieces;
+			// Née de son Opération, la somme n'a plus d'autres Pièces que les siennes (F6).
+			if (regle === 0) {
+				for (const p of c.pieces ?? []) o.depots.pieces.detacherSomme(p.id, id);
+			}
+			return cree;
+		}
+	};
+
 	return {
+		completer: (ctx: Ctx, id: number, natureId: number) =>
+			executer(casCompleter, ctx, { id, natureId }),
 		ajouter: (ctx: Ctx, e: EntreeCreance & { pieces?: number[] }) => executer(casAjouter, ctx, e),
 		annuler: (ctx: Ctx, id: number) => executer(casAnnuler, ctx, id),
 		abandonner: (ctx: Ctx, id: number, natureId?: number) =>
@@ -285,7 +340,11 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 						const quand = dateAbandon(j.exercices, ctx.aujourdhui, c.date);
 						if (!estNee(c) || reste <= 0 || quand === null) return null;
 						const origine = lignesDOrigine(c, j);
-						const demandeNature = origine.length === 0;
+						const demandeNature = resteSansNature(
+							c,
+							origine,
+							natureARendre(depots.parametrage.natures())
+						);
 						// Un ancien chèque rejeté : aucune recette n'avait compté, rien n'est à retirer.
 						if (demandeNature && c.sens === 'creance') return null;
 						return {
@@ -296,7 +355,8 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 								: effetAbandon(lignesOpposees(origine, reste, c.sens), neutres),
 							demandeNature
 						};
-					}
+					},
+					(c) => completionDe(c, j)
 				);
 			});
 		},

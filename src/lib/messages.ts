@@ -136,6 +136,8 @@ const MESSAGES = {
 		'Les sommes réglées dépassent le montant de l’Opération. Corrigez un montant.',
 	reglement_anterieur: 'Ce règlement est daté avant la somme qu’il règle. Vérifiez la date.',
 	somme_reglee: 'Cette somme a déjà un règlement. Annulez-le d’abord, ou abandonnez le reste.',
+	completion_invalide:
+		'Il n’y a rien à compléter sur cette somme. Rechargez la page pour voir son état.',
 	abandon_invalide:
 		'Il ne reste rien à abandonner sur cette somme. Rechargez la page pour voir son état.',
 	somme_abandonnee: 'Le reste de cette somme a été abandonné. Annulez d’abord cet abandon.',
@@ -157,6 +159,8 @@ const MESSAGES = {
 	facture_deja_annulee: 'Cette Facture est déjà annulée par un Avoir.',
 	operation_de_facture:
 		'Cette Opération suit sa Facture : seules sa Nature, son Action et sa note se corrigent ici. Pour l’annuler, créez un Avoir depuis la Facture.',
+	operation_d_avoir_complete:
+		'Cette Opération suit son Avoir : seules sa Nature, son Action et sa note se corrigent ici.',
 	operation_d_avoir:
 		'Un Avoir annule cette Facture : cette Opération ne se corrige ni ne s’annule plus.',
 	encaissement_repris_par_avoir:

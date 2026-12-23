@@ -69,7 +69,13 @@ import {
 	type Naissance,
 	type SommesLiees
 } from '#lib/domaine/creances/sommes.ts';
-import { estAbandon, sommesDOrigine } from '#lib/domaine/creances/abandon.ts';
+import {
+	estAbandon,
+	lignesDOrigine,
+	natureARendre,
+	resteSansNature,
+	sommesDOrigine
+} from '#lib/domaine/creances/abandon.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Depots } from '../ports.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
@@ -151,14 +157,14 @@ const neeDe = (j: Pick<GrandJournal, 'creancesDettes'>, operationId: number) =>
 	j.creancesDettes.some((c) => c.operationId === operationId);
 
 /** Une somme à rendre finalement gardée : sa réception n'avait pas de Ligne. */
-const gardee = (op: OperationJ, j: GrandJournal) =>
+const gardee = (op: OperationJ, j: GrandJournal, aRendre: number | undefined) =>
 	op.cotes.length === 0 &&
 	j.creancesDettes.some(
 		(c) =>
 			estNee(c) &&
 			c.reglements.some((r) => r.operationId === op.id) &&
-			j.operations.find((o) => o.id === c.operationId)?.lignes.length === 0 &&
-			c.sens === 'dette'
+			c.sens === 'dette' &&
+			resteSansNature(c, lignesDOrigine(c, j), aRendre)
 	);
 
 export function versBrouillon(e: EntreeOperation): Brouillon {
@@ -349,7 +355,12 @@ function documentDe(depots: Pick<Depots, 'factures'>, j: GrandJournal, op: Opera
 	);
 	if (f?.numero == null) return null;
 	const annulee = factures.some((x) => x.avoirDeId === f.id);
-	return { id: f.id, numero: f.numero, type: f.type, annulee };
+	// L'Avoir d'une ancienne Facture, complété après coup : sa Nature a été choisie, elle se corrige.
+	const complete =
+		f.type === 'avoir' &&
+		!j.creancesDettes.some((c) => c.factureId === f.avoirDeId && c.sens === 'creance' && estNee(c));
+	const fige = f.type === 'avoir' ? !complete : annulee;
+	return { id: f.id, numero: f.numero, type: f.type, fige };
 }
 
 /** Le document est figé : sa recette ne change que de Nature, d'Action ou de note. */
@@ -361,7 +372,7 @@ function protegerDocument(
 ): Resultat<true> {
 	const document = documentDe(o.depots, j, avant);
 	if (document === null) return succes(true);
-	if (document.type === 'avoir' || document.annulee) return echec('operation_d_avoir');
+	if (document.fige) return echec('operation_d_avoir');
 	const annee = exerciceDeDate(j.exercices, avant.date)?.id;
 	const natures = o.depots.parametrage.natures();
 	const portees = avant.lignes.map((l) => l.natureId);
@@ -377,9 +388,14 @@ function protegerDocument(
 		// Toute la recette, dans l'Exercice de l'émission : c'est elle que l'Avoir retirerait.
 		apres.lignes.every(
 			(l) =>
-				l.montant > 0 && !l.estReduction && l.exerciceRattachementId === annee && compte(l.natureId)
+				l.montant !== 0 &&
+				l.montant > 0 === (document.type === 'facture') &&
+				l.estReduction === (document.type === 'avoir') &&
+				l.exerciceRattachementId === annee &&
+				compte(l.natureId)
 		);
-	return intacte ? succes(true) : echec('operation_de_facture');
+	if (intacte) return succes(true);
+	return echec(document.type === 'avoir' ? 'operation_d_avoir_complete' : 'operation_de_facture');
 }
 
 /** Un Avoir a déjà compté cet encaissement comme une Dette : il ne bouge plus. */
@@ -412,7 +428,15 @@ function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
 
 function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: number }> {
 	if (!formeARendre(e.saisie)) return echec('forme_invalide');
-	return ecrireModification(o, e, versBrouillon(e.saisie), {
+	const j = o.depots.operations.journal();
+	const avant = j.operations.find((x) => x.id === e.id);
+	const lu = versBrouillon(e.saisie);
+	// Un Avoir retire une recette : la saisie, elle, dirait une dépense.
+	const avoir = avant !== undefined && documentDe(o.depots, j, avant)?.type === 'avoir';
+	const brouillon = avoir
+		? { ...lu, lignes: lu.lignes.map((l) => ({ ...l, estReduction: true })) }
+		: lu;
+	return ecrireModification(o, e, brouillon, {
 		naissance: naissanceDeSaisie(e.saisie)
 	});
 }
@@ -928,7 +952,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					aRendre: estARendre(operation, sommesLiees(operation.id, j.creancesDettes).naissance),
 					sommeNee: j.creancesDettes.find((c) => c.operationId === operation.id)?.id ?? null,
 					document: documentDe(depots, j, operation),
-					gardee: gardee(operation, j),
+					gardee: gardee(operation, j, natureARendre(natures)),
 					abandon: estAbandon(
 						operation,
 						sommesSoldees(operation, j).length > 0,

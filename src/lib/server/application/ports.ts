@@ -412,6 +412,8 @@ export type DepotCreances = {
 	): number;
 	/** Une somme née suit son Opération : date, tiers, motif, montant (O7, F8). */
 	corriger(id: number, c: EntreeCreance): void;
+	/** Donne son Opération d'origine à une somme qui n'en a pas (story 12.6). */
+	lier(id: number, operationId: number): void;
 	annuler(id: number, le: Instant, par: number): void;
 	retablir(id: number): void;
 	regler(creanceId: number, operationId: number, montant: Centimes): void;

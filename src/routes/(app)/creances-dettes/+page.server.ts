@@ -1,4 +1,5 @@
 import { dateDeReprise } from '#lib/domaine/creances/index.ts';
+import { natureDeCompletion } from '#lib/domaine/creances/completer.ts';
 import { natureCourante } from '#lib/domaine/parametrage.ts';
 import { peut } from '#lib/domaine/droits.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
@@ -19,6 +20,8 @@ export async function load({ locals, parent }) {
 	const acces = accesRequis(locals.acces);
 	const ctx = app.ctx(acces);
 	const saisir = peut(acces.role, 'saisir');
+	const natures = saisir ? exiger(app.operations.contexteSaisie(ctx)).natures : [];
+	const option = (n: (typeof natures)[number]) => ({ valeur: String(n.id), libelle: n.libelle });
 	return {
 		suivi: exiger(app.creances.suivi(ctx, exercice)),
 		reprise: saisir ? reprise(exiger(app.exercices.lister(ctx))) : null,
@@ -26,11 +29,15 @@ export async function load({ locals, parent }) {
 		actions: saisir
 			? exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif)
 			: [],
-		natures: saisir
-			? exiger(app.operations.contexteSaisie(ctx))
-					.natures.filter(natureCourante)
-					.map((n) => ({ valeur: String(n.id), libelle: n.libelle }))
-			: [],
+		natures: natures.filter(natureCourante).map(option),
+		naturesCompletion: natures
+			.filter((n) => natureDeCompletion(n, { sens: 'dette' }))
+			.map((n) => ({
+				...option(n),
+				neutre: n.neutre,
+				// « Somme à rendre » ne se dit que d'une Dette.
+				dette: n.codeSysteme !== null
+			})),
 		aujourdhui: ctx.aujourdhui
 	};
 }

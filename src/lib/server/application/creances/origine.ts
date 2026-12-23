@@ -45,6 +45,10 @@ export function faireNaitre(
 ): Resultat<true> {
 	if (sansTiers(b)) return echec('champ_requis', { champ: 'tiers' });
 	const somme = sommeDe(b, n);
+	if (n.creanceId !== undefined) {
+		o.depots.creances.lier(n.creanceId, operationId);
+		return succes(true);
+	}
 	const id = o.depots.creances.creer({
 		...somme,
 		operationId,

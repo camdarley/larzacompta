@@ -3,6 +3,7 @@
  * Opération d'origine : voir `sommes.ts`. Sans origine, seul son règlement porte des Lignes.
  * Le reste dû se calcule à la date demandée, rien n'est stocké (AD-4).
  */
+import type { Completion } from './completer.ts';
 import { ajouterJours, instantVersDate, type DateCivile, type Instant } from '../dates.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
 import { anneeExerciceDe, type Exercice } from '../exercices.ts';
@@ -212,6 +213,8 @@ export type RangeeSuivi = {
 	operationId: number | null;
 	/** Ce que ferait l'abandon. Null : elle ne s'abandonne pas. */
 	abandon: EffetAbandon | null;
+	/** Saisie avant la 1.3.0 : il lui manque sa Nature. Null : rien à compléter. */
+	completion: Completion | null;
 };
 
 /** Les Pièces d'une somme née d'une Opération sont celles de l'Opération. */
@@ -246,7 +249,8 @@ export function suivi(
 	actions: readonly { id: number; libelle: string }[],
 	d: DateCivile,
 	figeLe: Instant | null = null,
-	abandonDe: (c: CreanceDetteJ) => EffetAbandon | null = () => null
+	abandonDe: (c: CreanceDetteJ) => EffetAbandon | null = () => null,
+	completionDe: (c: CreanceDetteJ) => Completion | null = () => null
 ): SuiviCreances {
 	const operations = nonAnnulees(j);
 	const rangees = j.creancesDettes.flatMap((c): RangeeSuivi[] => {
@@ -268,7 +272,8 @@ export function suivi(
 				pieces: piecesDe(c, operations),
 				sansPiece: attendSaPiece(c, operations),
 				operationId: c.operationId ?? null,
-				abandon: abandonDe(c)
+				abandon: abandonDe(c),
+				completion: completionDe(c)
 			}
 		];
 	});

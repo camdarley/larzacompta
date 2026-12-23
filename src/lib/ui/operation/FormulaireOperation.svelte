@@ -213,9 +213,7 @@
 	);
 	/** L'Avoir, et la Facture qu'il annule, ne se corrigent plus. */
 	const factureLiee = $derived(detail?.document ?? null);
-	const figeParDocument = $derived(
-		factureLiee !== null && (factureLiee.type === 'avoir' || factureLiee.annulee)
-	);
+	const figeParDocument = $derived(factureLiee?.fige ?? false);
 	const lectureSeule = $derived(
 		introuvable ||
 			!peutSaisir ||
@@ -947,7 +945,13 @@
 				<Bandeau ton="info">{message('operation_geree_ailleurs')}</Bandeau>
 			{:else if factureLiee}
 				<Bandeau ton="info">
-					{message(figeParDocument ? 'operation_d_avoir' : 'operation_de_facture')}
+					{message(
+						figeParDocument
+							? 'operation_d_avoir'
+							: factureLiee.type === 'avoir'
+								? 'operation_d_avoir_complete'
+								: 'operation_de_facture'
+					)}
 					{#if peutSaisir}
 						<a href="/factures/{factureLiee.id}">
 							{factureLiee.type === 'avoir' ? 'Voir l’Avoir' : 'Voir la Facture'} n° {factureLiee.numero}
@@ -1370,6 +1374,9 @@
 	>
 		« {detail.operation.libelle} » sort des soldes et des états. Elle reste visible, avec son état, et
 		le Journal en garde la trace.
+		{#if detail.sommeNee !== null}
+			La somme liée est annulée aussi : elle n’est plus due.
+		{/if}
 	</Dialogue>
 {/if}
 
