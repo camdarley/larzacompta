@@ -559,7 +559,7 @@ describe('Exercice clôturé : les états ne changent plus (FR-3)', () => {
 		const { flux } = valeur(i.app.etats.exportComplet(i.ctx()));
 		const archive = unzipSync(new Uint8Array(await new Response(flux).arrayBuffer()));
 		const [, ligne] = strFromU8(archive['lignes.csv']!).trim().split('\r\n');
-		expect(ligne?.endsWith('2026-2027')).toBe(true);
+		expect(ligne?.endsWith('2026-2027;')).toBe(true);
 	});
 });
 

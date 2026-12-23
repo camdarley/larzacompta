@@ -246,7 +246,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 			compares.map((x) => ({
 				exercice: x,
 				resultat: compteDeResultat(j, x, parametrageDe(depots, x))
-			}))
+			})),
+			parametrageDe(depots, e).actions
 		);
 	}
 
@@ -488,7 +489,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					'remises.csv': csv(csvRemises(j, p)),
 					'cheques-emis.csv': csv(csvChequesEmis(j, p)),
 					'factures.csv': csv(csvFactures(depots.factures.lister())),
-					'budget.csv': csv(csvBudget(depots.budget.toutes(), j.exercices, p))
+					'budget.csv': csv(csvBudget(depots.budget.toutes(), j.exercices, p, parExercice))
 				};
 				// Lu après les Pièces, en dernier : le flux n'apprend qu'en route ce qui manque.
 				const manquantes: string[] = [];

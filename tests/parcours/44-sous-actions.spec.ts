@@ -106,3 +106,38 @@ test('l’Action se déplie jusqu’à sa sous-action, et chacune a sa page', as
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kermesse');
 	await expect(page.getByRole('row', { name: /^Kermesse, matin/ })).toBeVisible();
 });
+
+test('le Budget se prévoit sur la sous-action, et l’Action montre le total', async ({ page }) => {
+	await aller(page, '/budget');
+	const kermesse = page.getByRole('row', { name: /^Kermesse(?!,)/ }).first();
+	await kermesse.focus();
+	await page.keyboard.press('ArrowRight');
+	const matin = page.getByRole('row', { name: /^Kermesse, matin/ });
+	await expect(matin).toHaveAttribute('aria-level', '2');
+	await expect(page.getByRole('row', { name: /^Commun/ })).toBeVisible();
+	await matin.focus();
+	await page.keyboard.press('ArrowRight');
+	const avant = await kermesse.innerText();
+	const champ = page.getByLabel(/^Prévu, Buvette, dépense, Kermesse, matin/);
+	await champ.fill('55');
+	await champ.press('Tab');
+	await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible();
+	await expect(matin).toContainText('55,00');
+	expect(await kermesse.innerText()).not.toBe(avant);
+	await axeSansViolation(page);
+	await aller(page, '/actions');
+	await page.setViewportSize({ width: 320, height: 720 });
+	await aller(page, '/budget?ouvert=tout');
+	await sansDefilementHorizontal(page);
+
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.getByRole('link', { name: 'Kermesse', exact: true }).first().click();
+	await expect(page.getByRole('heading', { name: 'Budget', level: 2 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Commun', level: 3 })).toBeVisible();
+	await expect(page.getByText(/^Résultat prévu/)).toBeVisible();
+	await axeSansViolation(page);
+	for (const etat of ['budget', 'actions', 'compte-de-resultat']) {
+		const r = await page.request.get(`/etats/export?etat=${etat}&format=pdf`);
+		expect(r.status(), etat).toBe(200);
+	}
+});

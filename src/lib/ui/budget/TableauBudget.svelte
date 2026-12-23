@@ -68,10 +68,13 @@
 	const parametreOuvert = $derived(page.url.searchParams.get('ouvert'));
 	const toutOuvert = $derived(parametreOuvert === 'tout');
 	const ouvertes = $derived(
-		toutOuvert ? new Set(vue.blocs.map((b) => b.cle)) : lireOuvertes(parametreOuvert)
+		toutOuvert
+			? new Set(vue.blocs.flatMap((b) => [b.cle, ...b.sousBlocs.map((s) => s.cle)]))
+			: lireOuvertes(parametreOuvert)
 	);
 	const estOuvert = (b: BlocBudget) => ouvertes.has(b.cle);
-	const depliable = (b: BlocBudget) => b.rangees.length > 0 || props.modifiable;
+	const estVide = (b: BlocBudget): boolean => b.rangees.length === 0 && b.sousBlocs.every(estVide);
+	const depliable = (b: BlocBudget) => !estVide(b) || props.modifiable;
 
 	/** Un bloc replié : ouvrir un seul bloc depuis « tout déplié » garde les autres ouverts. */
 	const urlBascule = (cle: string) => {
@@ -85,25 +88,31 @@
 	}
 
 	type RangeeVue =
-		| { type: 'bloc'; cle: string; bloc: BlocBudget }
-		| { type: 'nature'; cle: string; bloc: BlocBudget; rangee: RangeeBudget }
-		| { type: 'ajout'; cle: string; bloc: BlocBudget };
+		| { type: 'bloc'; cle: string; bloc: BlocBudget; niveau: number; parent?: string }
+		| { type: 'nature'; cle: string; bloc: BlocBudget; niveau: number; rangee: RangeeBudget }
+		| { type: 'ajout'; cle: string; bloc: BlocBudget; niveau: number };
 
-	const rangees = $derived(
-		vue.blocs.flatMap((bloc): RangeeVue[] => {
-			if (!estOuvert(bloc)) return [{ type: 'bloc', cle: bloc.cle, bloc }];
-			return [
-				{ type: 'bloc', cle: bloc.cle, bloc },
-				...bloc.rangees.map((rangee) => ({
-					type: 'nature' as const,
-					cle: rangee.cle,
-					bloc,
-					rangee
-				})),
-				...(props.modifiable ? [{ type: 'ajout' as const, cle: `${bloc.cle}-ajout`, bloc }] : [])
-			];
-		})
-	);
+	function rangeesDe(bloc: BlocBudget, niveau: number, parent?: string): RangeeVue[] {
+		const tete: RangeeVue = { type: 'bloc', cle: bloc.cle, bloc, niveau, parent };
+		if (!estOuvert(bloc)) return [tete];
+		const dessous = niveau + 1;
+		return [
+			tete,
+			...bloc.sousBlocs.flatMap((s) => rangeesDe(s, dessous, bloc.cle)),
+			...bloc.rangees.map((rangee) => ({
+				type: 'nature' as const,
+				cle: rangee.cle,
+				bloc,
+				niveau: dessous,
+				rangee
+			})),
+			...(props.modifiable && bloc.sousBlocs.length === 0
+				? [{ type: 'ajout' as const, cle: `${bloc.cle}-ajout`, bloc, niveau: dessous }]
+				: [])
+		];
+	}
+
+	const rangees = $derived(vue.blocs.flatMap((b) => rangeesDe(b, 1)));
 
 	/** Un seul arrêt de tabulation par rangée de structure : les flèches parcourent ensuite. */
 	let active = $state<string | null>(null);
@@ -145,7 +154,7 @@
 		const i = rangees.indexOf(r);
 		const replie = r.type === 'bloc' && !estOuvert(r.bloc) && depliable(r.bloc);
 		const ouvert = r.type === 'bloc' && estOuvert(r.bloc);
-		const parent = r.type === 'bloc' ? undefined : r.bloc.cle;
+		const parent = r.type === 'bloc' ? r.parent : r.bloc.cle;
 		const entrer = () => {
 			if (r.type === 'bloc') {
 				if (depliable(r.bloc)) deplier(r.cle);
@@ -377,10 +386,10 @@
 					<!-- svelte-ignore a11y_no_redundant_roles -->
 					<tr
 						role="row"
-						class="rangee bloc"
-						class:vide={b.rangees.length === 0}
+						class="rangee bloc niveau-{r.niveau}"
+						class:vide={estVide(b)}
 						data-cle={r.cle}
-						aria-level={1}
+						aria-level={r.niveau}
 						aria-expanded={depliable(b) ? estOuvert(b) : undefined}
 						tabindex={r.cle === arret ? 0 : -1}
 						onclick={(e) => surClic(e, b)}
@@ -404,7 +413,7 @@
 								{:else}
 									<span class="chevron"></span>
 								{/if}
-								{#if b.actionId === null}
+								{#if b.actionId === null || b.nom !== b.libelle}
 									<span class="nom">{b.libelle}</span>
 								{:else}
 									<a class="nom" href="/actions/{b.actionId}" tabindex="-1">{b.libelle}</a>
@@ -415,16 +424,16 @@
 						<td role="gridcell" class="montant prevu" data-titre="Prévu">
 							{@render montant(b.prevu, true)}
 						</td>
-						{@render colonnes(b, true, null, b.rangees.length === 0)}
+						{@render colonnes(b, true, null, estVide(b))}
 					</tr>
 				{:else if r.type === 'nature'}
 					{@const n = r.rangee}
 					<!-- svelte-ignore a11y_no_redundant_roles -->
 					<tr
 						role="row"
-						class="rangee nature"
+						class="rangee nature niveau-{r.niveau}"
 						data-cle={r.cle}
-						aria-level={2}
+						aria-level={r.niveau}
 						tabindex={r.cle === arret ? 0 : -1}
 						onfocus={() => (active = r.cle)}
 					>
@@ -443,7 +452,7 @@
 								<div class="seulement-ordinateur">
 									<ChampMontant
 										etiquette="Prévu, {n.libelle}, {LIBELLES_SENS[n.sens].toLowerCase()}, {r.bloc
-											.libelle}"
+											.nom}"
 										name="prevu-{r.cle}"
 										id="prevu-{r.cle}"
 										masquerEtiquette
@@ -462,15 +471,15 @@
 					<!-- svelte-ignore a11y_no_redundant_roles -->
 					<tr
 						role="row"
-						class="rangee ajout seulement-ordinateur"
+						class="rangee ajout seulement-ordinateur niveau-{r.niveau}"
 						data-cle={r.cle}
-						aria-level={2}
+						aria-level={r.niveau}
 						tabindex={r.cle === arret ? 0 : -1}
 						onfocus={() => (active = r.cle)}
 					>
 						<td role="gridcell" class="libelle" colspan="5">
 							<ChampListe
-								etiquette="Ajouter une prévision à {r.bloc.libelle}"
+								etiquette="Ajouter une prévision à {r.bloc.nom}"
 								name="ajout-{r.cle}"
 								masquerEtiquette
 								options={optionsAjout(r.bloc)}
@@ -592,9 +601,16 @@
 		font-weight: var(--typo-body-strong-graisse);
 	}
 
-	.nature .libelle,
-	.ajout .libelle {
+	.niveau-2 .libelle {
 		padding-left: calc(var(--espace-3) + var(--espace-5));
+	}
+
+	.niveau-3 .libelle {
+		padding-left: calc(var(--espace-3) + 2 * var(--espace-5));
+	}
+
+	.bloc.niveau-2 td {
+		font-weight: var(--typo-body-graisse);
 	}
 
 	.nature td {
@@ -742,9 +758,22 @@
 			grid-column: 1 / -1;
 		}
 
-		.nature .libelle,
+		.rangee .libelle,
 		tfoot .libelle {
 			padding-left: 0;
+		}
+
+		/* Une sous-action se distingue de son Action, sans prendre de largeur aux montants. */
+		.bloc.niveau-2 {
+			background: transparent;
+		}
+
+		.niveau-2 .libelle {
+			padding-left: var(--espace-2);
+		}
+
+		.niveau-3 .libelle {
+			padding-left: var(--espace-4);
 		}
 
 		td[data-titre] {

@@ -45,7 +45,7 @@ describe('export complet', () => {
 				{ exerciceId: 1, actionId: 2, natureId: 3, sens: 'recette', montant: c(10_00) },
 				{ exerciceId: 1, actionId: null, natureId: 3, sens: 'depense', montant: c(4_00) }
 			],
-			[{ id: 1, libelle: '2026-2027' }],
+			[{ id: 1, libelle: '2026-2027' }] as never,
 			{
 				actions: [{ id: 2, libelle: 'Kermesse' }],
 				natures: [{ id: 3, libelle: 'Buvette' }]

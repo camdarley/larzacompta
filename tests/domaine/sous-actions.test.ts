@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { realiseDe } from '#lib/domaine/budget/index.ts';
 import { aplatir, noeudGroupe } from '#lib/domaine/etats/arbre.ts';
 import { figerParametrage, serialiserCloture } from '#lib/domaine/etats/cloture.ts';
-import { modeleAction, modeleActions } from '#lib/domaine/etats/documents.ts';
+import { csvBudget, csvLignes } from '#lib/domaine/etats/export-complet.ts';
+import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
+import {
+	modeleAction,
+	modeleActions,
+	modeleCompteDeResultat,
+	modeleDocumentAg
+} from '#lib/domaine/etats/documents.ts';
 import {
 	compteDeResultat,
 	detailAction,
@@ -109,6 +116,48 @@ describe('sous-actions (FR-46)', () => {
 			'0 Jeux et gourmandises, novembre 2026',
 			'0 Commun',
 			'0 Résultat de l’Action'
+		]);
+	});
+
+	it('le Compte de résultat exporté se détaille, le Document d’AG s’arrête à l’Action', () => {
+		const cr = compteDeResultat(j, E2026, P);
+		const detaille = modeleCompteDeResultat(cr, E2026, 'APE fictive').sections[0]!.tableau!;
+		expect(libelles(detaille.rangees)).toContain('2 Commun');
+		const ag = modeleDocumentAg({
+			resultat: cr,
+			tresorerie: etatTresorerie(j, E2026, P),
+			cartes: [],
+			exercice: E2026,
+			association: 'APE fictive'
+		} as never).sections[0]!.tableau!;
+		expect(libelles(ag.rangees)).toEqual([
+			'0 Évènements',
+			'1 Jeux et gourmandises',
+			'1 Buvette',
+			'0 Résultat de l’Exercice'
+		]);
+	});
+
+	it('lignes.csv et budget.csv donnent l’Action entière, puis la sous-action', () => {
+		const t = csvLignes(j, P);
+		const colonne = (nom: string) => t.lignes.map((l) => l[t.entetes.indexOf(nom)]);
+		expect(colonne('Action')).toEqual([
+			'Jeux et gourmandises',
+			'Jeux et gourmandises',
+			'Jeux et gourmandises',
+			''
+		]);
+		expect(colonne('Sous-action')).toEqual([
+			'Jeux et gourmandises, février 2027',
+			'Jeux et gourmandises, novembre 2026',
+			'',
+			''
+		]);
+		const prevu = { exerciceId: E2026.id, natureId: 1, sens: 'recette' as const, montant: 1_00 };
+		const b = csvBudget([{ ...prevu, actionId: 2 }] as never, [E2026], P);
+		expect([b.lignes[0]?.[1], b.lignes[0]?.at(-1)]).toEqual([
+			'Jeux et gourmandises',
+			'Jeux et gourmandises, février 2027'
 		]);
 	});
 

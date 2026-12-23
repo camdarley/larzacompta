@@ -195,6 +195,51 @@ describe('Lire le Budget', () => {
 		expect(valeur(budget().action(i.ctx(), i.courant, i.actionId))?.rangees).toHaveLength(1);
 	});
 
+	it('FR-46 : une édition désactivée se reprend sur son Action, et chacune a son Budget', () => {
+		const p = i.app.parametrage;
+		const groupeId = i.app.socle.depots.parametrage.groupes()[0]!.id;
+		const matin = valeur(
+			p.creerAction(i.ctx(), {
+				libelle: 'Kermesse, matin',
+				groupeId,
+				avecCaisse: false,
+				parentId: i.actionId
+			})
+		);
+		valeur(budget().enregistrer(i.ctx(), ligne({ actionId: matin, montant: c(60_00) })));
+		expect(valeur(budget().action(i.ctx(), i.courant, matin))?.prevu).toBe(-60_00);
+		expect(valeur(budget().action(i.ctx(), i.courant, i.actionId))?.prevu).toBe(-60_00);
+
+		const saisie = i.saisie('depense', 40_00);
+		const lignes = saisie.lignes.map((l) => ({ ...l, actionId: matin }));
+		valeur(i.app.operations.creer(i.ctx(), { ...saisie, lignes } as never));
+		const suivant = anneeSuivante();
+		valeur(p.activerAction(i.ctx(), matin, false));
+		valeur(budget().repartir(i.ctx(), suivant.id));
+		expect(parExercice(suivant.id)).toMatchObject([{ actionId: i.actionId, montant: 40_00 }]);
+	});
+
+	it('repartir ne reprend rien d’une Action désactivée en entier', () => {
+		const saisie = i.saisie('depense', 40_00);
+		const lignes = saisie.lignes.map((l) => ({ ...l, actionId: i.actionId }));
+		valeur(i.app.operations.creer(i.ctx(), { ...saisie, lignes } as never));
+		const suivant = anneeSuivante();
+		valeur(i.app.parametrage.activerAction(i.ctx(), i.actionId, false));
+		expect(code(budget().repartir(i.ctx(), suivant.id))).toBe('budget_sans_realise');
+	});
+
+	it('budget.csv lit l’Exercice clos avec son paramétrage figé', async () => {
+		valeur(budget().enregistrer(i.ctx(), ligne()));
+		anneeSuivante();
+		const depot = i.app.socle.depots.parametrage;
+		const a = depot.actions().find((x) => x.id === i.actionId)!;
+		depot.modifierAction(a.id, { ...a, libelle: 'Fête renommée' });
+		const { flux } = valeur(i.app.etats.exportComplet(i.ctx()));
+		const octets = new Uint8Array(await new Response(flux).arrayBuffer());
+		const csv = strFromU8(unzipSync(octets)['budget.csv'] as Uint8Array);
+		expect(csv).toContain('Kermesse;Papeterie');
+	});
+
 	it('ne reste pas hors de l’export complet', async () => {
 		valeur(budget().enregistrer(i.ctx(), ligne()));
 		const { flux } = valeur(i.app.etats.exportComplet(i.ctx()));

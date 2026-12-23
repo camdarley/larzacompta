@@ -37,6 +37,9 @@ const actifs = (depots: DepotsBudget) => ({
 			.natures()
 			.filter((n) => n.actif && !n.neutre)
 			.map((n) => n.id)
+	),
+	parents: new Map(
+		depots.parametrage.actions().flatMap((a) => (a.parentId == null ? [] : [[a.id, a.parentId]]))
 	)
 });
 
@@ -135,10 +138,11 @@ export function creerBudget(socle: Socle, executer: Executer, lire: Lire) {
 		/** Page d'Action : le même calcul, réduit à cette Action. */
 		action(ctx: Ctx, e: Exercice, actionId: number) {
 			return lire(ctx, 'saisir', () => {
-				const bloc = vueDe(depots.operations.journal(), e).blocs.find(
+				const { blocs } = vueDe(depots.operations.journal(), e);
+				const bloc = [...blocs, ...blocs.flatMap((b) => b.sousBlocs)].find(
 					(b) => b.actionId === actionId
 				);
-				return bloc && bloc.rangees.some((r) => r.prevu !== null) ? bloc : null;
+				return bloc && bloc.prevu !== null ? bloc : null;
 			});
 		},
 

@@ -261,6 +261,30 @@ describe('après la clôture', () => {
 		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
 	});
 
+	it('ranger ou créer des sous-actions ensuite ne change ni l’empreinte ni l’état clos (FR-46)', () => {
+		const { i, e, suivant } = anneeTerminee();
+		valeur(cloturer(i, e.id));
+		const clos = i.exercice(e.libelle);
+		const lire = () => valeur(i.app.etats.compteDeResultat(i.ctx(), clos, null)).resultat;
+		const avant = lire();
+		const depot = i.app.socle.depots.parametrage;
+		const [a, b] = depot.actions();
+		valeur(i.app.parametrage.modifierAction(i.ctx(), { ...b!, parentId: a!.id }));
+		expect(lire()).toEqual(avant);
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+		// Vue depuis l'année suivante, l'Action se compare en entier.
+		const r = valeur(i.app.etats.compteDeResultat(i.ctx(), suivant, e.libelle));
+		const racines = r.comparaison!.noeuds.flatMap((n) => n.enfants);
+		const somme = avant.groupes
+			.flatMap((g) => g.actions)
+			.filter((x) => [a!.id, b!.id].includes(x.actionId))
+			.reduce((t, x) => t + x.resultat, 0);
+		const parente = racines.find((n) => n.actionId === a!.id)!;
+		expect(parente.comparaisons).toEqual([somme]);
+		expect(parente.enfants.map((n) => n.actionId)).toContain(b!.id);
+		expect(racines.map((n) => n.actionId)).not.toContain(b!.id);
+	});
+
 	it('FR-2 : les soldes de départ et les restes suivants se recalculent, sans copie', () => {
 		const { i, suivant } = close();
 		const j = i.app.socle.depots.operations.journal();

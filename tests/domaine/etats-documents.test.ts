@@ -271,7 +271,7 @@ describe('export complet', () => {
 
 	it('dit à quel résultat compte chaque Ligne', () => {
 		const t = csvLignes(jeu(), P);
-		const dernier = t.entetes.length - 1;
+		const dernier = t.entetes.indexOf('Compte dans le résultat de');
 		expect(t.lignes.map((l) => l[dernier])).toEqual(['2026-2027', '2026-2027', '']);
 		expect(t.lignes[0]?.[6]).toBe('Kermesse');
 		expect(t.lignes[0]?.[7]).toBe('Évènements');

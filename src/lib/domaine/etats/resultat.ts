@@ -98,7 +98,7 @@ export function totauxDe(lignes: readonly Pick<LigneJ, 'montant' | 'estReduction
 	return { recettes, depenses, resultat: centimes(recettes - depenses) };
 }
 
-function additionner(noeuds: readonly Totaux[]): Totaux {
+export function additionner(noeuds: readonly Totaux[]): Totaux {
 	const somme = (cle: keyof Totaux) => sommeCentimes(noeuds.map((n) => n[cle]));
 	return { recettes: somme('recettes'), depenses: somme('depenses'), resultat: somme('resultat') };
 }
