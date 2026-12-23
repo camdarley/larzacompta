@@ -133,6 +133,11 @@
 		document.querySelector<HTMLElement>(`[data-ligne="${activeId}"]`)?.focus();
 	}
 
+	/** Après un panneau refermé. Un autre a pu s'ouvrir aussitôt : lui prendre le curseur effacerait la frappe. */
+	function reprendreFocus() {
+		if (!page.url.searchParams.has('op')) focusActive();
+	}
+
 	// À l'arrivée, la file a le focus : les raccourcis agissent aussitôt. Pas sur téléphone.
 	afterNavigate(({ from, to, type }) => {
 		const memeEcran = type !== 'enter' && from?.url.pathname === to?.url.pathname;
@@ -383,7 +388,7 @@
 				activer(suivanteCreation ?? vue.lignes[0]?.id ?? null);
 				if (pointage !== null) toastPointe(pointage);
 				// Le panneau rend le focus en se fermant : la file le reprend ensuite.
-				setTimeout(focusActive, 120);
+				setTimeout(reprendreFocus, 120);
 			});
 		} else if (page.url.searchParams.has('op')) {
 			panneauVu = true;
@@ -391,7 +396,7 @@
 			// Refermé sans enregistrer : la ligne reste active.
 			panneauVu = false;
 			attenteCreation = null;
-			setTimeout(focusActive, 120);
+			setTimeout(reprendreFocus, 120);
 		}
 	});
 

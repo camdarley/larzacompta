@@ -11,7 +11,8 @@
 		return [
 			{ libelle: 'Compte de résultat', href: `/etats${q}` },
 			{ libelle: 'État de trésorerie', href: `/etats/tresorerie${q}` },
-			{ libelle: 'Document d’AG', href: `/etats/document-ag${q}` }
+			{ libelle: 'Document d’AG', href: `/etats/document-ag${q}` },
+			{ libelle: 'Balance', href: `/etats/balance${q}` }
 		];
 	});
 	setContext<OngletsDePage>(CLE_ONGLETS, () => ({ nom: 'États', onglets }));

@@ -2,7 +2,12 @@
  * Budget (FR-29). Le prévu se saisit, le réalisé se lit dans le Compte de résultat : rien de plus
  * n'est stocké (AD-4). Tout est en centimes entiers, seul le pourcentage d'affichage arrondit.
  */
-import type { CompteDeResultat, NoeudNature, ParametrageEtats } from '../etats/resultat.ts';
+import {
+	LIBELLE_COMMUN,
+	type CompteDeResultat,
+	type NoeudNature,
+	type ParametrageEtats
+} from '../etats/resultat.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 
 export type SensBudget = 'recette' | 'depense';
@@ -32,8 +37,12 @@ export type BlocBudget = EcartBudget & {
 	cle: string;
 	actionId: number | null;
 	libelle: string;
+	/** Pour nommer un champ : « Commun » ne dit pas de quelle Action. */
+	nom: string;
 	depassement: boolean;
+	/** Vides si l'Action se découpe : ses Lignes propres sont alors dans « Commun » (FR-46). */
 	rangees: RangeeBudget[];
+	sousBlocs: BlocBudget[];
 };
 
 export type VueBudget = {
@@ -75,17 +84,36 @@ function lignesNature(actionId: number | null, n: NoeudNature): LigneBudget[] {
 /** Réalisé par position, lu dans le Compte de résultat : rien d'autre n'en calcule un (AD-4). */
 export function realiseDe(cr: Pick<CompteDeResultat, 'groupes'>): LigneBudget[] {
 	return cr.groupes.flatMap((g) => [
-		...g.actions.flatMap((a) => a.natures.flatMap((n) => lignesNature(a.actionId, n))),
+		...g.actions
+			.flatMap((a) => [a, ...a.sousActions])
+			.flatMap((a) => a.natures.flatMap((n) => lignesNature(a.actionId, n))),
 		...g.sansAction.flatMap((n) => lignesNature(null, n))
 	]);
 }
 
-/** Une somme nette négative, ou une Action retirée depuis, ne se prévoit pas (FR-29). */
+/**
+ * Une somme nette négative, ou une Action retirée depuis, ne se prévoit pas (FR-29). Une édition
+ * passée, désactivée, se prévoit sur son Action : le total ne se perd pas.
+ */
 export function lignesDepuisRealise(
 	realise: readonly LigneBudget[],
-	actifs: { actions: ReadonlySet<number>; natures: ReadonlySet<number> }
+	actifs: {
+		actions: ReadonlySet<number>;
+		natures: ReadonlySet<number>;
+		parents?: ReadonlyMap<number, number>;
+	}
 ): LigneBudget[] {
-	return realise.filter(
+	const reprises = new Map<string, LigneBudget>();
+	for (const l of realise) {
+		const retiree = l.actionId !== null && !actifs.actions.has(l.actionId);
+		const actionId = retiree
+			? (actifs.parents?.get(l.actionId as number) ?? l.actionId)
+			: l.actionId;
+		const position = { ...l, actionId };
+		const deja = reprises.get(cleBudget(position))?.montant ?? 0;
+		reprises.set(cleBudget(position), { ...position, montant: centimes(deja + l.montant) });
+	}
+	return [...reprises.values()].filter(
 		(l) =>
 			l.montant > 0 &&
 			actifs.natures.has(l.natureId) &&
@@ -172,30 +200,54 @@ export function vueBudget(e: EntreeVueBudget): VueBudget {
 		)
 	);
 	const actionIds = new Set<number | null>([...(e.vides ?? []), ...rangees.map((r) => r.actionId)]);
-	const ordreGroupe = (id: number | null) => {
-		const action = p.actions.find((a) => a.id === id);
-		return p.groupes.find((g) => g.id === action?.groupeId)?.ordre ?? Number.MAX_SAFE_INTEGER;
+	const fiche = (id: number | null) => p.actions.find((a) => a.id === id);
+	const nomme = (id: number | null) =>
+		id === null ? SANS_ACTION : (fiche(id)?.libelle ?? LIBELLE_INCONNU);
+	const racine = (id: number | null) => fiche(fiche(id)?.parentId ?? null)?.id ?? id;
+	const ordre = (id: number | null) =>
+		id === null
+			? Number.POSITIVE_INFINITY
+			: (p.groupes.find((g) => g.id === fiche(id)?.groupeId)?.ordre ?? Number.MAX_SAFE_INTEGER);
+	const seul = (actionId: number | null, cle = cleBloc(actionId)): BlocBudget => {
+		const dela = rangees
+			.filter((r) => r.actionId === actionId)
+			.sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr') || ordreSens(a, b));
+		const libelle = nomme(actionId);
+		return {
+			...resultatDe(dela),
+			cle,
+			actionId,
+			libelle,
+			nom: libelle,
+			depassement: dela.some((r) => r.depassement),
+			rangees: dela,
+			sousBlocs: []
+		};
 	};
-	const blocs = [...actionIds]
-		.map((actionId): BlocBudget & { ordre: number } => {
-			const dela = rangees
-				.filter((r) => r.actionId === actionId)
-				.sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr') || ordreSens(a, b));
+	const parLibelle = (a: BlocBudget, b: BlocBudget) => a.libelle.localeCompare(b.libelle, 'fr');
+	const blocs = [...Map.groupBy(actionIds, racine)]
+		.map(([id, famille]): BlocBudget => {
+			const sousActions = famille.filter((x) => x !== id);
+			const bloc = seul(id);
+			if (sousActions.length === 0) return bloc;
+			const commun = {
+				...seul(id, `${bloc.cle}-c`),
+				libelle: LIBELLE_COMMUN,
+				nom: `${bloc.libelle}, commun`
+			};
+			const sousBlocs = [
+				...sousActions.map((x) => seul(x, `${bloc.cle}-a${x}`)).sort(parLibelle),
+				...(famille.includes(id) ? [commun] : [])
+			];
 			return {
-				...resultatDe(dela),
-				cle: cleBloc(actionId),
-				actionId,
-				libelle:
-					actionId === null
-						? SANS_ACTION
-						: (p.actions.find((a) => a.id === actionId)?.libelle ?? LIBELLE_INCONNU),
-				depassement: dela.some((r) => r.depassement),
-				rangees: dela,
-				ordre: actionId === null ? Number.POSITIVE_INFINITY : ordreGroupe(actionId)
+				...bloc,
+				...resultatDe(sousBlocs.flatMap((b) => b.rangees)),
+				depassement: sousBlocs.some((b) => b.depassement),
+				rangees: [],
+				sousBlocs
 			};
 		})
-		.sort((a, b) => a.ordre - b.ordre || a.libelle.localeCompare(b.libelle, 'fr'))
-		.map(({ ordre: _, ...bloc }) => bloc);
+		.sort((a, b) => ordre(a.actionId) - ordre(b.actionId) || parLibelle(a, b));
 	return {
 		blocs,
 		totaux: {

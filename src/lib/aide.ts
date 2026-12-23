@@ -13,6 +13,16 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'plan-de-comptes',
+		titre: 'Numéros du plan comptable',
+		paragraphes: [
+			'Une personne comptable range chaque somme sous un numéro : 616 pour l’assurance, 741 pour une subvention. Donnez le sien à chaque Nature dans Réglages, « Plan de comptes », et à chaque Compte dans « Trésorerie ». Rien ne change à la saisie.',
+			'L’outil propose un numéro d’après le nom de la Nature ou le type du Compte. « Voir les propositions » les réunit : confirmez-les une à une, ou toutes ensemble. Tant que vous n’avez pas confirmé, rien n’est enregistré, et tout se corrige ensuite.',
+			'Une Nature a deux numéros quand elle coûte et rapporte. Buvette porte 607 pour ses achats et 707 pour ses ventes. Une Nature qui ne sert que dans un sens n’en demande qu’un.',
+			'Un numéro a 2 à 8 chiffres. Les tirets et les espaces se retirent : 512-1 devient 5121. En cas de doute, demandez à la personne qui suit vos comptes.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -188,8 +198,8 @@ export const ARTICLES: readonly Article[] = [
 			'Une Session suit une caisse pendant un évènement, de son Comptage d’ouverture à son Comptage final. Plusieurs caisses peuvent être ouvertes sur une même Action.',
 			'Tant qu’une Session est ouverte, toute Opération sur cette caisse s’y rattache, quel que soit l’écran de saisie. Après le Comptage final, le formulaire demande si la somme était encore dans la caisse : un transfert fait après le Comptage n’entre pas dans la recette.',
 			'La Recette d’espèces se calcule en addition posée : Comptage final, moins Fond de caisse, plus dépenses en espèces et transferts sortants, moins transferts entrants. Clôturer la Session l’enregistre dans l’Action, sans ressaisie.',
-			'À la clôture, vous choisissez la Nature de cette recette, Buvette ou Ventes par exemple. L’outil propose celle de la dernière Session de la même Action, sinon « Recette d’espèces ».',
-			'Une erreur après la clôture, de Comptage ou de Nature ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule en proposant la même Nature. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
+			'À la clôture, vous choisissez la Nature de cette recette, Buvette ou Ventes par exemple. L’outil propose celle de la dernière Session de la même Action. Sinon, c’est à vous de choisir : la recette va là où irait la même vente payée par chèque.',
+			'Une erreur de Nature après la clôture ? « Changer la Nature », sur la page de la Session, la corrige tant que l’Exercice est ouvert. Une erreur de Comptage ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule en proposant la même Nature. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
 		]
 	},
 	{
@@ -271,6 +281,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Résultat par Action',
 		paragraphes: [
 			'L’écran Actions range vos activités par Groupe. Dépliez un Groupe, une Action, une Nature, puis ouvrez une Ligne : vous arrivez à l’Opération, à sa Pièce et à son mouvement bancaire.',
+			'Une Action peut se découper en sous-actions, sur un seul niveau : ses éditions de février et de novembre, par exemple. Son résultat additionne celui de chaque sous-action et ses dépenses communes, réunies dans « Commun ». Une sous-action se crée dans Réglages, Actions, et suit le Groupe de son Action.',
 			'Les Lignes sans Action sont réunies à part, par Nature. Le pied de page se raccorde au résultat de l’Exercice : c’est la preuve que rien n’a été oublié.',
 			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un autre Exercice forment des blocs séparés, sous le pied.'
 		]
@@ -281,7 +292,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		paragraphes: [
 			'Il dit ce que l’Exercice a rapporté et coûté, Groupe par Groupe, dans l’ordre choisi dans Réglages, Groupes des états. Une dépense remboursée vient en moins des Dépenses, pas en Recettes.',
 			'Une Ligne compte dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année. Rattachée à l’Exercice suivant, elle rejoint « Sur Exercices suivants », et compte dans le résultat de l’Exercice suivant.',
-			'Comparer à ajoute une colonne de résultat par Exercice choisi, sur ordinateur. Une Action absente d’une année y reste vide : elle n’a rien coûté ni rapporté, elle n’existait pas. Un Exercice clôturé se compare avec le paramétrage de sa clôture. Les exports portent les mêmes colonnes.'
+			'Comparer à ajoute une colonne de résultat par Exercice choisi, sur ordinateur. Une Action absente d’une année y reste vide : elle n’a rien coûté ni rapporté, elle n’existait pas. Une Action se compare en entier, même si ses sous-actions changent d’une année à l’autre : une Action devenue sous-action rejoint alors la rangée de son Action, années passées comprises. Un Groupe garde le total qu’il avait chaque année. Un Exercice clôturé se compare avec le paramétrage de sa clôture. Les exports portent les mêmes colonnes.'
 		]
 	},
 	{
@@ -293,10 +304,20 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		]
 	},
 	{
+		id: 'balance',
+		titre: 'Balance des comptes',
+		paragraphes: [
+			'La Balance est l’état qu’attend une personne comptable. Elle range tout l’Exercice par numéro : les achats et les ventes, la banque et les caisses, ce qu’on vous doit et ce que vous devez. Le total des débits égale toujours celui des crédits.',
+			'Vous n’avez rien à y saisir : l’outil la déduit de vos Opérations. Dépliez un compte pour voir lesquelles. Un compte s’ouvre avec ce que l’Exercice précédent lui a laissé, et « Report des années précédentes » réunit les résultats passés et les soldes de départ.',
+			'Le solde est le débit moins le crédit. Pour la banque, un solde positif est de l’argent disponible. Pour une recette, le solde est négatif, et c’est normal. Produits moins charges donne le résultat du Compte de résultat.',
+			'« À numéroter » réunit ce qui n’a pas encore de numéro. Le·la trésorier·e ouvre l’élément pour lui en donner un, et il rejoint aussitôt sa place. Une ancienne recette de caisse rangée en « Recette d’espèces » y reste aussi. Dépliez-la, ouvrez l’Opération, puis suivez le lien vers sa Session pour changer sa Nature. Faites-le avant de clôturer l’Exercice : après, elle ne change plus. Un Exercice clôturé sans numéros prend ceux d’aujourd’hui.'
+		]
+	},
+	{
 		id: 'document-ag',
 		titre: 'Document d’AG',
 		paragraphes: [
-			'Il réunit le Compte de résultat et l’État de trésorerie en un PDF à présenter en assemblée générale, avec les Écarts qui restent. D’une année à l’autre, les Groupes gardent leur ordre.',
+			'Il réunit le Compte de résultat et l’État de trésorerie en un PDF à présenter en assemblée générale, avec les Écarts qui restent. Il s’arrête à l’Action, sans détailler ses sous-actions. D’une année à l’autre, les Groupes gardent leur ordre.',
 			'Tant que l’Exercice est ouvert, il porte le filigrane « Provisoire ». Une fois l’Exercice clôturé, il ne change plus.'
 		]
 	},
@@ -305,7 +326,8 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Budget',
 		paragraphes: [
 			'Le Budget dit ce que vous prévoyez, Action par Action et Nature par Nature. Une Nature qui rapporte et qui coûte a une rangée Recette et une rangée Dépense. Il se prépare sur ordinateur, et se consulte sur téléphone.',
-			'Repartir du réalisé remplit le Prévu avec les chiffres de l’Exercice précédent, à ajuster ensuite. Une Action ou une Nature retirée n’est pas reprise. Partir de zéro laisse tout vide.',
+			'Repartir du réalisé remplit le Prévu avec les chiffres de l’Exercice précédent, à ajuster ensuite. Une Action ou une Nature retirée n’est pas reprise, sauf une sous-action désactivée dont l’Action sert encore : ses montants passent à l’Action. Partir de zéro laisse tout vide.',
+			'Une Action découpée se prévoit sur ses sous-actions, sur sa part « Commun », ou sur les deux. Elle montre le total.',
 			'Chaque montant s’enregistre seul à la sortie du champ, et Entrée passe au suivant. C’est le seul écran qui fonctionne ainsi, car un Budget n’est pas une donnée comptable : il ne passe pas au Journal. Videz un champ pour retirer sa prévision.',
 			'Une dépense au-delà du prévu porte la pastille À regarder. Ce n’est pas une erreur, juste un chiffre à relire. Une recette n’en porte pas : l’année n’est pas finie.'
 		]
@@ -363,10 +385,27 @@ export const GLOSSAIRE: readonly Terme[] = [
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
 	},
 	{
+		terme: 'Balance des comptes',
+		ancre: 'balance-des-comptes',
+		definition:
+			'État qui donne, pour chaque numéro du plan comptable, les débits, les crédits et le solde de l’Exercice.'
+	},
+	{
+		terme: 'Plan de comptes',
+		ancre: 'plan-de-comptes-terme',
+		definition: 'Liste des Natures avec leur numéro au plan comptable, dans les Réglages.'
+	},
+	{
 		terme: 'Action',
 		ancre: 'action',
 		definition:
 			'Activité dont on veut connaître le résultat : Kermesse, Agrumes, Sortie… Peut être un évènement avec caisse.'
+	},
+	{
+		terme: 'Sous-action',
+		ancre: 'sous-action',
+		definition:
+			'Édition ou partie d’une Action, avec son propre résultat : « Jeux et gourmandises, février 2027 ». Un seul niveau.'
 	},
 	{
 		terme: 'Groupe',

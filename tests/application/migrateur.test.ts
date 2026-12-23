@@ -2,6 +2,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NATURES_SYSTEME } from '#lib/domaine/liste-type.ts';
+import { COMPTE_CHEQUES } from '#lib/domaine/parametrage.ts';
 import { ouvrirBase, type Base } from '#lib/server/infra/sqlite/connexion.ts';
 import {
 	appliquerMigrations,
@@ -39,7 +41,9 @@ describe('migrateur', () => {
 			'0004_jalon_3.sql',
 			'0005_pieces_des_sommes.sql',
 			'0006_retouches.sql',
-			'0007_a_regler.sql'
+			'0007_a_regler.sql',
+			'0008_plan_de_comptes.sql',
+			'0009_recette_especes.sql'
 		]);
 		const compter = (type: string) =>
 			base.prepare(`SELECT count(*) FROM sqlite_master WHERE type = ?`).pluck().get(type);
@@ -52,7 +56,9 @@ describe('migrateur', () => {
 			'0004_jalon_3.sql',
 			'0005_pieces_des_sommes.sql',
 			'0006_retouches.sql',
-			'0007_a_regler.sql'
+			'0007_a_regler.sql',
+			'0008_plan_de_comptes.sql',
+			'0009_recette_especes.sql'
 		]);
 		// Une base neuve n'a rien à protéger.
 		expect(existsSync(copies())).toBe(false);
@@ -113,6 +119,42 @@ describe('migrateur', () => {
 		expect(base.prepare('SELECT total_saisi_centimes FROM comptage').pluck().get()).toBeNull();
 		expect(base.prepare('SELECT quantite FROM comptage_coupure').pluck().get()).toBe(3);
 		expect(() => base.exec('UPDATE comptage SET total_saisi_centimes = -1')).toThrow('CHECK');
+	});
+
+	it('0008 et 0009 ne numérotent que ce que l’outil tient, et refusent un numéro mal formé (N1)', () => {
+		const toutes = chargerMigrations('migrations');
+		const avant = toutes.filter((m) => m.nom < '0008');
+		appliquerMigrations(base, avant, { dossierCopies: copies(), horodatage: H(1) });
+		base.exec(`
+			INSERT INTO compte (libelle, type) VALUES ('CCP', 'banque'), ('Chèques à remettre', 'cheques_a_remettre');
+			INSERT INTO groupe (id, libelle, ordre) VALUES (1, 'Fonctionnement', 1);
+			INSERT INTO action (id, libelle, groupe_id) VALUES (1, 'Kermesse', 1);
+			INSERT INTO nature (libelle, groupe_id, neutre, code_systeme) VALUES
+				('Assurance', 1, 0, NULL), ('Écart de caisse', 1, 0, 'ecart_caisse'),
+				('Ajustement', 1, 0, 'ajustement'), ('Recette d’espèces', 1, 0, 'recette_especes'),
+				('Somme à rendre', 1, 1, 'somme_a_rendre');
+		`);
+		appliquerMigrations(base, toutes, { dossierCopies: copies(), horodatage: H(2) });
+		expect(
+			base
+				.prepare('SELECT code_systeme, numero_depense, numero_recette FROM nature ORDER BY id')
+				.raw()
+				.all()
+		).toEqual([
+			[null, null, null],
+			...NATURES_SYSTEME.map((n) => [n.code, n.numeroDepense, n.numeroRecette])
+		]);
+		expect(base.prepare('SELECT numero FROM compte ORDER BY type').pluck().all()).toEqual([
+			null,
+			COMPTE_CHEQUES.numero
+		]);
+		expect(base.prepare('SELECT parent_id FROM action').pluck().get()).toBeNull();
+		for (const mauvais of ['6', '816', '61a', '512-1', '612345678', ''])
+			expect(() =>
+				base.prepare('UPDATE nature SET numero_depense = ? WHERE id = 1').run(mauvais)
+			).toThrow('CHECK');
+		base.prepare('UPDATE compte SET numero = ? WHERE id = 1').run('5121');
+		expect(() => base.exec('UPDATE action SET parent_id = 1 WHERE id = 1')).toThrow('CHECK');
 	});
 
 	it('le Compte des chèques ne heurte pas un Compte du même nom', () => {

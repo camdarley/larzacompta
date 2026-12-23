@@ -9,7 +9,7 @@ test('un Accès se crée avec un lien affiché une seule fois', async ({ page })
 	await connecter(page);
 	await page.goto('/reglages/acces');
 	await page.getByRole('link', { name: 'Créer un Accès' }).click();
-	await expect(page.getByLabel('Rôle')).toHaveCount(0);
+	await expect(page.getByLabel('Rôle')).toBeVisible();
 	await page.getByLabel('Identifiant').fill('alex');
 	await page.getByLabel('Nom affiché').fill('Alex Fictif');
 	await page.getByRole('button', { name: 'Créer l’Accès' }).click();

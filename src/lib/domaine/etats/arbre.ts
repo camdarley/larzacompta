@@ -6,6 +6,8 @@ import type { DateCivile } from '../dates.ts';
 import type { PieceJ } from '../journal.ts';
 import type { Centimes } from '../montant.ts';
 import {
+	communDe,
+	LIBELLE_COMMUN,
 	totauxDe,
 	type LigneEtat,
 	type NoeudAction,
@@ -14,7 +16,8 @@ import {
 	type Totaux
 } from './resultat.ts';
 
-export type TypeRangee = 'groupe' | 'action' | 'nature' | 'ligne' | 'section';
+export type TypeRangee =
+	'compte' | 'groupe' | 'action' | 'sous-action' | 'nature' | 'ligne' | 'section';
 
 export type Rangee = Totaux & {
 	cle: string;
@@ -29,6 +32,10 @@ export type Rangee = Totaux & {
 	deplie: boolean;
 	/** Page dédiée : une Action. */
 	actionId?: number;
+	/** Adresse où agir sur la rangée : numéroter une Nature, par exemple. */
+	href?: string;
+	/** Balance seulement. */
+	numero?: string;
 	/** Rien sur l'Exercice regardé : ses montants restent vides, jamais à zéro (FR-34). */
 	absent?: boolean;
 	/** Résultat de chaque Exercice comparé. `null` : absent de cet Exercice. */
@@ -47,6 +54,8 @@ export type Noeud = Totaux & {
 	type: TypeRangee;
 	libelle: string;
 	actionId?: number;
+	href?: string;
+	numero?: string;
 	absent?: boolean;
 	comparaisons?: (Centimes | null)[];
 	ligne?: LigneEtat;
@@ -87,8 +96,42 @@ export function noeudAction(a: NoeudAction): Noeud {
 		recettes,
 		depenses,
 		resultat,
-		enfants: a.natures.map((n) => noeudNature(n, cle))
+		enfants:
+			a.sousActions.length === 0
+				? a.natures.map((n) => noeudNature(n, cle))
+				: [...a.sousActions.map((s) => noeudSousAction(s, cle)), ...noeudCommun(a, cle)]
 	};
+}
+
+function noeudSousAction(s: NoeudAction['sousActions'][number], parent: string): Noeud {
+	const cle = `${parent}-a${s.actionId}`;
+	const { recettes, depenses, resultat, libelle, actionId } = s;
+	return {
+		cle,
+		type: 'sous-action',
+		libelle,
+		actionId,
+		recettes,
+		depenses,
+		resultat,
+		enfants: s.natures.map((n) => noeudNature(n, cle))
+	};
+}
+
+/** Ce que l'Action porte sans le donner à l'une de ses sous-actions (FR-46). */
+function noeudCommun(a: NoeudAction, parent: string): Noeud[] {
+	const totaux = communDe(a);
+	if (totaux === null) return [];
+	const cle = `${parent}-c`;
+	return [
+		{
+			cle,
+			type: 'sous-action',
+			libelle: LIBELLE_COMMUN,
+			...totaux,
+			enfants: a.natures.map((n) => noeudNature(n, cle))
+		}
+	];
 }
 
 export function noeudGroupe(g: NoeudGroupe): Noeud {
@@ -155,6 +198,8 @@ export function aplatir(
 			depliable: n.enfants.length > 0,
 			deplie,
 			...(n.actionId === undefined ? {} : { actionId: n.actionId }),
+			...(n.href === undefined ? {} : { href: n.href }),
+			...(n.numero === undefined ? {} : { numero: n.numero }),
 			...(n.absent ? { absent: true } : {}),
 			...(n.comparaisons ? { comparaisons: n.comparaisons } : {}),
 			...(n.ligne

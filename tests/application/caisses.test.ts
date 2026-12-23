@@ -247,7 +247,7 @@ describe('Comptage d’ouverture prérempli (FR-17)', () => {
 	it('reprend le dernier Comptage, ou reste vide si la caisse a bougé', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		i.horloge.instant = '2026-10-10T20:00:00.000Z';
 		expect(valeur(i.app.caisses.ecranCaisse(i.ctx(), caisse))).toMatchObject({
 			message: 'repris',
@@ -279,7 +279,7 @@ describe('Mouvements de Session (C4, C12)', () => {
 		const { sessionId } = valeur(ouvrir());
 		depenseCaisse(5_00);
 		valeur(session(sessionId!));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		for (const op of j().operations) {
 			const c0 = op.cotes[0]!;
 			if (op.origine === 'recette_especes') expect(c0.sessionCaisseId).toBeNull();
@@ -376,7 +376,7 @@ describe('Mouvements de Session (C4, C12)', () => {
 		const { sessionId } = valeur(ouvrir());
 		const id = depenseCaisse(35_00);
 		valeur(session(sessionId!));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		const op = i.app.socle.depots.operations.parId(id)!;
 		const saisie = i.saisie('depense', 40_00, { compteId: caisse, date: JOUR });
 		expect(code(i.app.operations.annuler(i.ctx(), id))).toBe('session_cloturee');
@@ -415,7 +415,7 @@ describe('Clôture de Session (C5, C6, UJ-2)', () => {
 			recette: 397_50
 		});
 		expect(v.apres).toHaveLength(1);
-		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(r.recette).toBe(397_50);
 		const op = i.app.socle.depots.operations.parId(r.operationId!)!;
 		expect(op).toMatchObject({ origine: 'recette_especes', date: JOUR, sansPiece: true });
@@ -429,13 +429,13 @@ describe('Clôture de Session (C5, C6, UJ-2)', () => {
 
 	it('C2 : sans Comptage final, la clôture est refusée', () => {
 		const { sessionId } = valeur(ouvrir());
-		expect(code(i.app.caisses.cloturer(i.ctx(), sessionId!))).toBe('comptage_manquant');
+		expect(code(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId))).toBe('comptage_manquant');
 	});
 
 	it('C6 : une recette nulle ne crée aucune Opération', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!, FOND));
-		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(r).toEqual({ recette: 0, operationId: null });
 		expect(j().operations).toHaveLength(0);
 	});
@@ -443,7 +443,7 @@ describe('Clôture de Session (C5, C6, UJ-2)', () => {
 	it('C6 : une recette négative crée une Ligne négative', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!, [{ coupure: c(5000), quantite: 2 }]));
-		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(r.recette).toBe(-50_00);
 		expect(i.app.socle.depots.operations.parId(r.operationId!)?.lignes[0]?.montant).toBe(-50_00);
 	});
@@ -451,7 +451,7 @@ describe('Clôture de Session (C5, C6, UJ-2)', () => {
 	it('O9 : une recette ne se modifie par la saisie générique que dans son texte', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!));
-		const { operationId } = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const { operationId } = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(code(i.app.operations.annuler(i.ctx(), operationId!))).toBe('operation_geree_ailleurs');
 	});
 
@@ -496,11 +496,12 @@ describe('Nature de la recette (C6, FR-20)', () => {
 		return sessionId!;
 	}
 
-	it('part de « Recette d’espèces », puis reprend la dernière Session de l’Action', () => {
+	it('ne devine rien, puis reprend la dernière Session de l’Action', () => {
 		const buvette = nature('Buvette');
 		const autre = creerCaisse('Caisse 3', 0);
 		const s1 = prete('09:00');
-		expect(choix(s1)?.proposee).toBe(systeme());
+		expect(choix(s1)?.proposee).toBeNull();
+		expect(code(i.app.caisses.cloturer(i.ctx(), s1))).toBe('saisie_invalide');
 		const r = valeur(i.app.caisses.cloturer(i.ctx(), s1, buvette));
 		expect(natureDe(r.operationId)).toBe(buvette);
 		expect(i.app.socle.depots.operations.parId(r.operationId!)?.origine).toBe('recette_especes');
@@ -512,7 +513,7 @@ describe('Nature de la recette (C6, FR-20)', () => {
 		expect(choix(s2)?.proposee).toBe(buvette);
 		valeur(i.app.caisses.cloturer(i.ctx(), s2));
 		const s3 = prete('13:00', creerCaisse('Caisse 4', 0), null);
-		expect(choix(s3)?.proposee).toBe(systeme());
+		expect(choix(s3)?.proposee).toBeNull();
 		expect(j().operations.filter((o) => o.lignes[0]?.natureId === buvette)).toHaveLength(2);
 	});
 
@@ -562,18 +563,18 @@ describe('Nature de la recette (C6, FR-20)', () => {
 			choix(s)
 				?.natures.map((n) => n.id)
 				.sort()
-		).toEqual([systeme(), i.natureId].sort());
-		for (const id of [buvette, neutre, ecart, 999]) {
+		).toEqual([i.natureId]);
+		for (const id of [buvette, neutre, ecart, systeme(), 999]) {
 			expect(code(i.app.caisses.cloturer(i.ctx(), s, id))).toBe('reference_inactive');
 		}
 		expect(valeur(i.app.caisses.session(i.ctx(), s)).ouverte).toBe(true);
 	});
 
-	it('une Nature désactivée depuis cède la place à « Recette d’espèces »', () => {
+	it('une Nature désactivée depuis ne se propose plus', () => {
 		const buvette = nature('Buvette');
 		valeur(i.app.caisses.cloturer(i.ctx(), prete('09:00'), buvette));
 		valeur(i.app.parametrage.activerNature(i.ctx(), buvette, false));
-		expect(choix(prete('11:00', creerCaisse('Caisse 3', 0)))?.proposee).toBe(systeme());
+		expect(choix(prete('11:00', creerCaisse('Caisse 3', 0)))?.proposee).toBeNull();
 	});
 
 	it('le Journal et l’Action disent où va la recette, même négative', () => {
@@ -619,6 +620,116 @@ describe('Nature de la recette (C6, FR-20)', () => {
 		expect(valeur(i.app.caisses.session(i.ctx(), s)).ouverte).toBe(true);
 	});
 
+	/** Comme avant la 1.4.0 : la recette est restée en « Recette d'espèces ». */
+	const laisserGenerique = (operationId: number | null) =>
+		i.base
+			.prepare('UPDATE ligne SET nature_id = ? WHERE operation_id = ?')
+			.run(systeme(), operationId);
+
+	it('la Nature d’une Session clôturée se change, même ancienne, et la Balance suit', () => {
+		const p = i.app.parametrage;
+		const billets = nature('Billetterie');
+		const n = i.app.socle.depots.parametrage.natures().find((x) => x.id === billets)!;
+		valeur(p.modifierNature(i.ctx(), { ...n, numeroRecette: '706' }));
+		const s1 = prete('09:00');
+		const { operationId, recette } = valeur(i.app.caisses.cloturer(i.ctx(), s1, i.natureId));
+		laisserGenerique(operationId);
+		plusTard('12:00');
+		const s2 = valeur(ouvrir(FINAL)).sessionId!;
+		const vue = valeur(i.app.caisses.session(i.ctx(), s1));
+		expect(vue).toMatchObject({ peutRouvrir: false, changement: { actuelle: systeme() } });
+		expect(vue.changement?.natures.map((x) => x.id)).not.toContain(systeme());
+
+		const lire = () => valeur(i.app.etats.balance(i.ctx(), i.courant)).noeuds;
+		const sans = lire().find((x) => x.cle === 'bx')!.enfants;
+		const especes = sans.find((x) => x.libelle.startsWith('Recette d’espèces'))!;
+		expect(especes).toMatchObject({ depenses: recette });
+		// Une Nature de l'outil n'a pas de fiche où lui donner un numéro.
+		expect(especes.href).toBeUndefined();
+
+		const avant = i.app.socle.depots.operations.parId(operationId!)!;
+		valeur(
+			i.app.caisses.changerNatureRecette(i.ctx(), {
+				id: s1,
+				natureId: billets,
+				actuelle: systeme()
+			})
+		);
+		const apres = i.app.socle.depots.operations.parId(operationId!)!;
+		expect(natureDe(operationId)).toBe(billets);
+		expect(apres.cotes).toEqual(avant.cotes);
+		expect(apres.lignes[0]).toEqual({
+			...avant.lignes[0],
+			id: apres.lignes[0]!.id,
+			natureId: billets
+		});
+		expect(lire().find((x) => x.numero === '706')).toMatchObject({ depenses: recette });
+		expect(i.journal().at(-1)?.resume).toMatch(/de Recette d’espèces à Billetterie\.$/);
+		expect(valeur(i.app.operations.detail(i.ctx(), operationId!)).sessionRecette).toBe(s1);
+		expect(valeur(i.app.caisses.session(i.ctx(), s2)).changement).toBeNull();
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+	});
+
+	it('changer la Nature se refuse sans droit, sans recette, sans vraie Nature ou après clôture', () => {
+		const changer = (
+			id: number,
+			natureId: number | null,
+			{ ctx = i.ctx(), actuelle = i.natureId } = {}
+		) => code(i.app.caisses.changerNatureRecette(ctx, { id, natureId, actuelle }));
+		const s = prete('09:00');
+		const ventes = nature('Ventes');
+		expect(changer(s, ventes)).toBe('recette_absente');
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
+		expect(changer(s, ventes, { ctx: ctxSam() })).toBe('acces_refuse');
+		expect(changer(s, null)).toBe('saisie_invalide');
+		expect(changer(s, systeme())).toBe('reference_inactive');
+		expect(changer(999, ventes)).toBe('element_introuvable');
+		// Une page restée ouverte n'écrase pas un choix fait entre-temps.
+		expect(changer(s, ventes, { actuelle: ventes })).toBe('modification_concurrente');
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), i.courant.id));
+		expect(changer(s, ventes)).toBe('exercice_cloture');
+		expect(valeur(i.app.caisses.session(i.ctx(), s)).changement).toBeNull();
+	});
+
+	it('une caisse, une Action ou une Nature désactivée n’empêche pas de changer la Nature', () => {
+		const [ventes, buvette] = [nature('Ventes'), nature('Buvette')];
+		const s = prete('09:00');
+		valeur(i.app.caisses.cloturer(i.ctx(), s, buvette));
+		valeur(i.app.parametrage.activerNature(i.ctx(), buvette, false));
+		const desactiver = (table: string, id: number) =>
+			i.base.prepare(`UPDATE ${table} SET actif = 0 WHERE id = ?`).run(id);
+		desactiver('compte', caisse);
+		desactiver('action', kermesse);
+		const vue = () => valeur(i.app.caisses.session(i.ctx(), s));
+		expect(vue().changement?.natures.map((n) => n.id)).toContain(buvette);
+		valeur(
+			i.app.caisses.changerNatureRecette(i.ctx(), { id: s, natureId: ventes, actuelle: buvette })
+		);
+		expect(vue().recetteEn).toBe('Ventes');
+		expect(vue().changement?.natures.map((n) => n.id)).not.toContain(buvette);
+	});
+
+	it('rouverte après un changement, la Session propose la Nature changée', () => {
+		const ventes = nature('Ventes');
+		const s = prete('09:00');
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
+		valeur(
+			i.app.caisses.changerNatureRecette(i.ctx(), { id: s, natureId: ventes, actuelle: i.natureId })
+		);
+		plusTard('10:00');
+		valeur(i.app.caisses.rouvrir(i.ctx(), s));
+		expect(choix(s)?.proposee).toBe(ventes);
+	});
+
+	it('une recette restée générique ne cache pas la vraie Nature d’avant', () => {
+		const buvette = nature('Buvette');
+		valeur(i.app.caisses.cloturer(i.ctx(), prete('09:00'), buvette));
+		const s2 = prete('11:00', creerCaisse('Caisse 3', 0));
+		laisserGenerique(valeur(i.app.caisses.cloturer(i.ctx(), s2, buvette)).operationId);
+		expect(choix(prete('13:00', creerCaisse('Caisse 4', 0)))?.proposee).toBe(buvette);
+	});
+
 	it('une recette nulle ne demande aucune Nature', () => {
 		plusTard('09:00');
 		const { sessionId } = valeur(ouvrir());
@@ -656,7 +767,7 @@ describe('Total seul (FR-17)', () => {
 			[150_00, []],
 			[412_50, []]
 		]);
-		const r = valeur(i.app.caisses.cloturer(i.ctx(), id));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), id, i.natureId));
 		expect(r.recette).toBe(262_50);
 		expect(valeur(i.app.caisses.session(i.ctx(), id)).comptages.map((x) => x.total)).toEqual([
 			150_00, 412_50
@@ -686,7 +797,7 @@ describe('Total seul (FR-17)', () => {
 		});
 		valeur(compterAu(id, 200_00));
 		expect(ecranDe(id, true)).toMatchObject({ correction: true, totalSaisi: 200_00 });
-		valeur(i.app.caisses.cloturer(i.ctx(), id));
+		valeur(i.app.caisses.cloturer(i.ctx(), id, i.natureId));
 		expect(valeur(i.app.caisses.ecranCaisse(i.ctx(), caisse))).toMatchObject({
 			message: 'repris',
 			quantites: [],
@@ -740,19 +851,19 @@ describe('Réouverture (C7)', () => {
 	it('C7 : l’Opération de recette s’annule, et la prochaine clôture la recalcule', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!));
-		const { operationId } = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const { operationId } = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		valeur(i.app.caisses.rouvrir(i.ctx(), sessionId!));
 		expect(j().operationsAnnulees.map((o) => o.id)).toEqual([operationId]);
 		expect(j().sessions[0]).toMatchObject({ clotureeLe: null, operationRecetteId: null });
 		depenseCaisse(10_00);
-		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		const r = valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(r.recette).toBe(272_50);
 	});
 
 	it('C7 : refusée pour une Session plus ancienne', () => {
 		const { sessionId } = valeur(ouvrir());
 		valeur(session(sessionId!));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		i.horloge.instant = '2026-10-10T22:00:00.000Z';
 		valeur(ouvrir(FINAL, { date: JOUR }));
 		expect(code(i.app.caisses.rouvrir(i.ctx(), sessionId!))).toBe('session_invalide');
@@ -798,7 +909,7 @@ describe('Correction d’un Comptage (C11)', () => {
 		valeur(session(sessionId!));
 		expect(valeur(session(sessionId!, FOND, JOUR, true)).ecart).toBe(0);
 		expect(valeur(i.app.caisses.session(i.ctx(), sessionId!)).termes?.comptageFinal).toBe(150_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		expect(code(session(sessionId!, FINAL, JOUR, true))).toBe('session_invalide');
 	});
 
@@ -948,7 +1059,7 @@ describe('Caisses dans le contrôle (E4, §8)', () => {
 			ouvrir([{ coupure: c(5000), quantite: 2 }], { confirmation: c(100_00) })
 		);
 		valeur(session(sessionId!, [{ coupure: c(5000), quantite: 2 }]));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		const t = valeur(i.app.etats.tableau(i.ctx(), i.courant));
 		expect(t.cartes.find((x) => x.compte.id === caisse)).toMatchObject({
 			ecart: 0,
@@ -1002,7 +1113,7 @@ describe('Caisses dans le contrôle (E4, §8)', () => {
 		const { sessionId } = valeur(ouvrir());
 		depenseCaisse(35_00);
 		valeur(session(sessionId!));
-		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!));
+		valeur(i.app.caisses.cloturer(i.ctx(), sessionId!, i.natureId));
 		const verifier = () => valeur(i.app.etats.verifier(i.ctx())).map((v) => v.invariant);
 		expect(verifier()).toEqual([]);
 		const op = j().sessions[0]!.operationRecetteId!;

@@ -88,6 +88,7 @@ import {
 	type OperationJ
 } from '#lib/domaine/journal.ts';
 import {
+	familleDe,
 	comptesTenus,
 	natureCourante,
 	type Action,
@@ -104,6 +105,7 @@ import {
 	type FiltresRecherche,
 	type Trouvee
 } from '#lib/domaine/recherche/index.ts';
+import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -291,7 +293,7 @@ export function redaterCote(
 	);
 }
 
-function brouillonDe(op: OperationJ): BrouillonValide {
+export function brouillonDe(op: OperationJ): BrouillonValide {
 	return {
 		genre: op.genre,
 		origine: op.origine,
@@ -466,6 +468,8 @@ export function ecrireModification(
 	options: {
 		parSonModule?: boolean;
 		rattachementsDits?: boolean;
+		/** Seule l'analytique change : une caisse désactivée depuis ne l'empêche pas. */
+		comptesGardes?: boolean;
 		naissance?: Naissance | null;
 	} = {}
 ): Resultat<{ id: number }> {
@@ -491,7 +495,11 @@ export function ecrireModification(
 	if (naissance !== undefined && ((naissance !== null) !== nait || autreForme))
 		return echec('forme_invalide');
 	const sommes = avecNaissance(sommesLiees(e.id, j.creancesDettes), naissance ?? null);
-	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
+	const existant = {
+		...existantDe(avant),
+		compteIds: options.comptesGardes ? avant.cotes.map((c) => c.compteId) : []
+	};
+	const validation = validerOperation(decision.valeur, references, existant, sommes);
 	if (!validation.ok) return validation;
 
 	// L'abandon a retiré la somme là où elle comptait : la déplacer ferait monter une année pour rien.
@@ -775,6 +783,13 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 		return cle === undefined ? null : depots.journal.entiteDeCle(cle);
 	}
 
+	/** Filtrer par une Action montre aussi ses sous-actions, comme son résultat (FR-46). La liste peut couvrir
+	 * plusieurs Exercices : c'est le rangement d'aujourd'hui qui compte. */
+	const avecSousActions = (f: FiltresRecherche): FiltresRecherche =>
+		f.actionId === undefined
+			? f
+			: { ...f, sousActionIds: familleDe(depots.parametrage.actions(), f.actionId).slice(1) };
+
 	return {
 		creer(ctx: Ctx, e: EntreeCreation): Resultat<{ id: number }> {
 			const lu = lire(ctx, 'saisir', () => dejaTraite(e.cle));
@@ -802,7 +817,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 		rechercher(ctx: Ctx, filtres: FiltresRecherche, page: number): Resultat<PageOperations> {
 			return lire(ctx, 'consulter', () => {
 				const j = depots.operations.journal();
-				const trouvees = rechercher(j, filtres);
+				const trouvees = rechercher(j, avecSousActions(filtres));
 				const n = noms();
 				const pages = Math.max(1, Math.ceil(trouvees.length / TAILLE_PAGE_OPERATIONS));
 				const courante = Math.min(page, pages);
@@ -841,52 +856,54 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					'Pièces',
 					'État'
 				];
-				const lignes = rechercher(j, filtres).flatMap(({ operation: op, annulee }) => {
-					const attente = enAttente(j, op);
-					const etat = annulee
-						? 'Annulée'
-						: attente !== null
-							? MOTS_REGLEMENT[attente]
-							: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer'];
-					const commun = {
-						total: formaterCsv(montantOperation(op)),
-						fin: [
-							nomMode(op.modePaiement),
-							op.reference ?? '',
-							op.tiers ?? '',
-							op.note ?? '',
-							String(op.pieces.length),
-							etat
-						]
-					};
-					const compte = resumeCompte(op, n);
-					if (op.lignes.length === 0) {
-						return [
-							[
-								op.date,
-								op.libelle,
-								compte,
-								sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
-								'',
-								'',
-								'',
-								commun.total,
-								...commun.fin
+				const lignes = rechercher(j, avecSousActions(filtres)).flatMap(
+					({ operation: op, annulee }) => {
+						const attente = enAttente(j, op);
+						const etat = annulee
+							? 'Annulée'
+							: attente !== null
+								? MOTS_REGLEMENT[attente]
+								: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer'];
+						const commun = {
+							total: formaterCsv(montantOperation(op)),
+							fin: [
+								nomMode(op.modePaiement),
+								op.reference ?? '',
+								op.tiers ?? '',
+								op.note ?? '',
+								String(op.pieces.length),
+								etat
 							]
-						];
+						};
+						const compte = resumeCompte(op, n);
+						if (op.lignes.length === 0) {
+							return [
+								[
+									op.date,
+									op.libelle,
+									compte,
+									sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
+									'',
+									'',
+									'',
+									commun.total,
+									...commun.fin
+								]
+							];
+						}
+						return op.lignes.map((l) => [
+							op.date,
+							op.libelle,
+							compte,
+							nom(n.natures, l.natureId),
+							nom(n.actions, l.actionId),
+							nom(j.exercices, l.exerciceRattachementId),
+							formaterCsv(l.montant),
+							commun.total,
+							...commun.fin
+						]);
 					}
-					return op.lignes.map((l) => [
-						op.date,
-						op.libelle,
-						compte,
-						nom(n.natures, l.natureId),
-						nom(n.actions, l.actionId),
-						nom(j.exercices, l.exerciceRattachementId),
-						formaterCsv(l.montant),
-						commun.total,
-						...commun.fin
-					]);
-				});
+				);
 				return socle.exporteurs.csv(entetes, lignes);
 			});
 		},
@@ -912,7 +929,8 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 				const n = noms();
 				return {
 					...n,
-					comptes: comptesTenus(n.comptes),
+					natures: sansNumero(n.natures),
+					comptes: sansNumero(comptesTenus(n.comptes)),
 					groupes: depots.parametrage.groupes(),
 					sessions: sessionsDeSaisie(depots.operations.journal()),
 					exercices: depots.exercices.lister(),
@@ -944,6 +962,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					rangsPointes: operation.cotes.flatMap((c, i) => (pointes.includes(c.id) ? [i] : [])),
 					figeePar: exerciceFigeant(operation, j.exercices)?.libelle ?? null,
 					specialisee: estSpecialisee(operation),
+					sessionRecette: j.sessions.find((s) => s.operationRecetteId === operation.id)?.id ?? null,
 					liaison: resume && {
 						id: resume.liaison.id,
 						type: resume.liaison.type,

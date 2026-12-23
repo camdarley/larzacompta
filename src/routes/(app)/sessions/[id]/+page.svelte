@@ -18,12 +18,16 @@
 
 	let { data, form } = $props();
 
+	const AIDE_NATURE =
+		'Ce qui a été vendu, comme Buvette ou Billetterie. Il en manque une ? Ajoutez-la dans Réglages, « Plan de comptes ».';
+
 	const s = $derived(data.session);
 	const saisir = $derived(data.peutSaisir && s.ouverte);
 	const absolu = (n: number) => formaterMontant(centimes(Math.abs(n)));
 
 	let confirmer = $state(false);
 	let rouvrir = $state(false);
+	let changer = $state(false);
 	const envoiCloture = creerEnvoi({
 		toast: 'Session clôturée.',
 		apres: () => (confirmer = false),
@@ -34,7 +38,30 @@
 		apres: () => (rouvrir = false)
 	});
 
+	const envoiNature = creerEnvoi({
+		toast: 'Nature changée.',
+		apres: () => (changer = false),
+		surRefus: refreshAll
+	});
+
+	type Choix = { natures: readonly { id: number; libelle: string }[] };
+	/** Sans rien à reprendre, la liste s'ouvre sur une invite : l'outil ne devine pas. */
+	const optionsNature = ({ natures }: Choix, choisie: number | null) => [
+		...(natures.some((n) => n.id === choisie)
+			? []
+			: [{ valeur: '', libelle: 'Choisir une Nature' }]),
+		...natures.map((n) => ({ valeur: String(n.id), libelle: n.libelle }))
+	];
+	const valeurNature = ({ natures }: Choix, choisie: number | null) =>
+		natures.some((n) => n.id === choisie) ? String(choisie) : '';
+
+	/** Refermer un dialogue oublie son refus : il ne reparaît ni sur la page, ni à la réouverture. */
+	let refusLu = $state.raw<typeof form>(null);
+	const erreur = $derived(form === refusLu ? undefined : form?.erreur);
+
 	const fermerDialogues = () => {
+		refusLu = form;
+		changer = false;
 		confirmer = false;
 		rouvrir = false;
 	};
@@ -137,8 +164,8 @@
 	{/snippet}
 </EnTete>
 
-{#if form?.erreur}
-	<div class="alerte"><Bandeau ton="erreur" alerte>{form.erreur.message}</Bandeau></div>
+{#if erreur}
+	<div class="alerte"><Bandeau ton="erreur" alerte>{erreur.message}</Bandeau></div>
 {/if}
 
 {#if s.aRattacher.length > 0}
@@ -226,6 +253,9 @@
 				<Bouton pleineLargeur onclick={() => (confirmer = true)}>Clôturer la Session</Bouton>
 			{:else if s.recetteOperationId}
 				<p class="t-caption">Nature : {s.recetteEn}</p>
+				{#if data.peutSaisir && s.changement}
+					<Bouton variante="secondaire" onclick={() => (changer = true)}>Changer la Nature</Bouton>
+				{/if}
 				<p class="t-caption">
 					<a href={urlAvec({ op: String(s.recetteOperationId) })} data-sveltekit-reset="false"
 						>Voir l’Opération</a
@@ -240,6 +270,7 @@
 
 <Dialogue
 	ouvert={confirmer}
+	saisie={s.natureRecette !== null && s.natureRecette.proposee === null}
 	titre="Clôturer la Session ?"
 	libelleAction="Clôturer la Session"
 	confirmer={() => {}}
@@ -253,13 +284,10 @@
 				<ChampListe
 					etiquette="Nature"
 					name="natureId"
-					options={s.natureRecette.natures.map((n) => ({
-						valeur: String(n.id),
-						libelle: n.libelle
-					}))}
-					valeur={String(s.natureRecette.proposee)}
-					aide="C’est là que la recette paraîtra dans vos états."
-					erreur={form?.erreur?.champs?.natureId}
+					options={optionsNature(s.natureRecette, s.natureRecette.proposee)}
+					valeur={valeurNature(s.natureRecette, s.natureRecette.proposee)}
+					aide={AIDE_NATURE}
+					erreur={erreur?.champs?.natureId}
 				/>
 			{/if}
 		</form>
@@ -268,6 +296,42 @@
 		<Bouton type="submit" form="form-cloture" occupe={envoiCloture.occupe}>
 			Clôturer la Session
 		</Bouton>
+	{/snippet}
+</Dialogue>
+
+<Dialogue
+	ouvert={changer}
+	saisie
+	titre="Changer la Nature de la recette ?"
+	libelleAction="Changer la Nature"
+	confirmer={() => {}}
+	revenir={fermerDialogues}
+>
+	Le montant et la date ne changent pas, et la Session reste clôturée.
+	{#snippet champs()}
+		<form
+			id="form-nature"
+			method="post"
+			action="?/changerNature"
+			use:enhance={envoiNature.soumettre}
+		>
+			<input type="hidden" name="id" value={s.id} />
+			{#if s.changement}
+				<input type="hidden" name="actuelle" value={s.changement.actuelle} />
+				<ChampListe
+					id="champ-nouvelle-nature"
+					etiquette="Nature"
+					name="natureId"
+					options={optionsNature(s.changement, s.changement.actuelle)}
+					valeur={valeurNature(s.changement, s.changement.actuelle)}
+					aide={AIDE_NATURE}
+					erreur={erreur?.champs?.natureId}
+				/>
+			{/if}
+		</form>
+	{/snippet}
+	{#snippet actionPerso()}
+		<Bouton type="submit" form="form-nature" occupe={envoiNature.occupe}>Changer la Nature</Bouton>
 	{/snippet}
 </Dialogue>
 

@@ -13,6 +13,7 @@
 	import EtatVide from '#lib/ui/EtatVide.svelte';
 	import Panneau from '#lib/ui/Panneau.svelte';
 	import Tableau from '#lib/ui/Tableau.svelte';
+	import { familleDe, rangerActions } from '#lib/domaine/parametrage.ts';
 	import { changerUrl, urlAvec } from '#lib/ui/url.ts';
 
 	let { data, form } = $props();
@@ -20,7 +21,7 @@
 	const parametre = $derived(page.url.searchParams.get('action'));
 	const nouveau = $derived(parametre === 'nouvelle');
 	const element = $derived(data.liste.find((n) => String(n.id) === parametre) ?? null);
-	const fermer = () => changerUrl({ action: null });
+	const fermer = () => changerUrl({ action: null, de: null });
 	const envoi = creerEnvoi({ apres: fermer });
 	const envoiEtat = creerEnvoi({ apres: fermer });
 
@@ -29,6 +30,45 @@
 	const saisie = $derived((form?.saisie ?? {}) as Record<string, string>);
 	const erreurs = $derived(form?.erreur?.champs ?? {});
 	const groupes = $derived(data.groupes.map((g) => ({ valeur: String(g.id), libelle: g.libelle })));
+	const rangees = $derived(rangerActions(data.liste));
+	const aDesSousActions = $derived(
+		element !== null && familleDe(data.liste, element.id).length > 1
+	);
+	/** Une Action encore active, ou celle où la sous-action se trouve déjà (N2). */
+	const parents = $derived(
+		data.liste.filter(
+			(a) => a.parentId === null && a.id !== element?.id && (a.actif || a.id === element?.parentId)
+		)
+	);
+	const optionsParent = $derived([
+		{ valeur: '', libelle: 'Aucune, c’est une Action' },
+		...parents.map((a) => ({ valeur: String(a.id), libelle: a.libelle }))
+	]);
+	const prefixe = (id: string) => {
+		const a = parents.find((x) => String(x.id) === id);
+		return a ? `${a.libelle}, ` : '';
+	};
+
+	// `parametre` y est lu : une saisie abandonnée ne revient pas à la réouverture.
+	const depart = $derived.by(() => {
+		const de = page.url.searchParams.get('de') ?? '';
+		const parentId = saisie.parentId ?? (nouveau ? de : String(element?.parentId ?? ''));
+		return {
+			parametre,
+			parentId: parents.some((a) => String(a.id) === parentId) ? parentId : '',
+			libelle: saisie.libelle ?? element?.libelle ?? (nouveau ? prefixe(de) : '')
+		};
+	});
+	let parentId = $derived(depart.parentId);
+	let libelle = $derived(depart.libelle);
+	const parent = $derived(parents.find((a) => String(a.id) === parentId) ?? null);
+
+	/** Le début du nom suit l'Action choisie, tant que rien d'autre n'est écrit. */
+	function surParent(id: string) {
+		if (nouveau && ['', ...parents.map((a) => `${a.libelle}, `)].includes(libelle)) {
+			libelle = prefixe(id);
+		}
+	}
 	const nomGroupe = (id: number) => data.groupes.find((g) => g.id === id)?.libelle ?? '—';
 </script>
 
@@ -76,9 +116,9 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each data.liste as a (a.id)}
+			{#each rangees as a (a.id)}
 				<tr>
-					<td class="principale">
+					<td class="principale" class:sous-action={a.parentId !== null}>
 						<a href={urlAvec({ action: String(a.id) })} data-sveltekit-reset="false">{a.libelle}</a>
 					</td>
 					<td>{nomGroupe(a.groupeId)}</td>
@@ -94,7 +134,7 @@
 
 <Panneau
 	ouvert={nouveau || element !== null}
-	titre={nouveau ? 'Nouvelle Action' : (element?.libelle ?? '')}
+	titre={nouveau ? (parent ? 'Nouvelle sous-action' : 'Nouvelle Action') : (element?.libelle ?? '')}
 	{fermer}
 >
 	{#key parametre}
@@ -107,22 +147,48 @@
 		>
 			{#if element}<input type="hidden" name="id" value={element.id} />{/if}
 			<Champ
-				etiquette="Nom de l’Action"
+				etiquette={parent ? 'Nom de la sous-action' : 'Nom de l’Action'}
 				name="libelle"
 				required
-				valeur={saisie.libelle ?? element?.libelle ?? ''}
+				bind:valeur={libelle}
+				aide={parent
+					? 'Nom complet : « Jeux et gourmandises, février 2027 ».'
+					: aDesSousActions
+						? 'Le nom de ses sous-actions suit, s’il commence par celui-ci.'
+						: undefined}
 				erreur={erreurs.libelle}
 			/>
-			<ChampListe
-				etiquette="Groupe"
-				name="groupeId"
-				options={groupes}
-				valeur={saisie.groupeId ?? String(element?.groupeId ?? groupes[0]?.valeur ?? '')}
-				erreur={erreurs.groupeId}
-			/>
+			{#if aDesSousActions}
+				<p class="t-caption t-muted">
+					Cette Action a des sous-actions : elle ne peut pas en devenir une.
+				</p>
+			{:else if parents.length > 0}
+				<ChampListe
+					etiquette="Sous-action de"
+					name="parentId"
+					options={optionsParent}
+					bind:valeur={parentId}
+					onchange={surParent}
+					erreur={erreurs.parentId}
+				/>
+			{/if}
+			{#if parent}
+				<input type="hidden" name="groupeId" value={parent.groupeId} />
+				<p class="t-caption t-muted">
+					Elle suit le Groupe de son Action : {nomGroupe(parent.groupeId)}.
+				</p>
+			{:else}
+				<ChampListe
+					etiquette="Groupe"
+					name="groupeId"
+					options={groupes}
+					valeur={saisie.groupeId ?? String(element?.groupeId ?? groupes[0]?.valeur ?? '')}
+					erreur={erreurs.groupeId}
+				/>
+			{/if}
 			<CaseACocher
 				name="avecCaisse"
-				coche={element?.avecCaisse ?? false}
+				coche={element?.avecCaisse ?? parent?.avecCaisse ?? false}
 				aide="L’Action est un évènement qui tient une ou plusieurs caisses."
 			>
 				Avec caisse
@@ -132,6 +198,15 @@
 	{#if element}
 		<div class="zone-etat">
 			<div class="boutons">
+				{#if element.parentId === null && element.actif}
+					<Bouton
+						variante="secondaire"
+						href={urlAvec({ action: 'nouvelle', de: String(element.id) })}
+						conserverFocus
+					>
+						Ajouter une sous-action
+					</Bouton>
+				{/if}
 				<form method="post" action="?/activer" use:enhance={envoiEtat.soumettre}>
 					<input type="hidden" name="id" value={element.id} />
 					<input type="hidden" name="actif" value={element.actif ? '0' : '1'} />
@@ -144,9 +219,23 @@
 					>
 				{/if}
 			</div>
-			{#if element.utilisee}
+			{#if aDesSousActions}
 				<p class="t-caption t-muted">
-					Cette Action est utilisée : elle se désactive, mais ne se supprime pas.
+					{#if element.actif}
+						Désactiver cette Action désactive aussi ses sous-actions.
+					{:else}
+						Ses sous-actions restent désactivées : réactivez ensuite celles qui servent encore.
+					{/if}
+				</p>
+			{:else if element.parentId !== null && !element.actif && !parent?.actif}
+				<p class="t-caption t-muted">Réactiver cette sous-action réactive aussi son Action.</p>
+			{/if}
+			{#if aDesSousActions}
+				<p class="t-caption t-muted">Elle ne se supprime pas tant qu’elle a des sous-actions.</p>
+			{:else if element.utilisee}
+				<p class="t-caption t-muted">
+					Cette {element.parentId === null ? 'Action' : 'sous-action'} est utilisée : elle se désactive,
+					mais ne se supprime pas.
 				</p>
 			{/if}
 		</div>
@@ -183,6 +272,10 @@
 </Dialogue>
 
 <style>
+	.sous-action {
+		padding-left: calc(var(--espace-3) + var(--espace-5)) !important;
+	}
+
 	.pile {
 		display: grid;
 		gap: var(--espace-4);

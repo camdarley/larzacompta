@@ -5,7 +5,8 @@ import { sessionDe } from './index.ts';
 
 export type ChoixNatureRecette = {
 	natures: { id: number; libelle: string }[];
-	proposee: number;
+	/** Nulle : rien à reprendre, la personne choisit. */
+	proposee: number | null;
 };
 
 const natureDe = (op: OperationJ | undefined) => op?.lignes[0]?.natureId ?? null;
@@ -30,43 +31,50 @@ function naturePrecedente(
 }
 
 /**
- * Dernière Session de la même Action qui a une recette, quelle que soit la caisse. L'ouverture fait
- * l'ordre : reclôturer une vieille Session pour la corriger ne la rend pas plus récente.
+ * Natures des Sessions de l'Action, la plus récente d'abord, quelle que soit la caisse. L'ouverture
+ * fait l'ordre : reclôturer une vieille Session pour la corriger ne la rend pas plus récente.
  */
-function natureDeLAction(
+function naturesDeLAction(
 	j: Pick<GrandJournal, 'sessions' | 'operations'>,
-	actionId: number | null
-): number | null {
-	if (actionId === null) return null;
-	const derniere = j.sessions
-		.filter((s) => s.actionId === actionId && s.operationRecetteId !== null)
-		.sort((a, b) => a.ouverteLe.localeCompare(b.ouverteLe) || a.id - b.id)
-		.at(-1);
-	return natureDe(j.operations.find((op) => op.id === derniere?.operationRecetteId));
+	actionIds: readonly number[]
+): (number | null)[] {
+	return j.sessions
+		.filter(
+			(s) => s.actionId !== null && actionIds.includes(s.actionId) && s.operationRecetteId !== null
+		)
+		.sort((a, b) => b.ouverteLe.localeCompare(a.ouverteLe) || b.id - a.id)
+		.map((s) => natureDe(j.operations.find((op) => op.id === s.operationRecetteId)));
 }
 
-/** `null` seulement si la Nature de l'outil manque : l'association n'est pas encore décrite. */
+/**
+ * Une vraie Nature, jamais « Recette d'espèces » : le compte dépend de ce qui a été vendu, pas du
+ * moyen d'encaissement. Neutre, elle sortirait les ventes du résultat. `gardee`, désactivée depuis,
+ * reste à la Session qui la portait : ce n'est pas un nouvel emploi.
+ */
+export const naturesOffertes = (natures: readonly Nature[], gardee: number | null) =>
+	natures
+		.filter((n) => n.codeSysteme === null && !n.neutre && (n.actif || n.id === gardee))
+		.map(({ id, libelle }) => ({ id, libelle }));
+
 export function choixNatureRecette(
 	j: Pick<GrandJournal, 'sessions' | 'operations' | 'operationsAnnulees'>,
 	sessionId: number,
-	natures: readonly Nature[]
-): ChoixNatureRecette | null {
-	const defaut = natures.find((n) => n.codeSysteme === 'recette_especes');
-	if (defaut === undefined) return null;
+	natures: readonly Nature[],
+	/** L'Action et ses sous-actions : une édition nouvelle suit la précédente (FR-46). */
+	famille: readonly number[] = []
+): ChoixNatureRecette {
 	const precedente = naturePrecedente(j, sessionId);
-	// Neutre, elle sortirait les ventes du résultat. Désactivée depuis, elle reste à la Session qui la
-	// portait : ce n'est pas un nouvel emploi.
-	const offertes = natures.filter(
-		(n) =>
-			n.id === defaut.id ||
-			(n.codeSysteme === null && !n.neutre && (n.actif || n.id === precedente))
-	);
-	const offerte = (id: number | null) => offertes.find((n) => n.id === id)?.id;
+	const offertes = naturesOffertes(natures, precedente);
+	const actionId = sessionDe(j, sessionId)?.actionId ?? null;
+	/** La première encore offerte : une recette restée sans vraie Nature ne cache pas les autres. */
+	const premiere = (ids: readonly (number | null)[]) =>
+		ids.find((id) => offertes.some((n) => n.id === id));
 	return {
-		natures: offertes.map(({ id, libelle }) => ({ id, libelle })),
+		natures: offertes,
 		proposee:
-			offerte(precedente) ??
-			offerte(natureDeLAction(j, sessionDe(j, sessionId)?.actionId ?? null)) ??
-			defaut.id
+			premiere([precedente]) ??
+			premiere(naturesDeLAction(j, actionId === null ? [] : [actionId])) ??
+			premiere(naturesDeLAction(j, famille)) ??
+			null
 	};
 }

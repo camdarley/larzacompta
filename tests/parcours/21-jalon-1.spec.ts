@@ -155,6 +155,8 @@ test('UJ-1 : Camille pointe le mois jusqu’à l’Écart nul', async ({ page })
 		await page.keyboard.press('c');
 		const d = panneau(page);
 		const champ = d.getByRole('combobox', { name: 'Nature de la ligne 1' });
+		// Le panneau y place le curseur en s'ouvrant : écrire avant effacerait la frappe.
+		await expect(champ).toBeFocused();
 		await champ.fill(nature);
 		await champ.press('Enter');
 		await d.getByLabel('Libellé').press('Control+Enter');

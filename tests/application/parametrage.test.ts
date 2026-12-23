@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { signature } from '#lib/domaine/numeros.ts';
 import { centimes } from '#lib/domaine/montant.ts';
 import { banc, type Banc } from './aides/app.ts';
 import { GROUPES_SEULS, poserGroupesAvant12 } from '../jeux/groupes.ts';
@@ -280,6 +281,147 @@ describe('Natures, Actions, Groupes', () => {
 	it('refuse un libellé pris', () => {
 		const r = p.creerGroupe(b.ctx(), 'fonctionnement');
 		expect(!r.ok && r.erreur.code).toBe('libelle_deja_utilise');
+	});
+});
+
+describe('numéros du plan de comptes', () => {
+	const code = (r: { ok: boolean; erreur?: { code: string } }) => (r.ok ? 'ok' : r.erreur?.code);
+	const nature = (libelle: string) =>
+		valeur(p.natures(b.ctx())).find((n) => n.libelle === libelle)!;
+	const creer = (libelle: string, x: object = {}) =>
+		p.creerNature(b.ctx(), {
+			libelle,
+			groupeId: groupe('Fonctionnement'),
+			neutre: false,
+			...x
+		});
+	const lues = (libelle?: string) =>
+		valeur(p.numerosProposes(b.ctx()))
+			.filter((x) => libelle === undefined || x.libelle === libelle)
+			.map(signature);
+	beforeEach(pret);
+
+	it('N1 : une Nature garde un numéro par sens, et les perd si on les vide', () => {
+		const id = valeur(creer('Buvette', { numeroDepense: '607', numeroRecette: '707' }));
+		expect(nature('Buvette')).toMatchObject({ numeroDepense: '607', numeroRecette: '707' });
+		const e = { id, libelle: 'Bar', groupeId: groupe('Fonctionnement'), neutre: false };
+		valeur(p.modifierNature(b.ctx(), e));
+		expect(nature('Bar')).toMatchObject({ numeroDepense: '607', numeroRecette: '707' });
+		valeur(p.modifierNature(b.ctx(), { ...e, numeroDepense: null }));
+		expect(nature('Bar')).toMatchObject({ numeroDepense: null, numeroRecette: '707' });
+	});
+
+	it('N1 : refuse un numéro d’une autre classe, sans rien écrire', () => {
+		expect(code(creer('Transport', { numeroDepense: '512' }))).toBe('numero_hors_classe');
+		expect(code(creer('Caution', { neutre: true, numeroRecette: '707' }))).toBe(
+			'numero_hors_classe'
+		);
+		const id = valeur(creer('Transport', { numeroDepense: '624' }));
+		const r = p.modifierNature(b.ctx(), {
+			id,
+			libelle: 'Transport',
+			groupeId: groupe('Fonctionnement'),
+			neutre: true
+		});
+		expect(code(r)).toBe('numero_hors_classe');
+		expect(nature('Transport')).toMatchObject({ neutre: false, numeroDepense: '624' });
+		expect(
+			code(p.creerCompte(b.ctx(), { libelle: 'Livret', type: 'epargne', numero: '707' }))
+		).toBe('numero_hors_classe');
+	});
+
+	it('N1 : un Compte porte son numéro, gardé s’il n’est pas renvoyé', () => {
+		const e = { libelle: 'Livret', type: 'epargne' as const };
+		const id = valeur(p.creerCompte(b.ctx(), { ...e, numero: '5121' }));
+		const lu = () => valeur(p.comptes(b.ctx())).find((c) => c.id === id)?.numero;
+		valeur(p.modifierCompte(b.ctx(), { ...e, id }));
+		expect(lu()).toBe('5121');
+		valeur(p.modifierCompte(b.ctx(), { ...e, id, numero: null }));
+		expect(lu()).toBeNull();
+	});
+
+	it('la liste type ne numérote rien : elle propose, à confirmer une à une ou toutes ensemble', () => {
+		valeur(
+			p.appliquerListeType(b.ctx(), {
+				groupes: [],
+				natures: ['Assurance', 'Buvette', 'Transport'],
+				actions: []
+			})
+		);
+		valeur(creer('Spectacle'));
+		const livret = valeur(p.creerCompte(b.ctx(), { libelle: 'Livret', type: 'epargne' }));
+		const proposes = () => valeur(p.numerosProposes(b.ctx())).map((x) => x.libelle);
+		expect(proposes()).toEqual(['Assurance', 'Buvette', 'Transport', 'Livret']);
+		expect(nature('Assurance').numeroDepense).toBeNull();
+
+		valeur(p.confirmerNumeros(b.ctx(), lues('Assurance')));
+		expect(nature('Assurance')).toMatchObject({ numeroDepense: '616', numeroRecette: null });
+		expect(nature('Buvette').numeroDepense).toBeNull();
+		expect(b.journal().at(-1)?.resume).toBe('a confirmé le numéro proposé pour Assurance.');
+
+		const toutes = lues();
+		expect(valeur(p.confirmerNumeros(b.ctx(), toutes))).toBe(3);
+		expect(nature('Buvette')).toMatchObject({ numeroDepense: '607', numeroRecette: '707' });
+		expect(valeur(p.comptes(b.ctx())).find((c) => c.id === livret)?.numero).toBe('5121');
+		expect(b.journal().at(-1)?.resume).toBe(
+			'a confirmé les numéros proposés pour 2 Natures et 1 Compte.'
+		);
+		expect(proposes()).toEqual([]);
+		expect(nature('Spectacle').numeroDepense).toBeNull();
+		expect(code(p.confirmerNumeros(b.ctx(), toutes))).toBe('propositions_changees');
+	});
+
+	it('n’écrit rien si une proposition a changé depuis l’affichage', () => {
+		const id = valeur(creer('Assurance'));
+		valeur(creer('Transport'));
+		const affichees = lues();
+		valeur(
+			p.modifierNature(b.ctx(), {
+				id,
+				libelle: 'Dons',
+				groupeId: groupe('Fonctionnement'),
+				neutre: false
+			})
+		);
+		expect(code(p.confirmerNumeros(b.ctx(), affichees))).toBe('propositions_changees');
+		expect(nature('Transport').numeroDepense).toBeNull();
+		expect(nature('Dons').numeroRecette).toBeNull();
+	});
+
+	it('aucun cas d’usage de saisie ne renvoie de numéro (FR-42)', () => {
+		valeur(creer('Buvette', { numeroDepense: '607', numeroRecette: '707' }));
+		const ex = valeur(
+			e.ouvrirPremier(b.ctx(), {
+				anneeDebut: 2026,
+				soldes: []
+			})
+		);
+		valeur(p.creerCompte(b.ctx(), { libelle: 'Livret', type: 'epargne', numero: '5121' }));
+		const exercice = valeur(e.lister(b.ctx())).find((x) => x.statut === 'ouvert')!;
+		expect(ex).toBeDefined();
+		const lus = {
+			saisie: valeur(b.app.operations.contexteSaisie(b.ctx())),
+			facture: valeur(b.app.factures.references(b.ctx())),
+			budget: valeur(b.app.budget.ecran(b.ctx(), exercice))
+		};
+		expect(JSON.stringify(lus)).toContain('Buvette');
+		for (const [nom, lu] of Object.entries(lus))
+			expect(JSON.stringify(lu), nom).not.toMatch(/"numero(Depense|Recette)?"/);
+	});
+
+	it('ne se confirment pas sans le droit de paramétrer', () => {
+		const lecteur = b.app.ctx({ ...b.tresorier, role: 'lecteur' });
+		expect(code(p.confirmerNumeros(lecteur, []))).toBe('acces_refuse');
+		expect(code(p.numerosProposes(lecteur))).toBe('acces_refuse');
+	});
+
+	it('ce que l’outil tient naît numéroté, comme à la migration', () => {
+		valeur(e.ouvrirPremier(b.ctx(), { anneeDebut: 2026, soldes: [] }));
+		const depot = b.app.socle.depots.parametrage;
+		const sans = depot.natures().filter((n) => n.codeSysteme && !n.numeroDepense);
+		// Une recette de caisse va au compte de sa vraie Nature.
+		expect(sans.map((n) => n.codeSysteme)).toEqual(['recette_especes']);
+		expect(depot.comptes().find((c) => c.type === 'cheques_a_remettre')?.numero).toBe('5112');
 	});
 });
 

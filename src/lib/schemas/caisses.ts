@@ -54,7 +54,11 @@ export const schemaComptageSession = z.object({
 	corriger: z.boolean().optional()
 });
 
-/** L'écran n'envoie pas de Nature quand la recette est nulle : `null` le dit. */
-export const schemaCloture = schemaId.extend({
-	natureId: schemaId.shape.id.optional().transform((v) => v ?? null)
-});
+/** `null` : rien de choisi dans la liste, ou rien de demandé quand la recette est nulle. */
+const natureChoisie = z.preprocess(
+	(v) => (v === '' || v === undefined ? null : v),
+	schemaId.shape.id.nullable()
+);
+
+export const schemaCloture = schemaId.extend({ natureId: natureChoisie });
+export const schemaNatureRecette = schemaCloture.extend({ actuelle: natureChoisie });

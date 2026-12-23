@@ -110,6 +110,13 @@ function compteDans(
 	return neutre ? null : vise;
 }
 
+/** L'Action, puis la sous-action s'il y en a une : filtrer sur l'Action donne tout son total. */
+function nomsAction(p: Pick<ParametrageEtats, 'actions'>, id: number | null): [string, string] {
+	const a = p.actions.find((x) => x.id === id);
+	const parent = p.actions.find((x) => x.id === a?.parentId);
+	return parent ? [parent.libelle, a?.libelle ?? ''] : [nomDe(p.actions, id), ''];
+}
+
 /** Une Opération annulée sort des calculs : ses Lignes restent seulement dans `operations.csv`. */
 export function csvLignes(
 	j: Pick<GrandJournal, 'operations' | 'exercices'>,
@@ -127,11 +134,12 @@ export function csvLignes(
 				formaterCsv(l.montant),
 				colonneDe(l) === 'recette' ? 'Recette' : 'Dépense',
 				nomDe(p.natures, l.natureId),
-				nomDe(p.actions, l.actionId),
+				nomsAction(p, l.actionId)[0],
 				nomDe(p.groupes, groupeDe(l, p) ?? null),
 				exercice?.libelle ?? '',
 				nomDe(j.exercices, l.exerciceRattachementId),
-				compteDans(l, op, j, parExercice)?.libelle ?? ''
+				compteDans(l, op, j, parExercice)?.libelle ?? '',
+				nomsAction(p, l.actionId)[1]
 			];
 		});
 	});
@@ -147,7 +155,8 @@ export function csvLignes(
 			'Groupe',
 			'Exercice du mouvement',
 			'Exercice de rattachement',
-			'Compte dans le résultat de'
+			'Compte dans le résultat de',
+			'Sous-action'
 		],
 		lignes
 	};
@@ -181,7 +190,8 @@ export function csvCreancesDettes(
 			'N° de l’Opération d’origine',
 			'N° de Facture',
 			'Compte dans le résultat de',
-			'Note'
+			'Note',
+			'Sous-action'
 		],
 		lignes: [...j.creancesDettes].sort(parDate).map((c) => {
 			const annulee = c.annuleeLe !== null;
@@ -203,11 +213,12 @@ export function csvCreancesDettes(
 				formaterCsv(totalAbandonne(c, j)),
 				formaterCsv(centimes(reste)),
 				etat,
-				nomDe(p.actions, c.actionId),
+				nomsAction(p, c.actionId)[0],
 				estNee(c) ? String(c.operationId) : '',
 				c.factureNumero ?? '',
 				resultats(c),
-				c.note ?? ''
+				c.note ?? '',
+				nomsAction(p, c.actionId)[1]
 			];
 		})
 	};
@@ -393,19 +404,21 @@ export function csvSessions(
 			'Clôturée le',
 			'Fond de caisse',
 			'Comptage final',
-			'Recette d’espèces'
+			'Recette d’espèces',
+			'Sous-action'
 		],
 		lignes: j.sessions.map((s) => {
 			const termes = termesRecette(j, s.id);
 			return [
 				String(s.id),
 				nomDe(p.comptes, s.compteId),
-				nomDe(p.actions, s.actionId),
+				nomsAction(p, s.actionId)[0],
 				s.ouverteLe,
 				s.clotureeLe ?? '',
 				formaterCsv(fondDeCaisse(j, s.id)),
 				termes === null ? '' : formaterCsv(termes.comptageFinal),
-				termes === null || s.clotureeLe === null ? '' : formaterCsv(termes.recette)
+				termes === null || s.clotureeLe === null ? '' : formaterCsv(termes.recette),
+				nomsAction(p, s.actionId)[1]
 			];
 		})
 	};
@@ -432,18 +445,26 @@ export function csvFactures(factures: readonly Facture[]): TableCsv {
 
 export function csvBudget(
 	lignes: readonly (LigneBudget & { exerciceId: number })[],
-	exercices: readonly Pick<Exercice, 'id' | 'libelle'>[],
-	p: Pick<ParametrageEtats, 'actions' | 'natures'>
+	exercices: readonly Exercice[],
+	courant: Pick<ParametrageEtats, 'actions' | 'natures'>,
+	/** Un Exercice clos se lit avec son paramétrage figé, comme lignes.csv. */
+	parExercice: (e: Exercice) => Pick<ParametrageEtats, 'actions' | 'natures'> = () => courant
 ): TableCsv {
 	return {
-		entetes: ['Exercice', 'Action', 'Nature', 'Sens', 'Prévu'],
-		lignes: lignes.map((l) => [
-			exercices.find((e) => e.id === l.exerciceId)?.libelle ?? '',
-			p.actions.find((a) => a.id === l.actionId)?.libelle ?? 'Sans Action',
-			p.natures.find((n) => n.id === l.natureId)?.libelle ?? '',
-			l.sens === 'recette' ? 'Recette' : 'Dépense',
-			formaterCsv(l.montant)
-		])
+		entetes: ['Exercice', 'Action', 'Nature', 'Sens', 'Prévu', 'Sous-action'],
+		lignes: lignes.map((l) => {
+			const e = exercices.find((x) => x.id === l.exerciceId);
+			const p = e ? parExercice(e) : courant;
+			const [action, sousAction] = nomsAction(p, l.actionId);
+			return [
+				e?.libelle ?? '',
+				action || 'Sans Action',
+				nomDe(p.natures, l.natureId),
+				l.sens === 'recette' ? 'Recette' : 'Dépense',
+				formaterCsv(l.montant),
+				sousAction
+			];
+		})
 	};
 }
 
@@ -473,6 +494,8 @@ export function lisezMoi(
 		'Tout se lit sans l’outil : ces fichiers s’ouvrent dans un tableur français.',
 		'Les CSV sont en UTF-8 avec BOM, le séparateur est le point-virgule, les montants s’écrivent 1234,56.',
 		'',
+		'Partout, « Action » donne l’Action entière, et « Sous-action » l’édition ou la partie concernée, s’il y en a une.',
+		'',
 		'operations.csv : une rangée par Opération, annulées comprises.',
 		'  La colonne « Fichiers des Pièces » donne le chemin de chaque Pièce dans ce dossier.',
 		'lignes.csv : la répartition de chaque Opération non annulée, une rangée par Ligne.',
@@ -493,7 +516,7 @@ export function lisezMoi(
 		'cheques-emis.csv : le registre des Chèques émis, formules annulées comprises.',
 		'factures.csv : chaque Facture et chaque Avoir, brouillons compris.',
 		'factures/ : les Factures et les Avoirs validés, tels qu’ils ont été émis.',
-		'budget.csv : le Budget de chaque Exercice, une rangée par Action, Nature et sens.',
+		'budget.csv : le Budget de chaque Exercice, une rangée par Action ou sous-action, Nature et sens.',
 		'pieces/ : les Pièces, telles qu’elles ont été déposées.',
 		'PIECES-MANQUANTES.txt : présent seulement si le fichier d’une Pièce manquait à l’export.',
 		''

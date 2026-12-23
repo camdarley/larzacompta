@@ -56,7 +56,8 @@ const cr = {
 					recettes: c(0),
 					depenses: c(0),
 					resultat: c(0),
-					natures: [nature(20, 300_00, 100_00)]
+					natures: [nature(20, 300_00, 100_00)],
+					sousActions: []
 				}
 			],
 			sansAction: [nature(21, 0, 80_00)]
@@ -202,6 +203,77 @@ describe('Budget, vue', () => {
 	it('identifie une rangée sans ambiguïté, sans Action comprise', () => {
 		expect(cleBudget(ligne(null, 21, 'depense', 0))).toBe('s-n21-depense');
 		expect(cleBudget(ligne(11, 21, 'recette', 0))).toBe('a11-n21-recette');
+	});
+});
+
+describe('Budget, sous-actions (FR-46)', () => {
+	const decoupe = {
+		...parametrage,
+		actions: [
+			...parametrage.actions,
+			{ id: 12, libelle: 'Kermesse, matin', groupeId: 1, parentId: 11 },
+			{ id: 13, libelle: 'Kermesse, soir', groupeId: 1, parentId: 11 }
+		]
+	};
+	const prevus = [ligne(11, 21, 'depense', 30_00), ligne(12, 20, 'recette', 200_00)];
+	const vue = vueBudget({
+		prevus,
+		realise: [ligne(12, 20, 'recette', 150_00), ligne(13, 20, 'depense', 20_00)],
+		parametrage: decoupe,
+		vides: [null]
+	});
+	const [kermesse] = vue.blocs;
+
+	it('l’Action montre le total de ses sous-actions et de sa part commune', () => {
+		expect(vue.blocs.map((b) => b.libelle)).toEqual(['Kermesse', 'Sans Action']);
+		expect(kermesse).toMatchObject({ prevu: 170_00, realise: 130_00, rangees: [] });
+		expect(kermesse?.sousBlocs.map((b) => [b.cle, b.libelle, b.nom, b.prevu])).toEqual([
+			['a11-a12', 'Kermesse, matin', 'Kermesse, matin', 200_00],
+			['a11-a13', 'Kermesse, soir', 'Kermesse, soir', null],
+			['a11-c', 'Commun', 'Kermesse, commun', -30_00]
+		]);
+		expect(vue.totaux.resultat).toMatchObject({ prevu: 170_00, realise: 130_00 });
+	});
+
+	it('sans rien en commun, « Commun » ne se montre que pour y prévoir', () => {
+		const lire = (vides: number[]) =>
+			vueBudget({ prevus: prevus.slice(1), realise: [], parametrage: decoupe, vides }).blocs[0];
+		expect(lire([])?.sousBlocs.map((b) => b.cle)).toEqual(['a11-a12']);
+		expect(lire([11])?.sousBlocs.map((b) => b.cle)).toEqual(['a11-a12', 'a11-c']);
+	});
+
+	it('une édition désactivée se reprend sur son Action, sans perdre le total', () => {
+		const realise = [
+			ligne(11, 20, 'recette', 50_00),
+			ligne(12, 20, 'recette', 150_00),
+			ligne(13, 20, 'recette', 40_00)
+		];
+		const actifs = {
+			actions: new Set([11, 13]),
+			natures: new Set([20]),
+			parents: new Map([
+				[12, 11],
+				[13, 11]
+			])
+		};
+		expect(lignesDepuisRealise(realise, actifs)).toEqual([
+			ligne(11, 20, 'recette', 200_00),
+			ligne(13, 20, 'recette', 40_00)
+		]);
+	});
+
+	it('le document descend d’un niveau', () => {
+		const e = { id: 1, libelle: '2026-2027', statut: 'ouvert' } as Exercice;
+		const { rangees } = modeleBudget(vue, e, 'APE fictive').sections[0]!.tableau!;
+		expect(rangees.slice(0, 7).map((r) => `${r.niveau} ${r.cellules[0]}`)).toEqual([
+			'0 Kermesse',
+			'1 Kermesse, matin',
+			'2 Buvette, recette',
+			'1 Kermesse, soir',
+			'2 Buvette, dépense',
+			'1 Commun',
+			'2 Assurance, dépense'
+		]);
 	});
 });
 

@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import { Landmark, Plus } from '@lucide/svelte';
 	import { formaterMontant, formaterSaisie } from '#lib/domaine/montant.ts';
-	import { LIBELLES_TYPE_COMPTE } from '#lib/domaine/parametrage.ts';
+	import { proposerNumeroCompte } from '#lib/domaine/numeros.ts';
+	import { LIBELLES_TYPE_COMPTE, type TypeCompte } from '#lib/domaine/parametrage.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import BoutonsOrdre from '#lib/ui/BoutonsOrdre.svelte';
@@ -16,6 +17,7 @@
 	import { creerEnvoi } from '#lib/ui/envoi.svelte.ts';
 	import EtatVide from '#lib/ui/EtatVide.svelte';
 	import Panneau from '#lib/ui/Panneau.svelte';
+	import Pastille from '#lib/ui/Pastille.svelte';
 	import Tableau from '#lib/ui/Tableau.svelte';
 	import { changerUrl, urlAvec } from '#lib/ui/url.ts';
 
@@ -35,6 +37,17 @@
 	const erreurs = $derived(form?.erreur?.champs ?? {});
 	const typeDemande = $derived(page.url.searchParams.get('type'));
 	let typeChoisi = $derived(saisie.type ?? compte?.type ?? typeDemande ?? 'banque');
+	// `parametre` y est lu : une saisie abandonnée ne revient pas à la réouverture.
+	const depart = $derived({ parametre, numero: saisie.numero ?? compte?.numero ?? '' });
+	let numero = $derived(depart.numero);
+	let modifie = $state(false);
+	function reprendreSuggestion() {
+		numero = suggestion;
+		modifie = true;
+	}
+	const suggestion = $derived(
+		proposerNumeroCompte((compte?.utilise ? compte.type : typeChoisi) as TypeCompte)
+	);
 	const types = [
 		{ valeur: 'banque', libelle: LIBELLES_TYPE_COMPTE.banque },
 		{ valeur: 'epargne', libelle: LIBELLES_TYPE_COMPTE.epargne },
@@ -75,6 +88,17 @@
 	<Bandeau ton="erreur" alerte>{form.erreur.message}</Bandeau>
 {/if}
 
+{#if data.comptes.some((c) => c.actif && !c.numero)}
+	<Bandeau>
+		Des Comptes n’ont pas de numéro du plan comptable. L’outil en propose un pour chacun.
+		{#snippet action()}
+			<Bouton variante="secondaire" href="/reglages/natures?numeros=proposes">
+				Voir les propositions
+			</Bouton>
+		{/snippet}
+	</Bandeau>
+{/if}
+
 {#if data.comptes.length === 0}
 	<EtatVide
 		icone={Landmark}
@@ -93,6 +117,7 @@
 			<tr>
 				<th scope="col">Compte</th>
 				<th scope="col">Type</th>
+				<th scope="col">Numéro</th>
 				<th scope="col" class="droite">Solde de départ</th>
 				<th scope="col">État</th>
 				<th scope="col" class="seulement-ordinateur"
@@ -107,6 +132,13 @@
 						<a href={urlAvec({ compte: String(c.id) })} data-sveltekit-reset="false">{c.libelle}</a>
 					</td>
 					<td>{c.reserve ? 'Caisse de réserve' : LIBELLES_TYPE_COMPTE[c.type]}</td>
+					<td>
+						{#if c.numero}
+							{c.numero}
+						{:else}
+							<Pastille etat="a_completer" texte="À numéroter" />
+						{/if}
+					</td>
 					<td class="montant">{c.ancre ? formaterMontant(c.ancre.solde) : '—'}</td>
 					<td class="t-caption t-muted">{c.actif ? 'Actif' : 'Désactivé'}</td>
 					<td class="seulement-ordinateur">
@@ -123,7 +155,12 @@
 	</Tableau>
 {/if}
 
-<Panneau {ouvert} titre={nouveau ? 'Nouveau Compte' : (compte?.libelle ?? '')} {fermer}>
+<Panneau
+	{ouvert}
+	titre={nouveau ? 'Nouveau Compte' : (compte?.libelle ?? '')}
+	{fermer}
+	bind:modifie
+>
 	{#key parametre}
 		<form
 			id="form-compte"
@@ -185,6 +222,22 @@
 					erreur={erreurs.soldeDepart}
 					aide="Vide, le Compte part de 0,00 €."
 				/>
+			{/if}
+			<Champ
+				etiquette="Numéro au plan comptable"
+				name="numero"
+				inputmode="numeric"
+				autocomplete="off"
+				bind:valeur={numero}
+				erreur={erreurs.numero}
+				aide="Facultatif : il sert à la personne qui suit vos comptes, et n’apparaît pas à la saisie."
+			/>
+			{#if numero.trim() === ''}
+				<p class="suggestion">
+					<Pastille etat="suggestion" />
+					<span>{suggestion}</span>
+					<Bouton variante="discret" onclick={reprendreSuggestion}>Reprendre</Bouton>
+				</p>
 			{/if}
 		</form>
 	{/key}
@@ -253,6 +306,13 @@
 	.pile {
 		display: grid;
 		gap: var(--espace-4);
+	}
+
+	.suggestion {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--espace-2);
 	}
 
 	.zone-etat {

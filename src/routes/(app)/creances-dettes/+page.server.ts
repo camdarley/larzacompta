@@ -1,3 +1,4 @@
+import { listeActions } from '#lib/domaine/parametrage.ts';
 import { dateDeReprise } from '#lib/domaine/creances/index.ts';
 import { natureDeCompletion } from '#lib/domaine/creances/completer.ts';
 import { natureCourante } from '#lib/domaine/parametrage.ts';
@@ -27,7 +28,7 @@ export async function load({ locals, parent }) {
 		reprise: saisir ? reprise(exiger(app.exercices.lister(ctx))) : null,
 		// Saisir exige le droit : un·e lecteur·rice n'a pas besoin de cette liste.
 		actions: saisir
-			? exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif)
+			? listeActions(exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif))
 			: [],
 		natures: natures.filter(natureCourante).map(option),
 		naturesCompletion: natures

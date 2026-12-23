@@ -62,7 +62,7 @@ const compter = (
 
 function clore(id: number, n: number, date: string) {
 	valeur(compter(id, n, date));
-	valeur(i.app.caisses.cloturer(i.ctx(), id));
+	valeur(i.app.caisses.cloturer(i.ctx(), id, i.natureId));
 }
 
 function depense(
@@ -136,7 +136,7 @@ describe('un ticket du jour du Comptage final, saisi après la clôture', () => 
 		const t = depense(20_00, '2026-10-10');
 		valeur(i.app.caisses.rouvrir(i.ctx(), s));
 		expect(cote(t)).toMatchObject({ sessionCaisseId: s, sessionPhase: 'pendant' });
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(recette(s)).toBe(220_00);
 		expect(recettesARevoir(j())).toEqual([]);
 		juste('2026-10-12', 300_00);
@@ -182,7 +182,7 @@ describe('un mouvement arrivé derrière un Comptage trouve toujours une issue',
 		expect(ecart(j(), caisse, '2026-10-15')).toBe(20_00);
 		expect(recettesARevoir(j())).toHaveLength(1);
 		valeur(i.app.caisses.rouvrir(i.ctx(), s));
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(recette(s)).toBe(220_00);
 		juste('2026-10-15', 300_00);
 		quand('2026-10-20');

@@ -11,6 +11,7 @@
 
 	let { bloc }: { bloc: BlocBudget } = $props();
 
+	const parts = $derived(bloc.sousBlocs.length > 0 ? bloc.sousBlocs : [bloc]);
 	const SENS = { recette: 'Recette', depense: 'Dépense' } as const;
 </script>
 
@@ -23,46 +24,70 @@
 
 <section class="budget" aria-labelledby="titre-budget">
 	<h2 id="titre-budget" class="t-heading">Budget</h2>
-	<ul>
-		{#each bloc.rangees as r (r.cle)}
-			<li>
-				<div class="nom">
-					<span>{r.libelle}</span>
-					<span class="t-caption t-muted">{SENS[r.sens]}</span>
-					{#if r.depassement}<Pastille etat="a_regarder" />{/if}
-				</div>
-				<dl>
-					<div>
-						<dt class="t-caption t-muted">Prévu</dt>
-						<dd class="montant">
-							{@render montant(r.prevu, r.prevu === null ? '' : formaterMontant(r.prevu))}
-						</dd>
+	{#each parts as part (part.cle)}
+		{#if bloc.sousBlocs.length > 0}
+			<h3 class="t-label">{part.libelle}</h3>
+		{/if}
+		<ul>
+			{#each part.rangees as r (r.cle)}
+				<li>
+					<div class="nom">
+						<span>{r.libelle}</span>
+						<span class="t-caption t-muted">{SENS[r.sens]}</span>
+						{#if r.depassement}<Pastille etat="a_regarder" />{/if}
 					</div>
-					<div>
-						<dt class="t-caption t-muted">Réalisé</dt>
-						<dd class="montant">
-							{#if r.prevu !== null}<BarreRealise part={r.part} depassement={r.depassement} />{/if}
-							{@render montant(r.realise, formaterMontant(r.realise))}
-						</dd>
-					</div>
-					<div>
-						<dt class="t-caption t-muted">Différence</dt>
-						<dd class="montant">
-							{@render montant(r.difference, formaterMontantSigne(r.difference))}
-							{#if r.pourcentage !== null}
-								<span class="t-caption t-muted">{formaterPourcentage(r.pourcentage)}</span>
-							{/if}
-						</dd>
-					</div>
-				</dl>
-			</li>
-		{/each}
-	</ul>
+					<dl>
+						<div>
+							<dt class="t-caption t-muted">Prévu</dt>
+							<dd class="montant">
+								{@render montant(r.prevu, r.prevu === null ? '' : formaterMontant(r.prevu))}
+							</dd>
+						</div>
+						<div>
+							<dt class="t-caption t-muted">Réalisé</dt>
+							<dd class="montant">
+								{#if r.prevu !== null}<BarreRealise
+										part={r.part}
+										depassement={r.depassement}
+									/>{/if}
+								{@render montant(r.realise, formaterMontant(r.realise))}
+							</dd>
+						</div>
+						<div>
+							<dt class="t-caption t-muted">Différence</dt>
+							<dd class="montant">
+								{@render montant(r.difference, formaterMontantSigne(r.difference))}
+								{#if r.pourcentage !== null}
+									<span class="t-caption t-muted">{formaterPourcentage(r.pourcentage)}</span>
+								{/if}
+							</dd>
+						</div>
+					</dl>
+				</li>
+			{/each}
+		</ul>
+	{/each}
+	{#if bloc.sousBlocs.length > 0 && bloc.prevu !== null}
+		<p class="total">
+			Résultat prévu : {formaterMontantSigne(bloc.prevu)}. Réalisé : {formaterMontantSigne(
+				bloc.realise
+			)}.
+		</p>
+	{/if}
 </section>
 
 <style>
 	.budget {
 		margin-top: var(--espace-5);
+	}
+
+	h3 {
+		margin-top: var(--espace-3);
+	}
+
+	.total {
+		margin-top: var(--espace-3);
+		font-weight: var(--typo-body-strong-graisse);
 	}
 
 	ul {

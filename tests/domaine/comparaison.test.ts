@@ -32,7 +32,7 @@ const action = (actionId: number, libelle: string, natures: NoeudNature[]): Noeu
 		(s, n) => [s[0] + n.recettes, s[1] + n.depenses],
 		[0, 0]
 	);
-	return { actionId, libelle, ...t(...somme), natures };
+	return { actionId, libelle, ...t(...somme), natures, sousActions: [] };
 };
 const groupe = (
 	groupeId: number,
@@ -126,6 +126,95 @@ describe('Comparaison entre Exercices (FR-34)', () => {
 			cle: 'g3-n22',
 			libelle: 'Assurance',
 			comparaisons: [-10_00]
+		});
+	});
+
+	describe('sous-actions (FR-46)', () => {
+		const jeux = (sous: [number, string, number][], commun: number): NoeudAction => {
+			const total = sous.reduce((s, [, , m]) => s + m, commun);
+			return {
+				actionId: 30,
+				libelle: 'Jeux',
+				...t(total, 0),
+				natures: commun === 0 ? [] : [nature(20, 'Buvette', commun, 0)],
+				sousActions: sous.map(([id, libelle, m]) => ({
+					actionId: id,
+					libelle,
+					...t(m, 0),
+					natures: [nature(20, 'Buvette', m, 0)]
+				}))
+			};
+		};
+		const actions = [
+			{ id: 30, libelle: 'Jeux', groupeId: 1, parentId: null },
+			{ id: 31, libelle: 'Jeux, février', groupeId: 1, parentId: 30 },
+			{ id: 32, libelle: 'Jeux, mai', groupeId: 1, parentId: 30 }
+		];
+		const cetteAnnee = etat(2, [
+			groupe(1, 'Évènements', [jeux([[31, 'Jeux, février', 50_00]], 10_00)])
+		]);
+		const comparer = (avant: NoeudAction[], a = actions) =>
+			comparerResultats(
+				cetteAnnee,
+				[{ exercice: exercice(1, 2025), resultat: etat(1, [groupe(1, 'Évènements', avant)]) }],
+				a
+			);
+		const lire = (r: ReturnType<typeof comparer>) =>
+			aplatir(r.noeuds, new Set(['g1', 'a30'])).map((x) => [
+				x.niveau,
+				x.libelle,
+				x.absent ? null : x.resultat,
+				x.comparaisons?.[0]
+			]);
+
+		it('l’Action se compare, même si ses éditions changent', () => {
+			expect(lire(comparer([jeux([[32, 'Jeux, mai', 70_00]], 0)]))).toEqual([
+				[1, 'Évènements', 60_00, 70_00],
+				[2, 'Jeux', 60_00, 70_00],
+				[3, 'Jeux, février', 50_00, null],
+				[3, 'Jeux, mai', null, 70_00],
+				[3, 'Commun', 10_00, null]
+			]);
+		});
+
+		it('une Action de l’an passé, devenue sous-action, se compare sous son Action', () => {
+			const avant = [
+				action(31, 'Février', [nature(20, 'Buvette', 40_00, 0)]),
+				action(30, 'Jeux', [nature(20, 'Buvette', 5_00, 0)])
+			];
+			expect(lire(comparer(avant))).toEqual([
+				[1, 'Évènements', 60_00, 45_00],
+				[2, 'Jeux', 60_00, 45_00],
+				[3, 'Jeux, février', 50_00, 40_00],
+				[3, 'Commun', 10_00, 5_00]
+			]);
+		});
+
+		it('sans Ligne cette année, l’édition passée rejoint quand même son Action', () => {
+			const r = comparer([action(32, 'Mai', [nature(20, 'Buvette', 40_00, 0)])]);
+			expect(lire(r)[1]).toEqual([2, 'Jeux', 60_00, 40_00]);
+			expect(lire(r).map((x) => x[1])).toContain('Mai');
+		});
+
+		it('sans aucune Ligne cette année, l’Action garde son Groupe, pas celui d’une édition', () => {
+			const r = comparerResultats(
+				etat(2, []),
+				[
+					{
+						exercice: exercice(1, 2025),
+						resultat: etat(1, [
+							groupe(4, 'Ventes', [action(31, 'Février', [nature(20, 'Buvette', 40_00, 0)])]),
+							groupe(1, 'Évènements', [action(30, 'Jeux', [nature(20, 'Buvette', 5_00, 0)])])
+						])
+					}
+				],
+				actions
+			);
+			const parGroupe = r.noeuds.map((n) => [n.libelle, n.enfants.map((x) => x.comparaisons)]);
+			expect(parGroupe).toEqual([
+				['Ventes', []],
+				['Évènements', [[45_00]]]
+			]);
 		});
 	});
 

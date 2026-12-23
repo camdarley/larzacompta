@@ -1,3 +1,4 @@
+import { listeActions } from '#lib/domaine/parametrage.ts';
 import { application } from '#lib/server/composition.ts';
 import { accesRequis, exiger } from '#lib/server/http.ts';
 import { filtresDepuisUrl } from './filtres.ts';
@@ -21,6 +22,6 @@ export async function load({ locals, url, parent }) {
 		vide: sansFiltre && resultats.total === 0,
 		comptes: contexte.comptes.map(({ id, libelle }) => ({ id, libelle })),
 		natures: contexte.natures.map(({ id, libelle }) => ({ id, libelle })),
-		actions: contexte.actions.map(({ id, libelle }) => ({ id, libelle }))
+		actions: listeActions(contexte.actions)
 	};
 }

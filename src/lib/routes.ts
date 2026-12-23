@@ -53,6 +53,7 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/(app)/etats/tresorerie': 'consulter',
 	'/(app)/etats/document-ag': 'consulter',
 	'/(app)/etats/document-ag/pdf': 'consulter',
+	'/(app)/etats/balance': 'consulter',
 	'/(app)/etats/export': 'consulter',
 	'/(app)/budget': 'saisir',
 	'/(app)/pieces': 'consulter',

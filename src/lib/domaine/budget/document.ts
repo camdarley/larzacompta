@@ -1,7 +1,7 @@
 /** Modèle du Budget, déjà calculé : le rendu PDF ou XLSX n'additionne rien (AD-18). */
 import type { Cellule, ModeleDocument, RangeeDocument } from '../etats/documents.ts';
 import type { Exercice } from '../exercices.ts';
-import { formaterPourcentage, type EcartBudget, type VueBudget } from './index.ts';
+import { formaterPourcentage, type BlocBudget, type EcartBudget, type VueBudget } from './index.ts';
 
 const pourcent = (e: EcartBudget): Cellule =>
 	e.pourcentage === null ? null : formaterPourcentage(e.pourcentage);
@@ -19,14 +19,19 @@ function cellules(libelle: string, e: EcartBudget, signe: boolean): Cellule[] {
 
 const SENS = { recette: 'recette', depense: 'dépense' } as const;
 
-export function modeleBudget(v: VueBudget, e: Exercice, association: string): ModeleDocument {
-	const rangees: RangeeDocument[] = v.blocs.flatMap((b) => [
-		{ cellules: cellules(b.libelle, b, true), niveau: 0, fort: true },
+function rangeesBloc(b: BlocBudget, niveau: number): RangeeDocument[] {
+	return [
+		{ cellules: cellules(b.libelle, b, true), niveau, fort: niveau === 0 },
+		...b.sousBlocs.flatMap((s) => rangeesBloc(s, niveau + 1)),
 		...b.rangees.map((r) => ({
 			cellules: cellules(`${r.libelle}, ${SENS[r.sens]}`, r, false),
-			niveau: 1
+			niveau: niveau + 1
 		}))
-	]);
+	];
+}
+
+export function modeleBudget(v: VueBudget, e: Exercice, association: string): ModeleDocument {
+	const rangees = v.blocs.flatMap((b) => rangeesBloc(b, 0));
 	const { recettes, depenses, resultat } = v.totaux;
 	return {
 		titre: 'Budget',

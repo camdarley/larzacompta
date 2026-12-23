@@ -26,6 +26,7 @@ type CompteBrut = {
 	reserve: number;
 	ordre: number;
 	actif: number;
+	numero: string | null;
 };
 type NatureBrute = {
 	id: number;
@@ -34,6 +35,8 @@ type NatureBrute = {
 	neutre: number;
 	code_systeme: CodeSysteme | null;
 	actif: number;
+	numero_depense: string | null;
+	numero_recette: string | null;
 };
 type ActionBrute = {
 	id: number;
@@ -41,6 +44,7 @@ type ActionBrute = {
 	groupe_id: number;
 	avec_caisse: number;
 	actif: number;
+	parent_id: number | null;
 };
 type AncreBrute = { compte_id: number; exercice_id: number; solde_centimes: number };
 
@@ -50,7 +54,8 @@ const versCompte = (c: CompteBrut): Compte => ({
 	type: c.type,
 	reserve: c.reserve === 1,
 	ordre: c.ordre,
-	actif: c.actif === 1
+	actif: c.actif === 1,
+	numero: c.numero
 });
 
 const versNature = (n: NatureBrute): Nature => ({
@@ -59,7 +64,9 @@ const versNature = (n: NatureBrute): Nature => ({
 	groupeId: n.groupe_id,
 	neutre: n.neutre === 1,
 	codeSysteme: n.code_systeme,
-	actif: n.actif === 1
+	actif: n.actif === 1,
+	numeroDepense: n.numero_depense,
+	numeroRecette: n.numero_recette
 });
 
 const versAction = (a: ActionBrute): Action => ({
@@ -67,7 +74,8 @@ const versAction = (a: ActionBrute): Action => ({
 	libelle: a.libelle,
 	groupeId: a.groupe_id,
 	avecCaisse: a.avec_caisse === 1,
-	actif: a.actif === 1
+	actif: a.actif === 1,
+	parentId: a.parent_id
 });
 
 const versAncre = (a: AncreBrute): Ancre => ({
@@ -91,11 +99,13 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		comptes: base.prepare('SELECT * FROM compte ORDER BY ordre, id'),
 		creerCompte: base.prepare(
-			'INSERT INTO compte (libelle, type, ordre, reserve) VALUES (@libelle, @type, @ordre, @reserve)'
+			`INSERT INTO compte (libelle, type, ordre, reserve, numero)
+			 VALUES (@libelle, @type, @ordre, @reserve, @numero)`
 		),
 		modifierCompte: base.prepare(
 			'UPDATE compte SET libelle = ?, type = ?, reserve = COALESCE(?, reserve) WHERE id = ?'
 		),
+		numeroCompte: base.prepare('UPDATE compte SET numero = ? WHERE id = ?'),
 		ordreCompte: base.prepare('UPDATE compte SET ordre = ? WHERE id = ?'),
 		actifCompte: base.prepare('UPDATE compte SET actif = ? WHERE id = ?'),
 		supprimerCompte: base.prepare('DELETE FROM compte WHERE id = ?'),
@@ -124,11 +134,14 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		natures: base.prepare('SELECT * FROM nature ORDER BY libelle COLLATE NOCASE'),
 		creerNature: base.prepare(`
-			INSERT INTO nature (libelle, groupe_id, neutre, code_systeme)
-			VALUES (@libelle, @groupeId, @neutre, @codeSysteme)
+			INSERT INTO nature (libelle, groupe_id, neutre, code_systeme, numero_depense, numero_recette)
+			VALUES (@libelle, @groupeId, @neutre, @codeSysteme, @numeroDepense, @numeroRecette)
 		`),
 		modifierNature: base.prepare(
 			'UPDATE nature SET libelle = ?, groupe_id = ?, neutre = ? WHERE id = ?'
+		),
+		numeroNature: base.prepare(
+			'UPDATE nature SET numero_depense = ?, numero_recette = ? WHERE id = ?'
 		),
 		actifNature: base.prepare('UPDATE nature SET actif = ? WHERE id = ?'),
 		supprimerNature: base.prepare('DELETE FROM nature WHERE id = ?'),
@@ -136,17 +149,23 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		actions: base.prepare('SELECT * FROM action ORDER BY libelle COLLATE NOCASE'),
 		creerAction: base.prepare(`
-			INSERT INTO action (libelle, groupe_id, avec_caisse) VALUES (@libelle, @groupeId, @avecCaisse)
+			INSERT INTO action (libelle, groupe_id, avec_caisse, parent_id)
+			VALUES (@libelle, @groupeId, @avecCaisse, @parentId)
 		`),
 		modifierAction: base.prepare(
 			'UPDATE action SET libelle = ?, groupe_id = ?, avec_caisse = ? WHERE id = ?'
 		),
+		rattacherAction: base.prepare('UPDATE action SET parent_id = ? WHERE id = ?'),
 		actifAction: base.prepare('UPDATE action SET actif = ? WHERE id = ?'),
 		supprimerAction: base.prepare('DELETE FROM action WHERE id = ?'),
 		actionUtilisee: base
 			.prepare(
 				`SELECT EXISTS (SELECT 1 FROM ligne WHERE action_id = @id)
-				     OR EXISTS (SELECT 1 FROM creance_dette WHERE action_id = @id)`
+				     OR EXISTS (SELECT 1 FROM creance_dette WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM session_caisse WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM facture WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM budget_ligne WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM action WHERE parent_id = @id)`
 			)
 			.pluck(),
 
@@ -176,9 +195,13 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		comptes: () => (r.comptes.all() as CompteBrut[]).map(versCompte),
 		creerCompte: (c) =>
-			Number(r.creerCompte.run({ ...c, reserve: c.reserve ? 1 : 0 }).lastInsertRowid),
+			Number(
+				r.creerCompte.run({ ...c, reserve: c.reserve ? 1 : 0, numero: c.numero ?? null })
+					.lastInsertRowid
+			),
 		modifierCompte: (id, c) =>
 			void r.modifierCompte.run(c.libelle, c.type, c.reserve === undefined ? null : +c.reserve, id),
+		numeroterCompte: (id, numero) => void r.numeroCompte.run(numero, id),
 		definirOrdreCompte: (id, ordre) => void r.ordreCompte.run(ordre, id),
 		activerCompte: (id, actif) => void r.actifCompte.run(actif ? 1 : 0, id),
 		supprimerCompte: (id) => void r.supprimerCompte.run(id),
@@ -193,18 +216,35 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		natures: () => (r.natures.all() as NatureBrute[]).map(versNature),
 		creerNature: (n) =>
-			Number(r.creerNature.run({ ...n, neutre: n.neutre ? 1 : 0 }).lastInsertRowid),
+			Number(
+				r.creerNature.run({
+					...n,
+					neutre: n.neutre ? 1 : 0,
+					numeroDepense: n.numeroDepense ?? null,
+					numeroRecette: n.numeroRecette ?? null
+				}).lastInsertRowid
+			),
 		modifierNature: (id, n) =>
 			void r.modifierNature.run(n.libelle, n.groupeId, n.neutre ? 1 : 0, id),
+		numeroterNature: (id, n) => void r.numeroNature.run(n.depense, n.recette, id),
 		activerNature: (id, actif) => void r.actifNature.run(actif ? 1 : 0, id),
 		supprimerNature: (id) => void r.supprimerNature.run(id),
 		natureUtilisee: (id) => r.natureUtilisee.get(id) === 1,
 
 		actions: () => (r.actions.all() as ActionBrute[]).map(versAction),
 		creerAction: (a) =>
-			Number(r.creerAction.run({ ...a, avecCaisse: a.avecCaisse ? 1 : 0 }).lastInsertRowid),
-		modifierAction: (id, a) =>
-			void r.modifierAction.run(a.libelle, a.groupeId, a.avecCaisse ? 1 : 0, id),
+			Number(
+				r.creerAction.run({
+					libelle: a.libelle,
+					groupeId: a.groupeId,
+					avecCaisse: a.avecCaisse ? 1 : 0,
+					parentId: a.parentId ?? null
+				}).lastInsertRowid
+			),
+		modifierAction: (id, a) => {
+			r.modifierAction.run(a.libelle, a.groupeId, a.avecCaisse ? 1 : 0, id);
+			if (a.parentId !== undefined) r.rattacherAction.run(a.parentId, id);
+		},
 		activerAction: (id, actif) => void r.actifAction.run(actif ? 1 : 0, id),
 		supprimerAction: (id) => void r.supprimerAction.run(id),
 		actionUtilisee: (id) => r.actionUtilisee.get({ id }) === 1,

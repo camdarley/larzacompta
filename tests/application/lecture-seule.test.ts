@@ -24,6 +24,7 @@ const LECTURES = [
 	'etats.action',
 	'etats.actions',
 	'etats.anciennes',
+	'etats.balance',
 	'etats.compteBanque',
 	'etats.compteDeResultat',
 	'etats.comptesBanque',

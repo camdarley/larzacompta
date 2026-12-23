@@ -16,6 +16,7 @@ import {
 	COMPTE_CHEQUES,
 	comptesTenus,
 	deplacer,
+	controlerParent,
 	libelleDisponible,
 	libelleNatureDisponible,
 	prochainOrdre,
@@ -28,6 +29,13 @@ import {
 	type Nature,
 	type TypeCompte
 } from '#lib/domaine/parametrage.ts';
+import {
+	controlerNumero,
+	numerosProposes,
+	signature,
+	type NumeroPropose,
+	type UsageNumero
+} from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { AVANT_TOUT, reajusterEcartOuverture } from '../caisses/ecart.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -50,9 +58,19 @@ export type EntreeCompte = {
 	reserve?: boolean;
 	/** Solde de départ : au début d'un Exercice ouvert (E6). */
 	ancre?: { exerciceId: number; solde: Centimes };
+	/** Au plan de comptes. Absent : inchangé. */
+	numero?: string | null;
 };
-export type EntreeNature = { libelle: string; groupeId: number; neutre: boolean };
-export type EntreeAction = { libelle: string; groupeId: number; avecCaisse: boolean };
+export type EntreeNature = {
+	libelle: string;
+	groupeId: number;
+	neutre: boolean;
+	numeroDepense?: string | null;
+	numeroRecette?: string | null;
+};
+/** Les propositions lues à l'écran, par leur `signature` : une ou plusieurs. */
+export type EntreeConfirmation = readonly string[];
+export type EntreeAction = Pick<Action, 'libelle' | 'groupeId' | 'avecCaisse' | 'parentId'>;
 export type SelectionListeType = { groupes: string[]; natures: string[]; actions: string[] };
 
 /**
@@ -69,7 +87,14 @@ function assurerSocle(o: Outils) {
 		depot.groupes().find((g) => g.libelle === GROUPE_SYSTEME)?.id ??
 		depot.creerGroupe({ libelle: GROUPE_SYSTEME, ordre: rangGroupe(GROUPE_SYSTEME) });
 	for (const n of manquantes) {
-		depot.creerNature({ libelle: n.libelle, groupeId, neutre: n.neutre, codeSysteme: n.code });
+		depot.creerNature({
+			libelle: n.libelle,
+			groupeId,
+			neutre: n.neutre,
+			codeSysteme: n.code,
+			numeroDepense: n.numeroDepense,
+			numeroRecette: n.numeroRecette
+		});
 	}
 }
 
@@ -131,6 +156,20 @@ function compte(n: number, nom: string) {
 	return `${n} ${nom}${n > 1 ? 's' : ''}`;
 }
 
+/** Les numéros retenus, ceux d'avant s'ils ne sont pas envoyés. Chacun dans la classe de la Nature (N1). */
+function numerosDe(
+	e: Pick<EntreeNature, 'neutre' | 'numeroDepense' | 'numeroRecette'>,
+	avant?: Nature
+): Resultat<{ depense: string | null; recette: string | null }> {
+	const usage: UsageNumero = e.neutre ? 'neutre' : 'resultat';
+	const voulu = (cle: 'numeroDepense' | 'numeroRecette') =>
+		controlerNumero(e[cle] === undefined ? (avant?.[cle] ?? null) : e[cle], usage, cle);
+	const depense = voulu('numeroDepense');
+	if (!depense.ok) return depense;
+	const recette = voulu('numeroRecette');
+	return recette.ok ? succes({ depense: depense.valeur, recette: recette.valeur }) : recette;
+}
+
 function trouver<T extends { id: number }>(liste: readonly T[], id: number): Resultat<T> {
 	const e = liste.find((x) => x.id === id);
 	return e ? succes(e) : echec('element_introuvable');
@@ -174,18 +213,21 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			const comptes = o.depots.parametrage.comptes();
 			const libre = libelleDisponible(e.libelle, comptes);
 			if (!libre.ok) return libre;
+			const numero = controlerNumero(e.numero ?? null, 'compte', 'numero');
+			if (!numero.ok) return numero;
 			const id = o.depots.parametrage.creerCompte({
 				libelle: e.libelle,
 				type: e.type,
 				ordre: prochainOrdre(comptesTenus(comptes)),
-				reserve: e.type === 'caisse' && e.reserve === true
+				reserve: e.type === 'caisse' && e.reserve === true,
+				numero: numero.valeur
 			});
 			o.noter({
 				evenement: 'compte.cree',
 				entiteType: 'compte',
 				entiteId: id,
 				resume: `a créé le Compte ${e.libelle}.`,
-				apres: { libelle: e.libelle, type: e.type }
+				apres: { libelle: e.libelle, type: e.type, numero: numero.valeur }
 			});
 			if (e.ancre) {
 				const compte = { id, libelle: e.libelle };
@@ -205,6 +247,12 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!compte.ok) return compte;
 			const libre = libelleDisponible(e.libelle, comptes, id);
 			if (!libre.ok) return libre;
+			const numero = controlerNumero(
+				e.numero === undefined ? (compte.valeur.numero ?? null) : e.numero,
+				'compte',
+				'numero'
+			);
+			if (!numero.ok) return numero;
 			// Le type d'un Compte qui porte des mouvements ne change plus.
 			const type = o.depots.parametrage.compteUtilise(id) ? compte.valeur.type : e.type;
 			const sessions = o.depots.operations.journal().sessions;
@@ -213,6 +261,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				type === 'caisse' &&
 				(sessions.some((s) => s.compteId === id) ? false : (e.reserve ?? compte.valeur.reserve));
 			o.depots.parametrage.modifierCompte(id, { libelle: e.libelle, type, reserve });
+			o.depots.parametrage.numeroterCompte(id, numero.valeur);
 			o.noter({
 				evenement: 'compte.modifie',
 				entiteType: 'compte',
@@ -222,7 +271,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 						? `a modifié le Compte ${e.libelle}.`
 						: `a renommé le Compte ${compte.valeur.libelle} en ${e.libelle}.`,
 				avant: compte.valeur,
-				apres: { libelle: e.libelle, type, reserve }
+				apres: { libelle: e.libelle, type, reserve, numero: numero.valeur }
 			});
 			if (e.ancre) {
 				const exercices = o.depots.exercices.lister();
@@ -381,6 +430,8 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
+			const numeros = numerosDe(e);
+			if (!numeros.ok) return numeros;
 			const id = o.depots.parametrage.creerNature({ ...e, codeSysteme: null });
 			o.noter({
 				evenement: 'nature.creee',
@@ -404,7 +455,10 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!libre.ok) return libre;
 			const groupe = controlerGroupe(o, e.groupeId);
 			if (!groupe.ok) return groupe;
+			const numeros = numerosDe(e, nature.valeur);
+			if (!numeros.ok) return numeros;
 			o.depots.parametrage.modifierNature(id, e);
+			o.depots.parametrage.numeroterNature(id, numeros.valeur);
 			o.noter({
 				evenement: 'nature.modifiee',
 				entiteType: 'nature',
@@ -414,7 +468,11 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 						? `a modifié la Nature ${e.libelle}.`
 						: `a renommé la Nature ${nature.valeur.libelle} en ${e.libelle}.`,
 				avant: nature.valeur,
-				apres: e
+				apres: {
+					...e,
+					numeroDepense: numeros.valeur.depense,
+					numeroRecette: numeros.valeur.recette
+				}
 			});
 			return succes(true);
 		}
@@ -455,62 +513,169 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
-	const casCreerAction: CasUsage<EntreeAction, number> = {
+	const proposesDe = (d: Outils['depots']['parametrage']) =>
+		numerosProposes(d.natures(), comptesTenus(d.comptes()));
+
+	/** Rien ne se numérote sans ce geste : une proposition reste une proposition. */
+	const casConfirmerNumeros: CasUsage<EntreeConfirmation, number> = {
 		droit: 'parametrer',
 		faire(o, e) {
-			const libre = libelleDisponible(e.libelle, o.depots.parametrage.actions());
-			if (!libre.ok) return libre;
-			const groupe = controlerGroupe(o, e.groupeId);
-			if (!groupe.ok) return groupe;
+			const retenus = proposesDe(o.depots.parametrage).filter((x) => e.includes(signature(x)));
+			const [seul] = retenus;
+			// Renommée ou numérotée entre-temps : on n'écrit pas ce que personne n'a lu.
+			if (seul === undefined || retenus.length !== new Set(e).size) {
+				return echec('propositions_changees');
+			}
+			for (const x of retenus) {
+				if (x.type === 'nature') o.depots.parametrage.numeroterNature(x.id, x.numeros);
+				else o.depots.parametrage.numeroterCompte(x.id, x.numero);
+			}
+			const natures = retenus.filter((x) => x.type === 'nature').length;
+			const enTout = [
+				...(natures > 0 ? [compte(natures, 'Nature')] : []),
+				...(retenus.length > natures ? [compte(retenus.length - natures, 'Compte')] : [])
+			];
+			o.noter({
+				evenement: 'numeros.confirmes',
+				entiteType: retenus.length === 1 ? seul.type : 'association',
+				entiteId: retenus.length === 1 ? seul.id : 1,
+				resume:
+					retenus.length === 1
+						? `a confirmé le numéro proposé pour ${seul.libelle}.`
+						: `a confirmé les numéros proposés pour ${enTout.join(' et ')}.`,
+				apres: retenus
+			});
+			return succes(retenus.length);
+		}
+	};
+
+	/** Une sous-action prend le Groupe de son Action (N2). « Kermesse, » seul n'est pas un nom. */
+	function lireAction(
+		o: Outils,
+		e: EntreeAction,
+		avant?: Action
+	): Resultat<{ e: EntreeAction; parent: Action | null }> {
+		const actions = o.depots.parametrage.actions();
+		const parentId = e.parentId === undefined ? (avant?.parentId ?? null) : e.parentId;
+		const parent = parentId === null ? null : controlerParent(actions, parentId, avant?.id);
+		if (parent !== null && !parent.ok) return parent;
+		const libelle = parent === null ? e.libelle : e.libelle.replace(/[\s,]+$/, '');
+		if (parent !== null && ['', parent.valeur.libelle].includes(libelle)) {
+			return echec('sous_action_sans_nom', { champ: 'libelle' });
+		}
+		const libre = libelleDisponible(libelle, actions, avant?.id);
+		if (!libre.ok) return libre;
+		const groupe = controlerGroupe(o, parent?.valeur.groupeId ?? e.groupeId);
+		if (!groupe.ok) return groupe;
+		return succes({
+			e: { ...e, libelle, parentId, groupeId: parent?.valeur.groupeId ?? e.groupeId },
+			parent: parent?.valeur ?? null
+		});
+	}
+
+	const casCreerAction: CasUsage<EntreeAction, number> = {
+		droit: 'parametrer',
+		faire(o, entree) {
+			const lue = lireAction(o, entree);
+			if (!lue.ok) return lue;
+			const { e, parent } = lue.valeur;
 			const id = o.depots.parametrage.creerAction(e);
 			o.noter({
 				evenement: 'action.creee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a créé l’Action ${e.libelle}.`,
+				resume: parent
+					? `a créé la sous-action ${e.libelle}, dans l’Action ${parent.libelle}.`
+					: `a créé l’Action ${e.libelle}.`,
 				apres: e
 			});
 			return succes(id);
 		}
 	};
 
+	function resumeModification(avant: Action, e: EntreeAction, parent: Action | null) {
+		if ((avant.parentId ?? null) !== (parent?.id ?? null)) {
+			const nomme = avant.libelle === e.libelle ? '' : `, renommée depuis ${avant.libelle}`;
+			return parent
+				? `a rangé ${e.libelle}${nomme} dans l’Action ${parent.libelle}, comme sous-action.`
+				: `a fait de la sous-action ${e.libelle} une Action à part entière${nomme}.`;
+		}
+		const nom = parent ? 'la sous-action' : 'l’Action';
+		return avant.libelle === e.libelle
+			? `a modifié ${nom} ${e.libelle}.`
+			: `a renommé ${nom} ${avant.libelle} en ${e.libelle}.`;
+	}
+
 	const casModifierAction: CasUsage<EntreeAction & { id: number }, true> = {
 		droit: 'parametrer',
-		faire(o, { id, ...e }) {
+		faire(o, { id, ...entree }) {
 			const actions = o.depots.parametrage.actions();
 			const action = trouver(actions, id);
 			if (!action.ok) return action;
-			const libre = libelleDisponible(e.libelle, actions, id);
-			if (!libre.ok) return libre;
-			const groupe = controlerGroupe(o, e.groupeId);
-			if (!groupe.ok) return groupe;
+			const lue = lireAction(o, entree, action.valeur);
+			if (!lue.ok) return lue;
+			const { e, parent } = lue.valeur;
 			o.depots.parametrage.modifierAction(id, e);
+			// Le Groupe suit, et le début du nom s'il répétait celui de l'Action.
+			const debut = `${action.valeur.libelle}, `;
+			const suivies = actions
+				.filter((a) => a.parentId === id)
+				.map((s) => {
+					const libelle = s.libelle.startsWith(debut)
+						? `${e.libelle}, ${s.libelle.slice(debut.length)}`
+						: s.libelle;
+					const libre = libelleDisponible(libelle, actions, s.id).ok;
+					return {
+						avant: s,
+						apres: { ...s, groupeId: e.groupeId, libelle: libre ? libelle : s.libelle }
+					};
+				})
+				.filter(
+					({ avant, apres }) => avant.groupeId !== apres.groupeId || avant.libelle !== apres.libelle
+				);
+			for (const s of suivies) o.depots.parametrage.modifierAction(s.avant.id, s.apres);
 			o.noter({
 				evenement: 'action.modifiee',
 				entiteType: 'action',
 				entiteId: id,
-				resume:
-					action.valeur.libelle === e.libelle
-						? `a modifié l’Action ${e.libelle}.`
-						: `a renommé l’Action ${action.valeur.libelle} en ${e.libelle}.`,
-				avant: action.valeur,
-				apres: e
+				resume: resumeModification(action.valeur, e, parent),
+				avant: {
+					...action.valeur,
+					...(suivies.length > 0 ? { sousActions: suivies.map((s) => s.avant) } : {})
+				},
+				apres: { ...e, ...(suivies.length > 0 ? { sousActions: suivies.map((s) => s.apres) } : {}) }
 			});
 			return succes(true);
 		}
 	};
 
+	/** N3 : une sous-action ne sert pas sans son Action, dans un sens comme dans l'autre. */
 	const casActiverAction: CasUsage<{ id: number; actif: boolean }, true> = {
 		droit: 'parametrer',
 		faire(o, { id, actif }) {
-			const action = trouver(o.depots.parametrage.actions(), id);
+			const actions = o.depots.parametrage.actions();
+			const action = trouver(actions, id);
 			if (!action.ok) return action;
-			o.depots.parametrage.activerAction(id, actif);
+			const a = action.valeur;
+			const liees = actif
+				? actions.filter((x) => x.id === a.parentId && !x.actif)
+				: actions.filter((x) => x.parentId === id && x.actif);
+			for (const x of [a, ...liees]) o.depots.parametrage.activerAction(x.id, actif);
+			const nom = a.parentId == null ? 'l’Action' : 'la sous-action';
+			const suite =
+				liees.length === 0
+					? ''
+					: actif
+						? `, et l’Action ${liees[0]?.libelle}`
+						: ` et ${liees.length === 1 ? 'sa sous-action' : `ses ${liees.length} sous-actions`}`;
 			o.noter({
 				evenement: actif ? 'action.reactivee' : 'action.desactivee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a ${actif ? 'réactivé' : 'désactivé'} l’Action ${action.valeur.libelle}.`
+				resume: `a ${actif ? 'réactivé' : 'désactivé'} ${nom} ${a.libelle}${suite}.`,
+				...(liees.length > 0
+					? { apres: { liees: liees.map(({ id, libelle }) => ({ id, libelle })) } }
+					: {})
 			});
 			return succes(true);
 		}
@@ -527,7 +692,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				evenement: 'action.supprimee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a supprimé l’Action ${action.valeur.libelle}.`
+				resume: `a supprimé ${action.valeur.parentId == null ? 'l’Action' : 'la sous-action'} ${action.valeur.libelle}.`
 			});
 			return succes(true);
 		}
@@ -692,6 +857,12 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		activerNature: (ctx: Ctx, id: number, actif: boolean) =>
 			executer(casActiverNature, ctx, { id, actif }),
 		supprimerNature: (ctx: Ctx, id: number) => executer(casSupprimerNature, ctx, id),
+
+		/** Natures et Comptes sans numéro, avec celui que l'outil propose (FR-44). */
+		numerosProposes(ctx: Ctx): Resultat<NumeroPropose[]> {
+			return lire(ctx, 'parametrer', () => proposesDe(depot));
+		},
+		confirmerNumeros: (ctx: Ctx, e: EntreeConfirmation) => executer(casConfirmerNumeros, ctx, e),
 
 		actions(ctx: Ctx): Resultat<ActionVue[]> {
 			return lire(ctx, 'parametrer', () =>

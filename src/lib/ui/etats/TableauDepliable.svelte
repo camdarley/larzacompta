@@ -34,6 +34,8 @@
 		hrefAction?: (id: number) => string;
 		/** Une colonne de Résultat par Exercice comparé, sur ordinateur seulement (FR-34). */
 		colonnesComparees?: readonly { exerciceId: number; libelle: string }[];
+		/** Noms des colonnes, quand elles ne disent ni recettes ni dépenses. */
+		titres?: { libelle: string; gauche: string; droite: string; solde: string };
 	};
 
 	let {
@@ -43,7 +45,8 @@
 		nomExercice = () => '',
 		reduit = false,
 		hrefAction,
-		colonnesComparees = []
+		colonnesComparees = [],
+		titres = { libelle: 'Libellé', gauche: 'Recettes', droite: 'Dépenses', solde: 'Résultat' }
 	}: Props = $props();
 
 	const ouvertes = $derived(lireOuvertes(page.url.searchParams.get('ouvert')));
@@ -90,7 +93,11 @@
 				if (r.deplie) deplier(r);
 				else focaliser(r.parent ?? undefined);
 			},
-			Enter: () => activer(r, tr as HTMLElement),
+			// Entrée suit l'adresse de la rangée, Espace la déplie.
+			Enter: () =>
+				r.href === undefined
+					? activer(r, tr as HTMLElement)
+					: tr?.querySelector<HTMLElement>('a.agir')?.click(),
 			' ': () => activer(r, tr as HTMLElement)
 		};
 		const action = faire[e.key];
@@ -114,7 +121,9 @@
 	}
 
 	const montant = (r: Rangee, c: Centimes) =>
-		r.absent || (c === 0 && (r.type === 'nature' || r.type === 'ligne')) ? '' : formaterMontant(c);
+		r.absent || (c === 0 && (r.type === 'compte' || r.type === 'nature' || r.type === 'ligne'))
+			? ''
+			: formaterMontant(c);
 
 	/** La Pièce regardée vit dans l'URL : recharger rouvre la même visionneuse. */
 	function piecesDe(liste: readonly Noeud[]): PieceJ[] {
@@ -140,10 +149,10 @@
 		<thead>
 			<!-- svelte-ignore a11y_no_redundant_roles -->
 			<tr role="row">
-				<th role="columnheader" scope="col">Libellé</th>
-				<th role="columnheader" scope="col" class="droite col-detail">Recettes</th>
-				<th role="columnheader" scope="col" class="droite col-detail">Dépenses</th>
-				<th role="columnheader" scope="col" class="droite">Résultat</th>
+				<th role="columnheader" scope="col">{titres.libelle}</th>
+				<th role="columnheader" scope="col" class="droite col-detail">{titres.gauche}</th>
+				<th role="columnheader" scope="col" class="droite col-detail">{titres.droite}</th>
+				<th role="columnheader" scope="col" class="droite">{titres.solde}</th>
 				{#each colonnesComparees as c (c.exerciceId)}
 					<th role="columnheader" scope="col" class="droite col-comparee">
 						<span class="visuellement-cache">Résultat</span>
@@ -223,15 +232,20 @@
 								{/if}
 							{:else if r.actionId !== undefined && hrefAction}
 								<a class="nom" href={hrefAction(r.actionId)} tabindex="-1">{r.libelle}</a>
+							{:else if r.href !== undefined}
+								<a class="nom agir" href={r.href} tabindex="-1">{r.libelle}</a>
 							{:else}
+								{#if r.numero !== undefined}<span class="numero">{r.numero}</span>{/if}
 								<span class="nom">{r.libelle}</span>
 							{/if}
 						</span>
 						<!-- Sur téléphone, Recettes et Dépenses passent sous le nom. -->
 						{#if r.type !== 'ligne' && (r.recettes !== 0 || r.depenses !== 0)}
 							<span class="detail-telephone t-caption" aria-hidden="true">
-								{#if r.recettes !== 0}<span>Recettes {formaterMontant(r.recettes)}</span>{/if}
-								{#if r.depenses !== 0}<span>Dépenses {formaterMontant(r.depenses)}</span>{/if}
+								{#if r.recettes !== 0}<span>{titres.gauche} {formaterMontant(r.recettes)}</span
+									>{/if}
+								{#if r.depenses !== 0}<span>{titres.droite} {formaterMontant(r.depenses)}</span
+									>{/if}
 							</span>
 						{/if}
 					</td>
@@ -357,6 +371,11 @@
 		font-weight: var(--typo-body-strong-graisse);
 	}
 
+	/* Un sous-total, plus discret que celui de l'Action. */
+	.sous-action .resultat {
+		font-weight: var(--typo-body-strong-graisse);
+	}
+
 	.niveau-2 .libelle {
 		padding-left: calc(var(--espace-3) + var(--espace-5));
 	}
@@ -367,6 +386,10 @@
 
 	.niveau-4 .libelle {
 		padding-left: calc(var(--espace-3) + 3 * var(--espace-5));
+	}
+
+	.niveau-5 .libelle {
+		padding-left: calc(var(--espace-3) + 4 * var(--espace-5));
 	}
 
 	.tete {
@@ -396,6 +419,17 @@
 		color: var(--ink);
 		text-decoration: none;
 		min-width: 0;
+	}
+
+	.numero {
+		min-width: 5ch;
+		color: var(--ink-muted);
+		font-variant-numeric: tabular-nums lining-nums;
+	}
+
+	a.agir {
+		color: var(--primary);
+		text-decoration: underline;
 	}
 
 	a.nom:hover {
@@ -502,6 +536,10 @@
 
 		.niveau-4 .libelle {
 			padding-left: calc(var(--espace-5) + var(--espace-3));
+		}
+
+		.niveau-5 .libelle {
+			padding-left: calc(var(--espace-5) + 2 * var(--espace-3));
 		}
 
 		.detail-telephone {

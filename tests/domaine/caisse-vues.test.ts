@@ -190,11 +190,11 @@ describe('vues de caisse', () => {
 			sessions: [session()],
 			comptages: [comptage(1, 'ouverture', 150_00), comptage(2, 'fin', 200_00, '17')]
 		});
-		expect(sessionsDeLAction(j, noms, 7, '2026-09-01', '2027-08-31')).toEqual([
+		expect(sessionsDeLAction(j, noms, [7], '2026-09-01', '2027-08-31')).toEqual([
 			{ id: 1, caisse: 'Caisse 2', date: JOUR, ouverte: true, recette: 50_00 }
 		]);
-		expect(sessionsDeLAction(j, noms, 7, '2027-09-01', '2028-08-31')).toEqual([]);
-		expect(sessionsDeLAction(j, noms, 8, '2026-09-01', '2027-08-31')).toEqual([]);
+		expect(sessionsDeLAction(j, noms, [7], '2027-09-01', '2028-08-31')).toEqual([]);
+		expect(sessionsDeLAction(j, noms, [8], '2026-09-01', '2027-08-31')).toEqual([]);
 	});
 
 	it('Mes caisses : aucun chiffre', () => {

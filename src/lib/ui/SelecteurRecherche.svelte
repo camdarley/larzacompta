@@ -1,5 +1,11 @@
 <script lang="ts" module>
-	export type OptionRecherche = { id: number; libelle: string; detail?: string };
+	export type OptionRecherche = {
+		id: number;
+		libelle: string;
+		detail?: string;
+		/** Nom qui la fait trouver aussi : l'Action d'une sous-action. */
+		motCle?: string;
+	};
 </script>
 
 <script lang="ts">
@@ -102,7 +108,9 @@
 	const choix = $derived.by((): Choix[] => {
 		const q = normaliser(saisie ?? '');
 		if (chercher) return distants.map((option) => ({ type: 'option', option }));
-		const filtrees = options.filter((o) => normaliser(o.libelle).includes(q));
+		const filtrees = options.filter((o) =>
+			[o.libelle, o.motCle ?? ''].some((t) => normaliser(t).includes(q))
+		);
 		const liste: Choix[] = (q === '' ? ordonner(filtrees) : filtrees).map((option) => ({
 			type: 'option',
 			option

@@ -229,6 +229,62 @@ describe('après la clôture', () => {
 		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
 	});
 
+	it('les numéros se figent avec le reste, sans toucher à l’empreinte', () => {
+		const { i, e } = anneeTerminee();
+		const natures = i.app.socle.depots.parametrage;
+		natures.numeroterNature(i.nature('Transport'), { depense: '624', recette: null });
+		valeur(cloturer(i, e.id));
+		const fige = JSON.parse(i.app.socle.depots.exercices.cloture(e.id)!.parametrageFigeJson);
+		expect(fige.natures.find((n: { id: number }) => n.id === i.nature('Transport'))).toMatchObject({
+			numeroDepense: '624',
+			numeroRecette: null
+		});
+		natures.numeroterNature(i.nature('Transport'), { depense: '6241', recette: null });
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+	});
+
+	it('la Balance d’un Exercice clos sans numéros prend ceux d’aujourd’hui, puis garde les siens', () => {
+		const { i, e } = anneeTerminee();
+		valeur(cloturer(i, e.id));
+		const clos = i.exercice(e.libelle);
+		const numeros = () =>
+			valeur(i.app.etats.balance(i.ctx(), clos)).noeuds.map((n) => n.numero ?? n.libelle);
+		expect(numeros()).toContain('À numéroter');
+		const depot = i.app.socle.depots.parametrage;
+		for (const n of depot.natures())
+			if (n.codeSysteme === null) depot.numeroterNature(n.id, { depense: '628', recette: '708' });
+		for (const x of depot.comptes()) depot.numeroterCompte(x.id, '514');
+		expect(numeros()).not.toContain('À numéroter');
+		expect(numeros()).toContain('514');
+		const { totaux } = valeur(i.app.etats.balance(i.ctx(), clos));
+		expect(totaux.debit).toBe(totaux.credit);
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+	});
+
+	it('ranger ou créer des sous-actions ensuite ne change ni l’empreinte ni l’état clos (FR-46)', () => {
+		const { i, e, suivant } = anneeTerminee();
+		valeur(cloturer(i, e.id));
+		const clos = i.exercice(e.libelle);
+		const lire = () => valeur(i.app.etats.compteDeResultat(i.ctx(), clos, null)).resultat;
+		const avant = lire();
+		const depot = i.app.socle.depots.parametrage;
+		const [a, b] = depot.actions();
+		valeur(i.app.parametrage.modifierAction(i.ctx(), { ...b!, parentId: a!.id }));
+		expect(lire()).toEqual(avant);
+		expect(valeur(i.app.etats.verifier(i.ctx()))).toEqual([]);
+		// Vue depuis l'année suivante, l'Action se compare en entier.
+		const r = valeur(i.app.etats.compteDeResultat(i.ctx(), suivant, e.libelle));
+		const racines = r.comparaison!.noeuds.flatMap((n) => n.enfants);
+		const somme = avant.groupes
+			.flatMap((g) => g.actions)
+			.filter((x) => [a!.id, b!.id].includes(x.actionId))
+			.reduce((t, x) => t + x.resultat, 0);
+		const parente = racines.find((n) => n.actionId === a!.id)!;
+		expect(parente.comparaisons).toEqual([somme]);
+		expect(parente.enfants.map((n) => n.actionId)).toContain(b!.id);
+		expect(racines.map((n) => n.actionId)).not.toContain(b!.id);
+	});
+
 	it('FR-2 : les soldes de départ et les restes suivants se recalculent, sans copie', () => {
 		const { i, suivant } = close();
 		const j = i.app.socle.depots.operations.journal();

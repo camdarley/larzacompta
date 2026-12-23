@@ -12,6 +12,7 @@ import { modeleBudget } from '#lib/domaine/budget/document.ts';
 import { compteDeResultat } from '#lib/domaine/etats/resultat.ts';
 import { exercicePrecedent, type Exercice } from '#lib/domaine/exercices.ts';
 import type { GrandJournal } from '#lib/domaine/journal.ts';
+import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { EntreeLigneBudget } from '#lib/schemas/budget.ts';
 import { parametrageDe } from '../etats/index.ts';
@@ -36,6 +37,9 @@ const actifs = (depots: DepotsBudget) => ({
 			.natures()
 			.filter((n) => n.actif && !n.neutre)
 			.map((n) => n.id)
+	),
+	parents: new Map(
+		depots.parametrage.actions().flatMap((a) => (a.parentId == null ? [] : [[a.id, a.parentId]]))
 	)
 });
 
@@ -109,7 +113,7 @@ export function creerBudget(socle: Socle, executer: Executer, lire: Lire) {
 				return {
 					lignes: depots.budget.lignes(e.id),
 					realise: realiseDeLExercice(depots, j, e),
-					parametrage: { groupes: p.groupes, actions: p.actions, natures: p.natures },
+					parametrage: { groupes: p.groupes, actions: p.actions, natures: sansNumero(p.natures) },
 					modifiable,
 					// Tout se prévoit, même ce qui n'a encore aucun mouvement.
 					vides: modifiable
@@ -134,10 +138,11 @@ export function creerBudget(socle: Socle, executer: Executer, lire: Lire) {
 		/** Page d'Action : le même calcul, réduit à cette Action. */
 		action(ctx: Ctx, e: Exercice, actionId: number) {
 			return lire(ctx, 'saisir', () => {
-				const bloc = vueDe(depots.operations.journal(), e).blocs.find(
+				const { blocs } = vueDe(depots.operations.journal(), e);
+				const bloc = [...blocs, ...blocs.flatMap((b) => b.sousBlocs)].find(
 					(b) => b.actionId === actionId
 				);
-				return bloc && bloc.rangees.some((r) => r.prevu !== null) ? bloc : null;
+				return bloc && bloc.prevu !== null ? bloc : null;
 			});
 		},
 

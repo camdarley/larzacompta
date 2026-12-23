@@ -292,7 +292,18 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 			euros('La Recette d’espèces de 297,90 € sera enregistrée pour la Kermesse.')
 		);
 		const nature = page.getByRole('dialog').getByLabel('Nature');
-		await expect(nature.locator('option:checked')).toHaveText('Recette d’espèces');
+		// Rien à reprendre : l'outil ne devine pas, et le dit si on valide sans choisir.
+		await expect(nature.locator('option:checked')).toHaveText('Choisir une Nature');
+		await expect(nature.locator('option', { hasText: 'Recette d’espèces' })).toHaveCount(0);
+		await page.getByRole('dialog').getByRole('button', { name: 'Clôturer la Session' }).click();
+		await expect(nature).toHaveAttribute('aria-invalid', 'true');
+		await expect(nature).toHaveAccessibleDescription(/Ce champ est à remplir/);
+		// Revenir oublie le refus.
+		await page.getByRole('dialog').getByRole('button', { name: 'Revenir' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Clôturer la Session' }).click();
+		await expect(nature).toBeFocused();
+		await expect(nature).not.toHaveAttribute('aria-invalid', 'true');
 		await expect(nature.locator('option', { hasText: 'Écart de caisse' })).toHaveCount(0);
 		await nature.selectOption({ label: 'Buvette' });
 		await ecran(page);
@@ -332,9 +343,21 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 		await page.getByRole('button', { name: 'Rouvrir' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Rouvrir' }).click();
 		await expect(page.getByRole('button', { name: 'Clôturer la Session' })).toBeVisible();
-		await page.goto('/sessions/1');
+		await page.goto('/sessions/1', { waitUntil: 'networkidle' });
 		await expect(page.getByRole('button', { name: 'Actions de la Session' })).toHaveCount(0);
-		await page.goto('/sessions/2');
+		// Trop ancienne pour se rouvrir : sa Nature se change quand même.
+		await page.getByRole('button', { name: 'Changer la Nature' }).click();
+		const nouvelle = page.getByRole('dialog').getByLabel('Nature');
+		await expect(nouvelle.locator('option:checked')).toHaveText('Buvette');
+		await nouvelle.selectOption({ label: 'Vente de gâteaux' });
+		await axeSansViolation(page);
+		await page.getByRole('dialog').getByRole('button', { name: 'Changer la Nature' }).click();
+		await expect(page.getByText('Nature : Vente de gâteaux')).toBeVisible();
+		await page.getByRole('link', { name: 'Voir l’Opération' }).click();
+		await expect(
+			page.getByRole('link', { name: 'Changer sa Nature dans la Session' })
+		).toHaveAttribute('href', '/sessions/1');
+		await page.goto('/sessions/2', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Clôturer la Session' }).click();
 		// La Nature de la clôture précédente revient.
 		await expect(

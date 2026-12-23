@@ -90,11 +90,12 @@ describe('somme payée d’avance', () => {
 		const j = i.app.socle.depots.operations.journal();
 		const p = parametrageCourant(i.app.socle.depots);
 		const t = csvLignes(j, p);
-		const compte = (op: number) => t.lignes.find((l) => l[0] === String(op))?.at(-1);
+		const compte = (op: number) => t.lignes.find((l) => l[0] === String(op))?.at(-2);
+		expect(t.entetes.at(-2)).toBe('Compte dans le résultat de');
 		expect(compte(id)).toBe('2027-2028');
 		for (const a of ['2026-2027', '2027-2028']) {
 			const total = t.lignes
-				.filter((l) => l.at(-1) === a)
+				.filter((l) => l.at(-2) === a)
 				.reduce((n, l) => n + Math.round(Number(l[3]!.replace(',', '.')) * 100), 0);
 			expect(total).toBe(resultat(a).resultat);
 		}

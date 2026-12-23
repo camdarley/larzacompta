@@ -55,7 +55,12 @@ export type ReferencesSaisie = {
 };
 
 /** Ce que l'Opération portait déjà : une référence inactive y reste permise (O11). */
-export type ExistantLignes = { natureIds: readonly number[]; actionIds: readonly number[] };
+export type ExistantLignes = {
+	natureIds: readonly number[];
+	actionIds: readonly number[];
+	/** Comptes gardés tels quels, même désactivés : seule l'analytique change. */
+	compteIds?: readonly number[];
+};
 
 const AUCUN: ExistantLignes = { natureIds: [], actionIds: [] };
 
@@ -163,7 +168,8 @@ function controlerReferences(
 	for (const c of b.cotes) {
 		const compte = r.comptes.find((x) => x.id === c.compteId);
 		if (compte === undefined) return echec('element_introuvable');
-		if (!compte.actif) return echec('compte_inactif', { champ: 'compteId' });
+		if (!compte.actif && !existant.compteIds?.includes(c.compteId))
+			return echec('compte_inactif', { champ: 'compteId' });
 	}
 	for (const [i, l] of b.lignes.entries()) {
 		const nature = r.natures.find((n) => n.id === l.natureId);

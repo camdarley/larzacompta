@@ -10,6 +10,7 @@ const ETATS: readonly (TypeEtat | 'budget')[] = [
 	'tresorerie',
 	'actions',
 	'action',
+	'balance',
 	'budget'
 ];
 

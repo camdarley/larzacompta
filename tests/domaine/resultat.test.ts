@@ -14,7 +14,8 @@ import { groupeDe } from '#lib/domaine/etats/soldes.ts';
 import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
 import type { GrandJournal, OperationJ } from '#lib/domaine/journal.ts';
 import { centimes } from '#lib/domaine/montant.ts';
-import { CCP, E2025, E2026, journal, LIVRET, operationJ, REPERE } from './aides/journal.ts';
+import { E2025, E2026, journal, operationJ } from './aides/journal.ts';
+import { journaux } from './aides/generes.ts';
 
 const c = centimes;
 
@@ -292,92 +293,7 @@ describe('etatTresorerie', () => {
 	});
 });
 
-/** Journal généré : formes réelles, y compris réductions, neutres, rattachements et transits. */
-const arbitraireOperation = fc.record({
-	jour: fc.integer({ min: 0, max: 700 }),
-	montant: fc.integer({ min: -500_000, max: 500_000 }).filter((m) => m !== 0),
-	nature: fc.constantFrom(1, 2, 3),
-	action: fc.constantFrom(null, 1, 2),
-	reduction: fc.boolean(),
-	anterieure: fc.boolean(),
-	avance: fc.boolean(),
-	compte: fc.constantFrom(1, 2),
-	interne: fc.boolean(),
-	ecart: fc.integer({ min: 0, max: 30 })
-});
-
-function dateDe(jour: number): string {
-	const t = Date.UTC(2025, 8, 1) + jour * 86_400_000;
-	return new Date(t).toISOString().slice(0, 10);
-}
-
-type OperationGeneree = typeof arbitraireOperation extends fc.Arbitrary<infer T> ? T : never;
-
-function genere(ops: OperationGeneree[]): GrandJournal {
-	return journal({
-		exercices: [REPERE, E2025, E2026],
-		comptes: [CCP, LIVRET],
-		ancres: [
-			{ compteId: 1, exerciceId: E2025.id, solde: c(1000_00) },
-			{ compteId: 2, exerciceId: E2025.id, solde: c(50_00) }
-		],
-		operations: ops.map((o, i): OperationJ => {
-			const id = i + 1;
-			const date = dateDe(o.jour);
-			const exercice = date < (E2026.debut as string) ? E2025 : E2026;
-			if (o.interne) {
-				const autre = o.compte === 1 ? 2 : 1;
-				return {
-					...operationJ({ id, date, montant: 0 }),
-					genre: 'interne',
-					lignes: [],
-					cotes: [
-						{
-							id: id * 10,
-							operationId: id,
-							compteId: o.compte,
-							date,
-							montant: c(-Math.abs(o.montant))
-						},
-						{
-							id: id * 10 + 1,
-							operationId: id,
-							compteId: autre,
-							date: dateDe(o.jour + o.ecart),
-							montant: c(Math.abs(o.montant))
-						}
-					]
-				};
-			}
-			const avance = o.avance && exercice.id === E2025.id;
-			const rattachement = avance
-				? E2026.id
-				: o.anterieure
-					? exercice.id === E2026.id
-						? E2025.id
-						: REPERE.id
-					: exercice.id;
-			const base = operationJ({ id, date, montant: o.montant });
-			return {
-				...base,
-				cotes: [{ id: id * 10, operationId: id, compteId: o.compte, date, montant: c(o.montant) }],
-				lignes: [
-					{
-						...base.lignes[0]!,
-						natureId: o.nature,
-						actionId: o.action,
-						estReduction: o.reduction,
-						exerciceRattachementId: rattachement
-					}
-				]
-			};
-		})
-	});
-}
-
 describe('propriétés sur tout journal généré', () => {
-	const journaux = fc.array(arbitraireOperation, { maxLength: 40 }).map(genere);
-
 	it('FR-30 : la somme par Action égale le résultat', () => {
 		fc.assert(
 			fc.property(journaux, (j) => {

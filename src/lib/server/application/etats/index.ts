@@ -4,6 +4,7 @@
  */
 import { recettesARevoir } from '#lib/domaine/caisse/saisie.ts';
 import { formaterDateLongue } from '#lib/domaine/dates.ts';
+import { peut } from '#lib/domaine/droits.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import type { CreanceDetteJ, GrandJournal } from '#lib/domaine/journal.ts';
 import { sommeCentimes } from '#lib/domaine/montant.ts';
@@ -34,6 +35,7 @@ import {
 import {
 	modeleAction,
 	modeleActions,
+	modeleBalance,
 	modeleCompteDeResultat,
 	modeleDocumentAg,
 	modeleTresorerie,
@@ -66,6 +68,8 @@ import {
 	type ParametrageEtats
 } from '#lib/domaine/etats/resultat.ts';
 import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
+import { balance, noeudsBalance } from '#lib/domaine/etats/balance.ts';
+import { completerNumeros } from '#lib/domaine/etats/projection.ts';
 import { serialiserCloture } from '#lib/domaine/etats/cloture.ts';
 import { verifierJournal, type Violation } from '#lib/domaine/etats/verification.ts';
 import { controlerSuite, totalFacture, type Facture } from '#lib/domaine/factures/index.ts';
@@ -145,7 +149,8 @@ function violationsFactures(
 
 const anormal = (nombre: number): Bilan => ({ type: 'taches', nombre });
 
-export type TypeEtat = 'compte-de-resultat' | 'tresorerie' | 'actions' | 'action' | 'document-ag';
+export type TypeEtat =
+	'compte-de-resultat' | 'tresorerie' | 'actions' | 'action' | 'balance' | 'document-ag';
 
 export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 	const { depots } = socle;
@@ -216,6 +221,18 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 		};
 	}
 
+	/** Chaque Exercice s'ouvre sur ce que le précédent a laissé, lu avec son propre paramétrage. */
+	function balanceDe(j: GrandJournal, e: Exercice) {
+		const courant = parametrageCourant(depots);
+		const lus = new Map<number, ParametrageEtats>();
+		const lire = (x: Exercice) => {
+			const p = lus.get(x.id) ?? completerNumeros(parametrageDe(depots, x), courant);
+			lus.set(x.id, p);
+			return p;
+		};
+		return balance(j, e, lire(e), lire);
+	}
+
 	/** Chaque Exercice comparé se calcule seul, avec son paramétrage figé s'il est clôturé (AD-5). */
 	function comparaisonDe(
 		j: GrandJournal,
@@ -229,7 +246,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 			compares.map((x) => ({
 				exercice: x,
 				resultat: compteDeResultat(j, x, parametrageDe(depots, x))
-			}))
+			})),
+			parametrageDe(depots, e).actions
 		);
 	}
 
@@ -248,6 +266,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 			return modeleCompteDeResultat(r, e, nom, comparaisonDe(j, e, comparer));
 		}
 		if (etat === 'tresorerie') return modeleTresorerie(etatTresorerie(j, e, p), e, nom);
+		if (etat === 'balance') return modeleBalance(balanceDe(j, e), e, nom);
 		if (etat === 'actions') return modeleActions(resultatParAction(j, e, p), e, nom);
 		if (etat === 'action') {
 			const a = detailAction(resultatParAction(j, e, p), actionId ?? 0);
@@ -344,6 +363,31 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 			});
 		},
 
+		/** `numeroter` : adresse où donner son numéro à un élément, pour qui en a le droit. */
+		balance(ctx: Ctx, e: Exercice) {
+			return lire(ctx, 'consulter', () => {
+				const j = depots.operations.journal();
+				const b = balanceDe(j, e);
+				const reglable = ctx.acces !== null && peut(ctx.acces.role, 'parametrer');
+				// Une Nature de l'outil n'a pas de fiche : la page de la Session en change la recette.
+				const outil = new Set(
+					depots.parametrage.natures().flatMap((n) => (n.codeSysteme === null ? [] : [n.id]))
+				);
+				const numeroter = (s: { type: 'nature' | 'compte'; id: number } | null) =>
+					s === null || !reglable || (s.type === 'nature' && outil.has(s.id))
+						? undefined
+						: `/reglages/${s.type}s?${s.type}=${s.id}`;
+				const { debit, credit, charges, produits, resultat } = b;
+				return {
+					noeuds: noeudsBalance(b, new Map(j.operations.map((o) => [o.id, o])), numeroter),
+					aNumeroter: b.aNumeroter.length,
+					reglable,
+					totaux: { debit, credit, charges, produits, resultat },
+					anomalies: b.anomalies.map(messageAnomalie)
+				};
+			});
+		},
+
 		/** Comptes banque et épargne de l'onglet Opérations, sans le droit de pointer (FR-50). */
 		comptesBanque(ctx: Ctx, e: Exercice | null) {
 			return lire(ctx, 'consulter', () => comptesBanque(depots.operations.journal(), e));
@@ -399,6 +443,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				const resultat = resultatParAction(depots.operations.journal(), e, p);
 				return {
 					libelle: fiche.libelle,
+					parent: p.actions.find((a) => a.id === fiche.parentId) ?? null,
 					groupe: p.groupes.find((g) => g.id === fiche.groupeId)?.libelle ?? '',
 					action: detailAction(resultat, actionId),
 					anomalies: resultat.anomalies.map(messageAnomalie)
@@ -450,7 +495,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					'remises.csv': csv(csvRemises(j, p)),
 					'cheques-emis.csv': csv(csvChequesEmis(j, p)),
 					'factures.csv': csv(csvFactures(depots.factures.lister())),
-					'budget.csv': csv(csvBudget(depots.budget.toutes(), j.exercices, p))
+					'budget.csv': csv(csvBudget(depots.budget.toutes(), j.exercices, p, parExercice))
 				};
 				// Lu après les Pièces, en dernier : le flux n'apprend qu'en route ce qui manque.
 				const manquantes: string[] = [];

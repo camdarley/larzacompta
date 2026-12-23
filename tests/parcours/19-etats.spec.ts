@@ -413,7 +413,8 @@ test('5.4 : Compte de résultat, État de trésorerie, sans tableau d’explicat
 	await expect(onglets.getByRole('link')).toHaveText([
 		'Compte de résultat',
 		'État de trésorerie',
-		'Document d’AG'
+		'Document d’AG',
+		'Balance'
 	]);
 	const lignes = page.getByRole('treegrid').first().getByRole('row');
 	await expect(lignes.nth(1)).toContainText('Évènements');

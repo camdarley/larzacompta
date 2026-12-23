@@ -20,17 +20,8 @@ import { verifierJournal } from '#lib/domaine/etats/verification.ts';
 import type { CreanceDetteJ, GrandJournal, OperationJ } from '#lib/domaine/journal.ts';
 import { centimes } from '#lib/domaine/montant.ts';
 import { validerOperation } from '#lib/domaine/operations/validation.ts';
-import {
-	brouillonStandard,
-	CCP,
-	E2025,
-	E2026,
-	journal,
-	LIVRET,
-	operationJ,
-	REFERENCES,
-	REPERE
-} from './aides/journal.ts';
+import { brouillonStandard, E2025, E2026, journal, REFERENCES } from './aides/journal.ts';
+import { journauxDeSommes, op, regle, somme } from './aides/generes.ts';
 
 const c = centimes;
 const P: ParametrageEtats = {
@@ -46,36 +37,6 @@ const P: ParametrageEtats = {
 	]
 };
 
-function op(id: number, date: string, cote: number, ligne: number): OperationJ {
-	const base = operationJ({ id, date });
-	const exercice = date < (E2026.debut as string) ? E2025.id : E2026.id;
-	return {
-		...base,
-		cotes: cote === 0 ? [] : [{ ...base.cotes[0]!, montant: c(cote) }],
-		lignes:
-			ligne === 0
-				? []
-				: [{ ...base.lignes[0]!, montant: c(ligne), exerciceRattachementId: exercice }]
-	};
-}
-
-function somme(partiel: Partial<CreanceDetteJ> = {}): CreanceDetteJ {
-	return {
-		id: 1,
-		sens: 'dette',
-		tiers: 'Autocars fictifs',
-		motif: 'Sortie',
-		montant: c(100_00),
-		date: '2026-10-05',
-		actionId: null,
-		note: null,
-		annuleeLe: null,
-		reglements: [],
-		operationId: 1,
-		...partiel
-	};
-}
-const regle = (operationId: number, montant: number) => ({ operationId, montant: c(montant) });
 const invariants = (j: GrandJournal) => verifierJournal(j, () => P).map((v) => v.invariant);
 
 describe('O1 et O2 : les exemples du schéma', () => {
@@ -274,99 +235,9 @@ describe('F8 à F10 dans `ape verifier`', () => {
 });
 
 describe('propriété : l’équation tient pour chaque Exercice', () => {
-	const jour = (n: number) =>
-		new Date(Date.UTC(2025, 8, 1) + Math.min(n, 729) * 86_400_000).toISOString().slice(0, 10);
-	const histoire = fc.record({
-		sorte: fc.constantFrom('nee', 'a_rendre', 'ancienne', 'reprise'),
-		sens: fc.constantFrom('creance', 'dette'),
-		montant: fc.integer({ min: 1, max: 500_000 }),
-		jour: fc.integer({ min: 0, max: 729 }),
-		reglements: fc.array(
-			fc.record({
-				delai: fc.integer({ min: 0, max: 500 }),
-				part: fc.integer({ min: 1, max: 100 }),
-				autre: fc.integer({ min: 0, max: 5000 }),
-				annule: fc.boolean()
-			}),
-			{ maxLength: 3 }
-		),
-		issue: fc.constantFrom('ouverte', 'abandonnee', 'avoir', 'annulee'),
-		neutre: fc.boolean()
-	});
-	type Histoire = typeof histoire extends fc.Arbitrary<infer T> ? T : never;
-
-	function raconter(histoires: Histoire[]): GrandJournal {
-		const operations: OperationJ[] = [];
-		const creancesDettes: CreanceDetteJ[] = [];
-		let id = 0;
-		const ajouter = (date: string, cote: number, ligne: number, nature = 1) => {
-			const o = op(++id, date, cote, ligne);
-			operations.push({ ...o, lignes: o.lignes.map((l) => ({ ...l, natureId: nature })) });
-			return id;
-		};
-		const creer = (x: Partial<CreanceDetteJ>) => {
-			const s = somme({ ...x, id: creancesDettes.length + 1, reglements: [] });
-			creancesDettes.push(s);
-			return s;
-		};
-		for (const h of histoires) {
-			const nee = h.sorte === 'nee' || h.sorte === 'a_rendre';
-			const sens = h.sorte === 'a_rendre' ? 'dette' : h.sens;
-			const s = sens === 'creance' ? 1 : -1;
-			const date = h.sorte === 'reprise' ? '2025-08-31' : jour(h.jour);
-			if (nee && h.issue === 'annulee') {
-				creer({
-					sens,
-					montant: c(h.montant),
-					date,
-					operationId: ++id,
-					annuleeLe: '2027-10-01T10:00:00.000Z'
-				});
-				continue;
-			}
-			const origine = !nee
-				? null
-				: h.sorte === 'a_rendre'
-					? ajouter(date, h.montant, 0)
-					: ajouter(date, 0, s * h.montant, h.neutre ? 3 : 1);
-			const dette = creer({ sens, montant: c(h.montant), date, operationId: origine });
-			let reste = h.montant;
-			let dernier = h.sorte === 'reprise' ? 0 : h.jour;
-			for (const r of h.reglements) {
-				const part = Math.min(reste, Math.ceil((h.montant * r.part) / 100));
-				if (part === 0) break;
-				dernier += r.delai;
-				// L'ancien régime garde des Lignes pour la part réglée.
-				const paye = ajouter(jour(dernier), s * (part + r.autre), s * (r.autre + (nee ? 0 : part)));
-				dette.reglements.push(regle(paye, part));
-				if (r.annule) operations.pop();
-				else reste -= part;
-			}
-			if (!nee || reste === 0) continue;
-			const fin = jour(dernier + 20);
-			if (h.issue === 'abandonnee') {
-				dette.reglements.push(regle(ajouter(fin, 0, -s * reste), reste));
-			}
-			if (h.issue === 'avoir' && sens === 'creance') {
-				const avoir = ajouter(fin, 0, -h.montant);
-				dette.reglements.push(regle(avoir, reste));
-				if (reste < h.montant) {
-					creer({ sens: 'dette', montant: c(h.montant - reste), date: fin, operationId: avoir });
-				}
-			}
-		}
-		return journal({
-			exercices: [REPERE, E2025, E2026],
-			comptes: [CCP, LIVRET],
-			ancres: [{ compteId: 1, exerciceId: E2025.id, solde: c(1000_00) }],
-			operations,
-			creancesDettes
-		});
-	}
-
 	it('sommes nées, réglées en partie, reprises, anciennes, abandonnées, annulées', () => {
 		fc.assert(
-			fc.property(fc.array(histoire, { maxLength: 15 }).map(raconter), (j) => {
+			fc.property(journauxDeSommes, (j) => {
 				for (const e of [E2025, E2026]) {
 					expect(equationDeControle(j, e, P).difference).toBe(0);
 				}

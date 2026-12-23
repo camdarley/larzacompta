@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { ArrowLeft, Shapes } from '@lucide/svelte';
-	import { noeudNature } from '#lib/domaine/etats/arbre.ts';
+	import { noeudAction } from '#lib/domaine/etats/arbre.ts';
 	import { formaterDateCourte } from '#lib/domaine/dates.ts';
 	import { centimes, formaterMontant } from '#lib/domaine/montant.ts';
 	import BudgetAction from '#lib/ui/budget/BudgetAction.svelte';
@@ -15,21 +15,27 @@
 	let { data } = $props();
 
 	const action = $derived(data.fiche?.action ?? null);
+	const parent = $derived(data.fiche?.parent ?? null);
 	const retour = $derived.by(() => {
 		const choisi = page.url.searchParams.get('exercice');
-		return choisi ? `/actions?exercice=${encodeURIComponent(choisi)}` : '/actions';
+		const chemin = parent ? `/actions/${parent.id}` : '/actions';
+		return choisi ? `${chemin}?exercice=${encodeURIComponent(choisi)}` : chemin;
 	});
-	const noeuds = $derived(action?.natures.map((n) => noeudNature(n, `a${action.actionId}`)) ?? []);
+	const hrefAction = (id: number) => {
+		const choisi = page.url.searchParams.get('exercice');
+		return `/actions/${id}${choisi ? `?exercice=${encodeURIComponent(choisi)}` : ''}`;
+	};
+	const noeuds = $derived(action === null ? [] : noeudAction(action).enfants);
 </script>
 
 <a class="retour" href={retour}>
 	<ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-	Toutes les Actions
+	{parent ? parent.libelle : 'Toutes les Actions'}
 </a>
 
 <EnTete
 	titre={data.fiche?.libelle ?? 'Action'}
-	contexte="Actions"
+	contexte={parent ? 'Sous-action' : 'Actions'}
 	sousTitre={data.fiche ? `Groupe ${data.fiche.groupe}, Exercice ${data.exercice?.libelle}.` : ''}
 >
 	{#snippet actions()}
@@ -45,7 +51,8 @@
 	<EtatVide
 		icone={Shapes}
 		titre="Rien sur cet Exercice"
-		phrase="Cette Action n’a aucune Ligne dans {data.exercice?.libelle}."
+		phrase="Cette {parent ? 'sous-action' : 'Action'} n’a aucune Ligne dans {data.exercice
+			?.libelle}."
 	/>
 {:else}
 	<div class="resume">
@@ -62,6 +69,7 @@
 		{noeuds}
 		legende="Détail de {action.libelle}"
 		exerciceId={data.exercice?.id ?? null}
+		{hrefAction}
 	/>
 {/if}
 

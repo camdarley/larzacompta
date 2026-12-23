@@ -1,22 +1,25 @@
 /**
  * Modèles des documents : tout y est déjà calculé, le rendu PDF ou XLSX n'additionne rien (AD-18).
- * Aucun modèle n'emploie débit, crédit, écriture ni contrepartie (AD-6).
+ * Débit et crédit ne figurent que dans celui de la Balance (FR-42).
  */
 import { formaterDateLongue, type DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import { centimes, type Centimes } from '../montant.ts';
+import { centimes, formaterMontant, formaterMontantSigne, type Centimes } from '../montant.ts';
 import { messageAnomalie } from './anomalies.ts';
 import type { Noeud } from './arbre.ts';
+import type { Balance, ElementBalance, Soldes } from './balance.ts';
 import type { Comparaison } from './comparaison.ts';
 import { avecEcart, type CarteCompte } from './controle.ts';
-import type {
-	Anomalie,
-	CompteDeResultat,
-	NoeudAction,
-	NoeudGroupe,
-	NoeudNature,
-	ResultatParAction,
-	Totaux
+import {
+	communDe,
+	LIBELLE_COMMUN,
+	type Anomalie,
+	type CompteDeResultat,
+	type NoeudAction,
+	type NoeudGroupe,
+	type NoeudNature,
+	type ResultatParAction,
+	type Totaux
 } from './resultat.ts';
 import type { EtatTresorerie } from './tresorerie.ts';
 
@@ -35,7 +38,8 @@ export type RangeeDocument = {
 
 export type TableauDocument = {
 	legende: string;
-	colonnes: { libelle: string; montant: boolean }[];
+	/** `etroite` : un numéro, qui laisse la place au libellé. */
+	colonnes: { libelle: string; montant: boolean; etroite?: boolean }[];
 	rangees: RangeeDocument[];
 };
 
@@ -84,8 +88,25 @@ function rangee(libelle: string, t: Totaux, niveau: number, fort = false): Range
 const rangeesNatures = (natures: readonly NoeudNature[], niveau: number) =>
 	natures.map((n) => rangee(n.libelle, n, niveau));
 
+/** Une Action se détaille par sous-action, puis « Commun ». Sans sous-action, par Nature. */
+function partsAction(a: NoeudAction) {
+	if (a.sousActions.length === 0) return [{ titre: null, totaux: a as Totaux, natures: a.natures }];
+	const commun = communDe(a);
+	return [
+		...a.sousActions.map((s) => ({ titre: s.libelle, totaux: s as Totaux, natures: s.natures })),
+		...(commun ? [{ titre: LIBELLE_COMMUN, totaux: commun, natures: a.natures }] : [])
+	];
+}
+
 function rangeesAction(a: NoeudAction, niveau: number, detail: boolean): RangeeDocument[] {
-	return [rangee(a.libelle, a, niveau), ...(detail ? rangeesNatures(a.natures, niveau + 1) : [])];
+	if (!detail) return [rangee(a.libelle, a, niveau)];
+	return [
+		rangee(a.libelle, a, niveau),
+		...partsAction(a).flatMap((x) => [
+			...(x.titre === null ? [] : [rangee(x.titre, x.totaux, niveau + 1)]),
+			...rangeesNatures(x.natures, niveau + (x.titre === null ? 1 : 2))
+		])
+	];
 }
 
 function rangeesGroupes(groupes: readonly NoeudGroupe[], detail: boolean): RangeeDocument[] {
@@ -314,6 +335,62 @@ export function modeleTresorerie(
 	};
 }
 
+/** Chaque compte, puis le détail des éléments quand ils partagent un numéro. */
+export function modeleBalance(b: Balance, e: Exercice, association: string): ModeleDocument {
+	const ligne = (
+		numero: string,
+		libelle: string,
+		s: Soldes,
+		plus: Partial<RangeeDocument> = {}
+	) => ({
+		cellules: [
+			numero,
+			libelle,
+			{ montant: s.debit },
+			{ montant: s.credit },
+			{ montant: s.solde, signe: true }
+		],
+		niveau: 0,
+		...plus
+	});
+	const element = (numero: string, x: ElementBalance) => ligne(numero, x.element.libelle, x);
+	const compte = (c: Balance['comptes'][number]) => {
+		const plusieurs = c.elements.length > 1;
+		return [
+			ligne(c.numero, c.libelle, c, { fort: plusieurs }),
+			...(plusieurs ? c.elements.map((x) => element('', x)) : [])
+		];
+	};
+	return {
+		...entete('Balance des comptes', 'balance', e, association),
+		sections: [
+			{
+				titre: 'Balance des comptes',
+				phrases: [
+					'Débit et crédit comprennent les soldes d’ouverture. Un solde négatif est créditeur.',
+					`Produits ${formaterMontant(b.produits)}, moins charges ${formaterMontant(b.charges)} : résultat de l’Exercice, ${formaterMontantSigne(b.resultat)}.`,
+					...phrasesAnomalies(b.anomalies)
+				],
+				tableau: {
+					legende: 'Balance des comptes',
+					colonnes: [
+						{ libelle: 'Numéro', montant: false, etroite: true },
+						{ libelle: 'Libellé', montant: false },
+						{ libelle: 'Débit', montant: true },
+						{ libelle: 'Crédit', montant: true },
+						{ libelle: 'Solde', montant: true }
+					],
+					rangees: [
+						...b.comptes.flatMap(compte),
+						...b.aNumeroter.map((x) => element('À numéroter', x)),
+						ligne('Total', '', b, { fort: true, total: true })
+					]
+				}
+			}
+		]
+	};
+}
+
 export function modeleActions(
 	r: ResultatParAction,
 	e: Exercice,
@@ -356,18 +433,24 @@ export function modeleAction(a: NoeudAction, e: Exercice, association: string): 
 					legende: a.libelle,
 					colonnes: COLONNES_RESULTAT,
 					rangees: [
-						...a.natures.flatMap((n) => [
-							rangee(n.libelle, n, 0, true),
-							...n.lignes.map((l) => ({
-								cellules: [
-									`${formaterDateLongue(l.date)}, ${l.libelle}`,
-									null,
-									null,
-									{ montant: l.montant, signe: true }
-								],
-								niveau: 1
-							}))
-						]),
+						...partsAction(a).flatMap((x) => {
+							const niveau = x.titre === null ? 0 : 1;
+							return [
+								...(x.titre === null ? [] : [rangee(x.titre, x.totaux, 0, true)]),
+								...x.natures.flatMap((n) => [
+									rangee(n.libelle, n, niveau, x.titre === null),
+									...n.lignes.map((l) => ({
+										cellules: [
+											`${formaterDateLongue(l.date)}, ${l.libelle}`,
+											null,
+											null,
+											{ montant: l.montant, signe: true }
+										],
+										niveau: niveau + 1
+									}))
+								])
+							];
+						}),
 						rangeeTotal('Résultat de l’Action', a)
 					]
 				}

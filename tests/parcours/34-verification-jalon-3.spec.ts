@@ -154,7 +154,8 @@ test('chaque écran : console sans erreur, un seul h1, un titre, aucun mot inter
 				expect(erreurs, e.nom).toEqual([]);
 				await expect(page.locator('h1:visible'), e.nom).toHaveCount(1);
 				expect((await page.title()).length, e.nom).toBeGreaterThan(0);
-				if (e.nom !== 'lecture-aide') {
+				// La Balance s'adresse à une personne comptable, l'aide explique ses mots.
+				if (e.nom !== 'lecture-aide' && !/balance$/.test(e.nom)) {
 					// « Crédit du Vallon » est une banque du jeu fictif, pas un terme comptable.
 					const texte = (await page.getByRole('main').innerText()).replaceAll(
 						'Crédit du Vallon',

@@ -19,7 +19,8 @@
 	import Ventilation from '#lib/ui/operation/Ventilation.svelte';
 	import Panneau from '#lib/ui/Panneau.svelte';
 	import { demanderReconnexion } from '#lib/ui/reconnexion.svelte.ts';
-	import type { OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
+	import { type OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
+	import { optionsActions } from '#lib/ui/options-actions.ts';
 	import { afficherToast } from '#lib/ui/toasts.svelte.ts';
 	import Touche from '#lib/ui/Touche.svelte';
 	import type { EtatRafale } from './SaisieRafale.svelte';
@@ -73,7 +74,7 @@
 		l.filter((x) => x.actif).map(({ id, libelle }): OptionRecherche => ({ id, libelle }));
 
 	const natures = $derived(options(contexte.natures.filter((n) => n.codeSysteme === null)));
-	const actions = $derived(options(contexte.actions));
+	const actions = $derived(optionsActions(contexte.actions));
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
 	const rattachables = $derived(
 		exerciceDeLaDate

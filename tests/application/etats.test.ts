@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { centimes } from '#lib/domaine/montant.ts';
+import { signature } from '#lib/domaine/numeros.ts';
 import { ATTENDUS } from '../jeux/exercice-fictif.ts';
 import {
 	creerOperation,
@@ -38,6 +39,33 @@ describe('jeu fictif complet (5.1)', () => {
 		expect(parNom).toEqual(ATTENDUS.resultatParAction);
 		expect(actions.resultat.resultat).toBe(ATTENDUS.resultat);
 		expect(actions.resultatExercice).toBe(ATTENDUS.resultat);
+	});
+
+	it('FR-45 : la Balance s’équilibre, dit le même résultat, et se numérote', () => {
+		const i = instanceFictive();
+		jouerExerciceFictif(i);
+		const e = i.exercice('2026-2027');
+		const lire = () => valeur(i.app.etats.balance(i.ctx(), e));
+		const avant = lire();
+		expect(avant.anomalies).toEqual([]);
+		expect(avant.totaux.debit).toBe(avant.totaux.credit);
+		expect(avant.totaux.resultat).toBe(ATTENDUS.resultat);
+		expect(avant.aNumeroter).toBeGreaterThan(0);
+		const aNumeroter = avant.noeuds.at(-1)!;
+		expect(aNumeroter.libelle).toBe('À numéroter');
+		expect(aNumeroter.enfants.every((n) => n.href?.startsWith('/reglages/'))).toBe(true);
+
+		const propositions = valeur(i.app.parametrage.numerosProposes(i.ctx())).map(signature);
+		valeur(i.app.parametrage.confirmerNumeros(i.ctx(), propositions));
+		const apres = lire();
+		expect(apres.totaux).toEqual(avant.totaux);
+		expect(apres.aNumeroter).toBeLessThan(avant.aNumeroter);
+		expect(apres.noeuds.find((n) => n.numero === '512')?.resultat).toBe(ATTENDUS.soldeBanqueFin);
+
+		const lecteur = i.app.ctx({ ...i.ctx().acces!, role: 'lecteur' });
+		const lu = valeur(i.app.etats.balance(lecteur, e));
+		expect(lu.totaux).toEqual(avant.totaux);
+		expect(JSON.stringify(lu)).not.toContain('/reglages/');
 	});
 
 	it('explique un paiement rattaché à l’Exercice antérieur, hors résultat', () => {
