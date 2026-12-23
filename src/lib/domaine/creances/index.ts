@@ -210,6 +210,8 @@ export type RangeeSuivi = {
 	sansPiece: boolean;
 	/** Née d'une Opération : la rangée y mène, et ses Pièces sont celles de l'Opération. */
 	operationId: number | null;
+	/** Ce que ferait l'abandon. Null : elle ne s'abandonne pas. */
+	abandon: EffetAbandon | null;
 };
 
 /** Les Pièces d'une somme née d'une Opération sont celles de l'Opération. */
@@ -223,6 +225,9 @@ const attendSaPiece = (c: CreanceDetteJ, operations: ReadonlyMap<number, Operati
 	piecesDe(c, operations).length === 0 &&
 	!(estNee(c) && operations.get(c.operationId as number)?.sansPiece);
 
+/** L'abandon se date d'aujourd'hui : il porte sur le reste d'aujourd'hui, pas de la date regardée. */
+export type EffetAbandon = { exercice: string; reste: Centimes; effet: Centimes };
+
 export type BlocSuivi = { rangees: RangeeSuivi[]; total: Centimes };
 export type SuiviCreances = { aRecevoir: BlocSuivi; aPayer: BlocSuivi; date: DateCivile };
 
@@ -231,7 +236,8 @@ export function suivi(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
 	actions: readonly { id: number; libelle: string }[],
 	d: DateCivile,
-	figeLe: Instant | null = null
+	figeLe: Instant | null = null,
+	abandonDe: (c: CreanceDetteJ) => EffetAbandon | null = () => null
 ): SuiviCreances {
 	const operations = nonAnnulees(j);
 	const rangees = j.creancesDettes.flatMap((c): RangeeSuivi[] => {
@@ -252,7 +258,8 @@ export function suivi(
 				geree: geeParSaFacture(c),
 				pieces: piecesDe(c, operations),
 				sansPiece: attendSaPiece(c, operations),
-				operationId: c.operationId ?? null
+				operationId: c.operationId ?? null,
+				abandon: abandonDe(c)
 			}
 		];
 	});
@@ -266,6 +273,8 @@ export function suivi(
 /** Ce que le `panneau` reprend pour solder une somme : rien à ressaisir. */
 export type SommeASolder = {
 	id: number;
+	/** Née dans l'outil : elle compte déjà, son règlement ne demande ni Nature, ni Action. */
+	nee: boolean;
 	sens: Sens;
 	tiers: string;
 	motif: string;
@@ -291,6 +300,7 @@ export function sommeASolder(
 	const propose = estNee(c) ? null : rattachementPropose(j.exercices, c, aujourdhui);
 	return {
 		id: c.id,
+		nee: estNee(c),
 		sens: c.sens,
 		tiers: c.tiers,
 		motif: c.motif,
@@ -305,6 +315,7 @@ export function sommeASolder(
 
 export type SoldeDeSomme = {
 	creanceId: number;
+	nee: boolean;
 	sens: Sens;
 	tiers: string;
 	motif: string;
@@ -321,6 +332,7 @@ export function sommesSoldees(
 			.filter((r) => r.operationId === op.id)
 			.map((r) => ({
 				creanceId: c.id,
+				nee: estNee(c),
 				sens: c.sens,
 				tiers: c.tiers,
 				motif: c.motif,

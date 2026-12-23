@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
+	import type { SommeASolder } from '#lib/domaine/creances/index.ts';
 	import type { FicheChequeRecu } from '#lib/domaine/cheques/vues.ts';
 	import { exerciceDeDate } from '#lib/domaine/etats/soldes.ts';
 	import { centimes, formaterMontant, lireMontant, type Centimes } from '#lib/domaine/montant.ts';
@@ -11,6 +12,7 @@
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import Champ from '#lib/ui/Champ.svelte';
 	import ChampMontant from '#lib/ui/ChampMontant.svelte';
+	import BlocSommes from '#lib/ui/operation/BlocSommes.svelte';
 	import ResteARepartir from '#lib/ui/operation/ResteARepartir.svelte';
 	import { nouvelleCle, Saisie } from '#lib/ui/operation/saisie.svelte.ts';
 	import Ventilation from '#lib/ui/operation/Ventilation.svelte';
@@ -27,11 +29,13 @@
 		fiche: FicheChequeRecu | null;
 		rafale: EtatRafale;
 		banques: readonly string[];
+		/** Créances qu'un chèque peut régler : son rejet les fait renaître. */
+		sommes: readonly SommeASolder[];
 		fermer: () => void;
 		apres: (nom: string) => void;
 	};
 
-	let { contexte, fiche, rafale, banques, fermer, apres }: Props = $props();
+	let { contexte, fiche, rafale, banques, sommes, fermer, apres }: Props = $props();
 
 	function etatInitial() {
 		const s = new Saisie(rafale.date, null);
@@ -41,6 +45,7 @@
 				fiche.operation,
 				exerciceDeDate(contexte.exercices, fiche.operation.date)?.id ?? null
 			);
+			s.regleFixe = fiche.regle;
 			return s;
 		}
 		s.montant = rafale.montant;
@@ -95,6 +100,10 @@
 		if (emetteur.trim() === '') erreurs.emetteur = message('champ_requis');
 		if (saisie.date === '') erreurs.date = message('champ_requis');
 		const total = montantPositif(saisie.montant, 'montant');
+		const parts = saisie.sommes.map((p, i) => ({
+			creanceId: p.somme.id,
+			montant: montantPositif(p.montant, `parts.${i}`) ?? 0
+		}));
 		const lignes = saisie.lignes.map((l, i) => {
 			const lu = montantPositif(l.montant, `lignes.${i}.montant`);
 			if (l.natureId === null) erreurs[`lignes.${i}.natureId`] = message('champ_requis');
@@ -126,7 +135,8 @@
 			numero: numero || null,
 			date: saisie.date,
 			montant: total,
-			lignes
+			lignes,
+			...(parts.length > 0 ? { parts } : {})
 		};
 	}
 
@@ -259,6 +269,9 @@
 		</div>
 		<section class="repartir" aria-label="Répartir">
 			<h3 class="t-heading">Répartir</h3>
+			{#if fiche === null}
+				<BlocSommes {saisie} {sommes} {erreurs} />
+			{/if}
 			<Ventilation
 				{saisie}
 				natures={[...natures, ...naturesCreees]}

@@ -1026,7 +1026,7 @@
 											variante={rienAPointer && i === 0 ? 'principal' : 'secondaire'}
 											onclick={() => creer({ solder: s.creanceId })}
 										>
-											Créer et solder
+											Créer et régler
 										</Bouton>
 									</li>
 								{/each}
@@ -1132,7 +1132,7 @@
 								</Bouton>
 							{:else if rienAPointer && active.sommes.length > 0}
 								<Bouton variante="secondaire" onclick={() => creer()}>
-									Créer sans solder <Touche>c</Touche>
+									Créer sans régler <Touche>c</Touche>
 								</Bouton>
 							{:else if rienAPointer}
 								<Bouton onclick={() => creer()}>Créer <Touche>Entrée</Touche></Bouton>

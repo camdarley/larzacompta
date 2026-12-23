@@ -59,6 +59,8 @@
 		/** Depuis Caisses ou une Session : Comptes et mode déjà connus (FR-18, FR-19). */
 		preselection: {
 			compteId: number | null;
+			/** Depuis Créances et Dettes, « Ajouter » : rien n'est encore payé. */
+			aRegler: boolean;
 			mode: ModePaiement | null;
 			deId: number | null;
 			versId: number | null;
@@ -114,6 +116,9 @@
 				source.operation,
 				exerciceDeDate(contexte.exercices, source.operation.date)?.id ?? null
 			);
+			if (detail) s.regleFixe = regleParOperation(detail);
+			// Dupliquer un règlement ne règle rien de plus : la copie demande sa Nature.
+			else if (s.lignes.length === 0) s.ajouterLigne(centimes(0));
 		}
 		if (detail === null && modele !== null) {
 			s.date = date;
@@ -134,13 +139,17 @@
 		} else if (detail === null && modele === null) {
 			const voulue = intention as Choix | null;
 			if (voulue && [...ACTIFS, ...AUTRES.map((a) => a.choix)].includes(voulue)) s.choix = voulue;
-			s.compteId = preselection.compteId ?? s.compteId;
+			s.compteId = preselection.aRegler ? PAS_ENCORE_REGLE : (preselection.compteId ?? s.compteId);
 			s.modePaiement = preselection.mode ?? s.modePaiement;
 			s.deId = preselection.deId ?? s.deId;
 			s.versId = preselection.versId ?? s.versId;
 		}
 		return s;
 	}
+
+	/** Ce que l'Opération règle sur des sommes nées dans l'outil : cette part n'a pas de Ligne. */
+	const regleParOperation = (d: DetailOperation) =>
+		centimes(d.soldes.filter((s) => s.nee).reduce((t, s) => t + s.montant, 0));
 
 	/** Date, montant, libellé et intention viennent du relevé : rien à ressaisir. */
 	function reprendreLigne(s: Saisie, l: LigneASaisir) {
@@ -200,7 +209,9 @@
 		detail === null && !contexte.exercices.some((e) => e.statut === 'ouvert')
 	);
 	const lectureSeule = $derived(
-		introuvable || !peutSaisir || (detail !== null && (detail.annulee || detail.figeePar !== null))
+		introuvable ||
+			!peutSaisir ||
+			(detail !== null && (detail.annulee || detail.figeePar !== null || detail.abandon))
 	);
 	const verrouille = $derived(detail?.pointee ?? false);
 	const texteSeul = $derived(detail?.specialisee ?? false);
@@ -259,7 +270,19 @@
 	/** La somme naît avec l'Opération : une fois enregistrée, « Réglé par » ne passe plus de l'un à l'autre. */
 	const attendReglement = $derived(detail !== null && detail.reglement !== null);
 	const peutAttendre = $derived(
-		ventilee && ligne === null && solder === null && (estNouvelle || attendReglement)
+		ventilee &&
+			ligne === null &&
+			solder === null &&
+			saisie.sommes.length === 0 &&
+			(estNouvelle || attendReglement)
+	);
+	/** Une Dépense paie une Dette, une Recette encaisse une Créance : le reste n'en règle pas. */
+	const peutRegler = $derived(
+		estNouvelle &&
+			!saisie.aRegler &&
+			!repartitionSumup &&
+			modele === null &&
+			(saisie.choix === 'depense' || saisie.choix === 'recette')
 	);
 	const reglePar = $derived(
 		peutAttendre ? [...comptes, { id: PAS_ENCORE_REGLE, libelle: 'Pas encore réglé' }] : comptes
@@ -282,6 +305,7 @@
 	});
 
 	function choisir(c: Choix) {
+		if (saisie.choix !== c) saisie.viderSommes();
 		saisie.choix = c;
 		// Ces formes déplacent de l'argent : elles demandent un Compte.
 		if (saisie.aRegler && !ventilee) {
@@ -590,16 +614,18 @@
 							pieces,
 							...(saisie.sommes.length > 0 ? { parts: partsEnvoyees() } : {})
 						})
-					: solder
+					: saisie.sommes.length > 0
 						? await envoyer<{ id: number }>('/api/creances/solder', {
 								cle: saisie.cle,
 								saisie: corps,
 								pieces,
+								phases: phases(),
 								parts: partsEnvoyees()
 							})
 						: await envoyer<{ id: number }>('/api/operations', {
 								...corps,
 								cle: saisie.cle,
+								phases: phases(),
 								pieces
 							});
 			occupe = false;
@@ -819,7 +845,7 @@
 						Rendre cette somme
 					</button>
 				{/if}
-				{#if !detail.specialisee}
+				{#if !detail.specialisee && !detail.abandon}
 					<button
 						type="button"
 						onclick={() =>
@@ -833,7 +859,7 @@
 				<button type="button" onclick={() => (relierOuvert = true)}>
 					Relier à une autre Opération
 				</button>
-				{#if !lectureSeule && !detail.specialisee}
+				{#if (!lectureSeule || (detail.abandon && !detail.figeePar)) && !detail.specialisee}
 					<button type="button" onclick={() => (confirmerAnnulation = true)}>
 						Annuler l’Opération
 					</button>
@@ -856,6 +882,7 @@
 				detail?.annulee ||
 				detail?.figeePar ||
 				detail?.specialisee ||
+				detail?.abandon ||
 				detail?.pointee}
 			bind:this={zoneAlerte}
 		>
@@ -894,6 +921,8 @@
 				</Bandeau>
 			{:else if detail?.specialisee && !lectureSeule}
 				<Bandeau ton="info">{message('operation_geree_ailleurs')}</Bandeau>
+			{:else if detail?.abandon}
+				<Bandeau ton="info">{TEXTES.abandon_lecture}</Bandeau>
 			{:else if detail?.pointee && !lectureSeule}
 				<Bandeau ton="info">{message('cote_pointe')}</Bandeau>
 			{/if}
@@ -910,7 +939,7 @@
 			/>
 		{:else if !lectureSeule}
 			{#if solder}
-				<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} />
+				<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} depart />
 			{:else if !texteSeul && !verrouille && (estNouvelle || saisie.choix === 'depense' || saisie.choix === 'recette')}
 				<div class="intentions" role="group" aria-label="Intention">
 					<button
@@ -1179,10 +1208,10 @@
 						{#if estCheque && recetteSens && estNouvelle}
 							<p class="note-forme t-caption">
 								Un chèque reçu attend sa Remise : <a href="/cheques">enregistrez-le dans Chèques</a
-								>.
+								>{saisie.sommes.length > 0 ? ', il y règle aussi la somme' : ''}.
 							</p>
 						{/if}
-						{#if solder}
+						{#if saisie.sommes.length > 0 && !chequeEmis}
 							<Champ
 								etiquette="Tiers"
 								id="op-tiers"
@@ -1206,6 +1235,9 @@
 				{#if ventilee && !texteSeul}
 					<section class="repartir" aria-label="Répartir">
 						<h3 class="t-heading">Répartir</h3>
+						{#if peutRegler && !solder}
+							<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} />
+						{/if}
 						<Ventilation
 							{saisie}
 							{natures}

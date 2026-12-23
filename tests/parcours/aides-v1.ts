@@ -161,7 +161,7 @@ export const ecransV1 = (v: InstanceV1): EcranV1[] => [
 	tresorier('nouvelle-remise', '/cheques/remises/nouvelle'),
 	tresorier('remise', `/cheques/remises/${v.remise}`),
 	tresorier('creances', '/creances-dettes'),
-	tresorier('creance-ajout', '/creances-dettes?ajout=dette'),
+	tresorier('creance-ajout', '/creances-dettes?ajout=reprise'),
 	tresorier('pieces', '/pieces'),
 	tresorier('pieces-toutes', '/pieces/toutes'),
 	tresorier('pieces-photo', '/pieces/photo'),

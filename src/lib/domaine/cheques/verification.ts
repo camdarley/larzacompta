@@ -2,6 +2,7 @@
  * Q1 à Q6, rejoués par `ape verifier` sur la base telle qu'elle est.
  * Q3 se contrôle à chaque date où le Compte des chèques à remettre a bougé.
  */
+import { sommesLiees } from '../creances/sommes.ts';
 import { soldeCompte } from '../etats/soldes.ts';
 import type { GrandJournal } from '../journal.ts';
 import { sommeCentimes } from '../montant.ts';
@@ -42,9 +43,11 @@ function violationsRecus(j: GrandJournal): Violation[] {
 			const conforme =
 				rejet?.origine === 'cheque_rejete' &&
 				rejet.cotes[0]?.compteId === compteDuCheque(j, c) &&
-				lignes.length > 0 &&
 				lignes.every((l) => l.estReduction) &&
-				sommeCentimes(lignes.map((l) => l.montant)) === -montantRecu(j, c);
+				// Ce que le chèque réglait renaît en Créance, sans Ligne.
+				sommeCentimes(lignes.map((l) => l.montant)) -
+					sommesLiees(rejet.id, j.creancesDettes).naissance ===
+					-montantRecu(j, c);
 			if (!conforme) v.push({ invariant: 'Q5', message: `${nom} : rejet invalide.` });
 		}
 		return v;

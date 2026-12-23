@@ -11,24 +11,24 @@ test.beforeEach(async ({ page }) => {
 
 const bloc = (page: Page, nom: 'À recevoir' | 'À payer') => page.getByRole('region', { name: nom });
 
-async function ajouter(
-	page: Page,
-	s: { sens: 'creance' | 'dette'; tiers: string; motif: string; montant: string; action?: string }
+/** Sommes saisies avant la 1.3.0 : sans Opération d'origine, leur règlement porte des Lignes. */
+function sommesDAvant(
+	...sommes: { sens: string; tiers: string; motif: string; montant: number }[]
 ) {
-	await page.goto('/creances-dettes?ajout=creance', { waitUntil: 'networkidle' });
-	await panneau(page).getByLabel('Sens').selectOption(s.sens);
-	await panneau(page).getByLabel('Tiers').fill(s.tiers);
-	await panneau(page).getByLabel('Motif').fill(s.motif);
-	await panneau(page).getByLabel('Montant').fill(s.montant);
-	if (s.action) await panneau(page).getByLabel('Action').selectOption({ label: s.action });
-	await panneau(page).getByRole('button', { name: 'Enregistrer' }).click();
-	await page.getByRole('dialog').waitFor({ state: 'detached' });
+	const b = base();
+	const ajout = b.prepare(
+		`INSERT INTO creance_dette (sens, tiers, motif, montant_centimes, date, cree_le, cree_par)
+		 SELECT @sens, @tiers, @motif, @montant, max(debut), '2026-10-01T10:00:00.000Z',
+			(SELECT min(id) FROM acces) FROM exercice WHERE statut = 'ouvert'`
+	);
+	for (const s of sommes) ajout.run(s);
+	b.close();
 }
 
 async function solder(page: Page, tiers: string) {
 	await page
 		.getByRole('row', { name: new RegExp(tiers) })
-		.getByRole('link', { name: 'Solder' })
+		.getByRole('link', { name: /^Régler/ })
 		.click();
 	await expect(panneau(page)).toBeVisible();
 }
@@ -53,7 +53,7 @@ test('4.6 : une somme reprise se solde, rattachée à son Exercice d’origine',
 	await axeSansViolation(page);
 
 	await solder(page, 'Sam Fictif');
-	await expect(panneau(page).getByText('Cette Opération solde')).toBeVisible();
+	await expect(panneau(page).getByText('Cette Opération règle')).toBeVisible();
 	await expect(panneau(page).getByLabel('Montant', { exact: true })).toHaveValue(/42,50/);
 	await expect(panneau(page).getByLabel('Tiers')).toHaveValue('Sam Fictif');
 	await expect(panneau(page).getByLabel('Libellé')).toHaveValue(/Sam Fictif/);
@@ -91,47 +91,19 @@ test('4.4 : rien en attente, l’état vide le dit, et propose Ajouter', async (
 	await axeSansViolation(page);
 });
 
-test('4.4 : une somme s’ajoute sans aucune Ligne, un remboursement est une Dette', async ({
+test('4.4 : une somme d’avant la 1.3.0 reste due, un remboursement est une Dette', async ({
 	page
 }) => {
-	const b = base();
-	const avant = b.prepare('SELECT count(*) FROM ligne').pluck().get();
-	b.close();
-	await ajouter(page, {
-		sens: 'creance',
-		tiers: 'Mairie imaginaire',
-		motif: 'Subvention',
-		montant: '300'
-	});
-	await ajouter(page, {
-		sens: 'dette',
-		tiers: 'Alex Fictif',
-		motif: 'Remboursement goûter',
-		montant: '40'
-	});
-	await ajouter(page, {
-		sens: 'dette',
-		tiers: 'Dominique Fictive',
-		motif: 'Remboursement affiches',
-		montant: '60'
-	});
+	sommesDAvant(
+		{ sens: 'creance', tiers: 'Mairie imaginaire', motif: 'Subvention', montant: 300_00 },
+		{ sens: 'dette', tiers: 'Alex Fictif', motif: 'Remboursement goûter', montant: 40_00 },
+		{ sens: 'dette', tiers: 'Dominique Fictive', motif: 'Remboursement affiches', montant: 60_00 }
+	);
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
 	await expect(bloc(page, 'À recevoir')).toContainText('Mairie imaginaire');
 	await expect(bloc(page, 'À recevoir').getByText('300,00').first()).toBeVisible();
 	await expect(bloc(page, 'À payer').getByText('100,00')).toBeVisible();
-	const c = base();
-	expect(c.prepare('SELECT count(*) FROM ligne').pluck().get()).toBe(avant);
-	c.close();
 	await axeSansViolation(page);
-});
-
-test('4.4 : la saisie se contrôle, et la saisie reste à l’écran', async ({ page }) => {
-	await page.goto('/creances-dettes?ajout=dette', { waitUntil: 'networkidle' });
-	await panneau(page).getByLabel('Tiers').fill('Sans montant');
-	await panneau(page).getByLabel('Motif').fill('Oubli');
-	await panneau(page).getByRole('button', { name: 'Enregistrer' }).click();
-	await expect(panneau(page).getByText('Ce champ est à remplir.').first()).toBeVisible();
-	await expect(panneau(page).getByLabel('Tiers')).toHaveValue('Sans montant');
 });
 
 test('4.5 : un paiement partiel laisse le reste dû, et la ligne visible', async ({ page }) => {
@@ -162,8 +134,8 @@ test('4.5 : une Opération solde plusieurs Dettes, chaque règlement porte sa pa
 }) => {
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
 	await solder(page, 'Alex Fictif');
-	await panneau(page).getByRole('button', { name: 'Solder une autre somme' }).click();
-	const autre = panneau(page).getByRole('combobox', { name: 'Autre somme à solder' });
+	await panneau(page).getByRole('button', { name: 'Régler une autre somme' }).click();
+	const autre = panneau(page).getByRole('combobox', { name: 'Autre somme à régler' });
 	await autre.click();
 	await panneau(page)
 		.getByRole('option', { name: /Dominique Fictive/ })
@@ -194,7 +166,7 @@ test('F2 : annuler l’Opération fait remonter le reste dû', async ({ page }) 
 		.get();
 	b.close();
 	await page.goto(`/operations?op=${op}`, { waitUntil: 'networkidle' });
-	await expect(panneau(page).getByRole('region', { name: 'Sommes soldées' })).toContainText(
+	await expect(panneau(page).getByRole('region', { name: 'Sommes réglées' })).toContainText(
 		'Mairie imaginaire'
 	);
 	await panneau(page).getByRole('button', { name: 'Actions de l’Opération' }).click();
@@ -226,7 +198,7 @@ test('4.4 : le téléphone est en consultation', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
 	await expect(bloc(page, 'À recevoir')).toContainText('Mairie imaginaire');
-	await expect(page.getByRole('link', { name: 'Solder' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^Régler/ })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Ajouter' })).toHaveCount(0);
 	expect(await sansDefilementHorizontal(page)).toBe(true);
 	await axeSansViolation(page);
@@ -239,9 +211,9 @@ test('Lecteur·rice : Créances, Dettes et Pièces en lecture seule', async ({ p
 
 	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
 	await expect(bloc(page, 'À recevoir')).toContainText('Mairie imaginaire');
-	await expect(page.getByRole('link', { name: 'Solder' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^Régler/ })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Ajouter' })).toHaveCount(0);
-	await page.goto('/creances-dettes?ajout=dette', { waitUntil: 'networkidle' });
+	await page.goto('/creances-dettes?ajout=reprise', { waitUntil: 'networkidle' });
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 
 	await page.goto('/pieces', { waitUntil: 'networkidle' });

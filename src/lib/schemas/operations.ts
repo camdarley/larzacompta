@@ -54,7 +54,8 @@ export const schemaStandard = z.object({
 	compteId: identifiant.nullable(),
 	date,
 	montant,
-	lignes: z.array(ligne).min(1, 'forme_invalide').max(100)
+	/** Vide pour un règlement, qui ne compte pas deux fois : O1 et O2 le contrôlent. */
+	lignes: z.array(ligne).max(100)
 });
 
 export const schemaInterne = z.object({

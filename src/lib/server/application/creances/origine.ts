@@ -14,15 +14,22 @@ import type { Ctx, Outils } from '../executer.ts';
 const neeDe = (o: Outils, operationId: number) =>
 	o.depots.operations.journal().creancesDettes.find((c) => c.operationId === operationId);
 
+/** Une seule Action, ou aucune : une somme n'en porte pas deux. */
+export function actionUnique(ids: readonly (number | null)[]): number | null {
+	const [seule = null, ...autres] = new Set(ids);
+	return autres.length === 0 ? seule : null;
+}
+
 /** La somme telle que son Opération la dit : une seule Action, ou aucune si les Lignes en ont plusieurs. */
 function sommeDe(b: BrouillonValide, n: Naissance): EntreeCreance {
-	const actions = [...new Set(b.lignes.map((l) => l.actionId))];
+	const actions = n.actionId === undefined ? b.lignes.map((l) => l.actionId) : [n.actionId];
 	return {
-		...n,
+		sens: n.sens,
+		montant: n.montant,
 		tiers: b.tiers as string,
 		motif: b.libelle,
 		date: b.date,
-		actionId: actions.length === 1 ? (actions[0] ?? null) : null,
+		actionId: actionUnique(actions),
 		note: b.note
 	};
 }
@@ -73,7 +80,10 @@ export function suivreSomme(
 	}
 	const { sens, tiers, motif, montant, date, actionId, note } = c;
 	const avant: EntreeCreance = { sens, tiers, motif, montant, date, actionId, note };
-	const apres = n === null ? { ...avant, date: b.date } : sommeDe(b, n);
+	// Renée d'un chèque rejeté, elle garde l'Action des sommes que le chèque réglait.
+	const rejet = j.operations.find((o) => o.id === operationId)?.origine === 'cheque_rejete';
+	const dite = rejet && n !== null ? { ...n, actionId } : n;
+	const apres = dite === null ? { ...avant, date: b.date } : sommeDe(b, dite);
 	const change = (Object.keys(avant) as (keyof EntreeCreance)[]).some((k) => avant[k] !== apres[k]);
 	if (!change) return succes(true);
 	o.depots.creances.corriger(c.id, apres);

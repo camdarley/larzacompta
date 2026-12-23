@@ -134,10 +134,12 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Créances et Dettes',
 		paragraphes: [
 			'Une Créance est une somme que l’on doit à l’association, une Dette une somme que l’association doit. Un remboursement de bénévole en attente se saisit comme une Dette.',
-			'Une somme saisie dans une Opération « Pas encore réglé » compte dans le résultat à sa date, avec sa Nature et son Action. « Ouvrir » mène à cette Opération, où elle se corrige et reçoit sa Pièce.',
-			'Une somme ajoutée depuis cette page, ou reprise à l’assistant, ne compte ni en recette, ni en dépense tant qu’elle attend : seule l’Opération qui la solde touche le résultat et la trésorerie.',
-			'« Solder » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, et une même Opération peut solder plusieurs sommes.',
-			'Si l’Opération qui solde une somme est annulée, le reste dû remonte.',
+			'« Ajouter » ouvre une Opération « Pas encore réglé » : elle compte dans le résultat à sa date, avec sa Nature et son Action. Son motif mène à cette Opération, où elle se corrige et reçoit sa Pièce.',
+			'Une somme d’avant l’outil, reprise à l’assistant ou ajoutée depuis le menu de cette page, ne compte ni en recette, ni en dépense tant qu’elle attend. Son règlement demande une Nature et se rattache à son Exercice d’origine.',
+			'« Régler » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, une même Opération peut régler plusieurs sommes, et le surplus se répartit comme une autre dépense. Une nouvelle Opération ou un Chèque reçu proposent aussi « Régler une somme ».',
+			'Une somme déjà comptée ne redemande ni Nature, ni Action à son règlement : elle ne compte pas deux fois.',
+			'Une somme qui ne sera jamais payée s’abandonne : le reste dû sort du résultat de l’Exercice ouvert, et l’Exercice d’origine ne bouge pas.',
+			'Si l’Opération qui règle une somme est annulée, ou si son chèque est rejeté, elle est de nouveau due.',
 			'Une somme de l’an passé, reprise à l’assistant, se rattache à son Exercice d’origine au moment du paiement : elle ne compte pas dans le résultat de l’Exercice en cours.'
 		]
 	},
@@ -239,7 +241,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Une facture se prépare en brouillon : le formulaire à gauche, le PDF à droite. Un brouillon ne porte aucun numéro, ne compte nulle part et se supprime librement.',
 			'Valider donne le numéro suivant, chronologique et sans trou, puis fige la facture et son PDF. La Créance apparaît dans Créances et Dettes. La recette, elle, ne compte qu’à l’encaissement.',
-			'Quand le relevé montre le paiement, le Pointage signale la Créance. « Créer et solder » écrit l’Opération et la solde d’un seul geste.',
+			'Quand le relevé montre le paiement, le Pointage signale la Créance. « Créer et régler » écrit l’Opération et la règle d’un seul geste.',
 			'Une facture validée ne se modifie plus. Pour l’annuler, créez un Avoir : il prend le numéro suivant, éteint ce qui reste dû, et ouvre une Dette si l’association a déjà encaissé quelque chose.',
 			'Les mentions imprimées en bas se règlent dans Réglages, Association. Vérifiez-les selon la situation de votre association.'
 		]

@@ -211,7 +211,7 @@ test.describe('sur ordinateur', () => {
 		await photo(page, 'facture-date-refusee');
 	});
 
-	test('le Pointage signale la Créance, Créer et solder la règle et pointe', async ({ page }) => {
+	test('le Pointage signale la Créance, Créer et régler la règle et pointe', async ({ page }) => {
 		const annee = new Date().getFullYear();
 		const base = ouvrirBase(join(dossier, 'base.sqlite'));
 		const app = composer({ base, fichiers: creerFichiers(join(dossier, 'fichiers')) });
@@ -238,10 +238,10 @@ test.describe('sur ordinateur', () => {
 		await expect(volet.getByText('Créance ouverte')).toBeVisible();
 		await expect(volet).toContainText('Même montant, n° de facture lu dans le libellé');
 		await photo(page, 'pointage-creance');
-		await volet.getByRole('button', { name: 'Créer et solder' }).click();
+		await volet.getByRole('button', { name: 'Créer et régler' }).click();
 
 		const p = panneau(page);
-		await expect(p.getByText('Cette Opération solde')).toBeVisible();
+		await expect(p.getByText('Cette Opération règle')).toBeVisible();
 		await expect(p.getByLabel('Montant', { exact: true })).toHaveValue(/520,00/);
 		await expect(p.getByLabel('Référence')).toHaveValue(`${annee}-001`);
 		await photo(page, 'pointage-solder');

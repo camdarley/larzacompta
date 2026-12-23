@@ -168,8 +168,8 @@
 {/if}
 
 {#if detail.soldes.length > 0}
-	<section class="bloc" aria-label="Sommes soldées">
-		<h3 class="t-heading">Solde</h3>
+	<section class="bloc" aria-label="Sommes réglées">
+		<h3 class="t-heading">{detail.abandon ? 'Abandonne' : 'Règle'}</h3>
 		<ul class="reliees">
 			{#each detail.soldes as s (s.creanceId)}
 				<li>

@@ -226,10 +226,4 @@ describe('corriger, annuler', () => {
 		});
 		expect(erreur(modifier(payee, {}))).toMatchObject({ code: 'forme_invalide' });
 	});
-
-	it('tant que son règlement n’a pas d’écran, « Solder » ne la propose pas', () => {
-		const id = creer();
-		expect(valeur(i.app.creances.ouvertes(i.ctx()))).toEqual([]);
-		expect(i.app.creances.aSolder(i.ctx(), somme(id).id).ok).toBe(false);
-	});
 });

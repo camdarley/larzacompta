@@ -241,7 +241,11 @@ describe('Créance signalée sur une Ligne de relevé (FR-25)', () => {
 		...partiel
 	});
 	const j = (...creancesDettes: CreanceDetteJ[]) => ({ ...journalVide(), creancesDettes });
-	const ligne = (montant: number, libelle = 'VIREMENT') => ({ montant: c(montant), libelle });
+	const ligne = (montant: number, libelle = 'VIREMENT') => ({
+		date: '2026-11-02',
+		montant: c(montant),
+		libelle
+	});
 
 	it('signale le même montant, ou le numéro lu', () => {
 		expect(sommesSignalees(j(creance({})), ligne(100_00))[0]?.raison).toBe(

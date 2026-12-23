@@ -128,9 +128,15 @@ function resumer(
 	return seul === undefined ? '' : (noms.find((n) => n.id === seul)?.libelle ?? '');
 }
 
+/** Une Opération sans Ligne déplace de l'argent, ou règle une somme qui compte déjà. */
+export function sansLigne(op: Pick<OperationJ, 'genre' | 'origine'>) {
+	if (op.genre === 'interne') return 'Mouvement interne';
+	return op.origine === 'cheque_rejete' ? 'Chèque rejeté' : 'Règlement';
+}
+
 /** Résumé d'une rangée : « Transport », « 3 Actions », « Sans Action ». */
-export function resumeAnalytique(op: Pick<OperationJ, 'genre' | 'lignes'>, n: Noms) {
-	if (op.genre === 'interne') return { natures: 'Mouvement interne', actions: '' };
+export function resumeAnalytique(op: Pick<OperationJ, 'genre' | 'origine' | 'lignes'>, n: Noms) {
+	if (op.lignes.length === 0) return { natures: sansLigne(op), actions: '' };
 	const actions = distincts(op.lignes.map((l) => l.actionId));
 	const avecAction = actions.filter((a): a is number => a !== null);
 	return {

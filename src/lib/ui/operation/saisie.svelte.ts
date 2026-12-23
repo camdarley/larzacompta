@@ -31,6 +31,8 @@ export type LigneEtat = {
 
 /** « Pas encore réglé », à la suite des Comptes dans « Réglé par ». Aucun Compte ne porte ce n°. */
 export const PAS_ENCORE_REGLE = 0;
+/** `?compte=a-regler` : le panneau s'ouvre sur « Pas encore réglé ». */
+export const COMPTE_A_REGLER = 'a-regler';
 
 let prochaineCle = 1;
 
@@ -61,8 +63,15 @@ function lire(texte: string): Centimes | null {
 const positif = (c: Centimes) => centimes(Math.abs(c));
 const texteDe = (c: Centimes) => formaterSaisie(positif(c));
 
-/** Part d'une Opération sur une somme à solder. */
-export type PartEtat = { somme: SommeASolder; montant: string };
+/** Part d'une Opération sur une somme à régler. */
+export type PartEtat = {
+	somme: SommeASolder;
+	montant: string;
+	/** La Ligne posée pour une somme d'avant l'outil : elle part avec elle. */
+	ligneCle?: number;
+};
+
+const libelleDe = (s: SommeASolder) => `${s.tiers}, ${s.motif}`;
 
 export function nouvelleCle(): string {
 	return crypto.randomUUID();
@@ -104,8 +113,20 @@ export class Saisie {
 	/** Versement SumUp : tant que le brut n'est pas touché, il suit les frais. */
 	brutSuitFrais = $state(false);
 
-	/** Créances et Dettes que l'Opération solde, avec la part de chacune. */
+	/** Créances et Dettes que l'Opération règle, avec la part de chacune. */
 	sommes = $state<PartEtat[]>([]);
+	/** Opération déjà enregistrée : ce qu'elle règle ne change plus, mais compte dans le reste. */
+	regleFixe = $state<Centimes>(centimes(0));
+
+	/** Part des sommes nées dans l'outil : elles comptent déjà, elle ne se répartit pas. */
+	regle = $derived(
+		centimes(
+			this.sommes.reduce<number>(
+				(t, p) => t + (p.somme.nee ? positif(lire(p.montant) ?? centimes(0)) : 0),
+				this.regleFixe
+			)
+		)
+	);
 
 	/** Une même saisie garde sa clé, même renvoyée : aucun double enregistrement. */
 	cle = $state(nouvelleCle());
@@ -122,7 +143,9 @@ export class Saisie {
 		}))
 	);
 
-	reste = $derived(resteARepartir(positif(this.total ?? centimes(0)), this.parts));
+	reste = $derived(
+		resteARepartir(centimes(positif(this.total ?? centimes(0)) - this.regle), this.parts)
+	);
 
 	ecart = $derived(
 		differentiel(
@@ -139,6 +162,11 @@ export class Saisie {
 		this.deId = compteId;
 	}
 
+	/** Une seule Ligne, jamais retouchée : la somme d'avant l'outil vaut toute l'Opération. */
+	get partSuitLeTotal() {
+		return this.lignes.length === 1 && this.lignes[0]?.auto === true;
+	}
+
 	/** Le cas simple ne montre pas la complexité : une Ligne, au montant total. */
 	surMontant() {
 		const [seule] = this.lignes;
@@ -147,70 +175,133 @@ export class Saisie {
 		}
 		// Une seule somme : elle suit le montant, un paiement partiel se saisit d'un seul geste.
 		const [part] = this.sommes;
-		if (this.sommes.length === 1 && part) {
-			part.montant = this.total === null ? '' : texteDe(this.total);
+		if (this.sommes.length !== 1 || !part) return;
+		if (!part.somme.nee) {
+			// Dès qu'une Ligne est à part, la part de la somme ne se devine plus : elle s'affiche.
+			if (this.partSuitLeTotal) part.montant = this.total === null ? '' : texteDe(this.total);
+		} else if (this.lignes.length === 0) {
+			// Au-delà du reste dû, le surplus se répartit : c'est une autre dépense.
+			const total = positif(this.total ?? centimes(0));
+			part.montant = texteDe(centimes(Math.min(total, part.somme.reste)));
 		}
 	}
 
-	/** Solder une somme : montant, Action et rattachement viennent d'elle, rien à ressaisir. */
+	/** Régler une somme : montant, Action et rattachement viennent d'elle, rien à ressaisir. */
 	reprendreSomme(s: SommeASolder) {
 		this.choix = s.sens === 'creance' ? 'recette' : 'depense';
 		this.tiers = s.tiers;
-		this.libelle = `${s.tiers}, ${s.motif}`;
+		this.libelle = libelleDe(s);
 		this.reference = s.numero ?? '';
 		this.montant = texteDe(s.reste);
 		this.sommes = [{ somme: s, montant: texteDe(s.reste) }];
+		if (s.nee) {
+			this.lignes = [];
+			return;
+		}
 		this.surMontant();
 		const [premiere] = this.lignes;
-		if (premiere) {
-			premiere.actionId = s.actionId;
-			premiere.rattachementId = s.rattachementId;
-			premiere.rattachementOuvert = s.rattachementId !== null;
-		}
+		if (premiere) this.lierLigne(s, premiere);
 	}
 
 	/**
-	 * Solder depuis une Ligne de relevé : le montant est celui de la banque et ne bouge pas. Le tiers
+	 * Régler depuis une Ligne de relevé : le montant est celui de la banque et ne bouge pas. Le tiers
 	 * et l'Action viennent de la somme, le n° de Facture part en référence pour se retrouver.
 	 */
 	reprendreSommeDeLigne(s: SommeASolder) {
 		const montant = positif(this.total ?? centimes(0));
 		this.tiers = s.tiers;
-		this.libelle = `${s.tiers}, ${s.motif}`;
+		this.libelle = libelleDe(s);
 		this.reference = s.numero ?? this.reference;
 		this.sommes = [{ somme: s, montant: texteDe(centimes(Math.min(s.reste, montant))) }];
-		const [premiere] = this.lignes;
-		if (premiere) {
-			premiere.actionId = s.actionId;
-			if (premiere.rattachementId === null && s.rattachementId !== null) {
-				premiere.rattachementId = s.rattachementId;
-				premiere.rattachementOuvert = true;
-			}
+		if (s.nee) {
+			this.lignes = [];
+			return;
 		}
+		const [premiere] = this.lignes;
+		if (premiere) this.lierLigne(s, premiere);
 	}
 
-	/** Une autre somme sur le même virement : elle prend ce que les premières ont laissé. */
-	ajouterSommeDeLigne(s: SommeASolder) {
-		const montant = positif(this.total ?? centimes(0));
-		const pris = this.sommes.reduce((t, p) => t + (lire(p.montant) ?? 0), 0);
-		const part = Math.min(s.reste, Math.max(0, montant - pris));
-		this.sommes.push({ somme: s, montant: texteDe(centimes(part)) });
-	}
-
-	/** Une autre somme sur la même Opération : son reste s'ajoute, avec sa Ligne. */
-	ajouterSomme(s: SommeASolder) {
-		this.sommes.push({ somme: s, montant: texteDe(s.reste) });
-		const avant = positif(this.total ?? centimes(0));
-		for (const l of this.lignes) l.auto = false;
-		this.montant = texteDe(centimes(avant + s.reste));
-		const l = this.ajouterLigne(s.reste);
+	private lierLigne(s: SommeASolder, l: LigneEtat) {
 		l.actionId = s.actionId;
 		l.rattachementId = s.rattachementId;
 		l.rattachementOuvert = s.rattachementId !== null;
+		const part = this.sommes.find((p) => p.somme.id === s.id);
+		if (part) part.ligneCle = l.cle;
 	}
 
+	/** Une autre somme du même Exercice sur le même virement : une seule Ligne les porte. */
+	private partagerLigne(s: SommeASolder, l: LigneEtat) {
+		const montant = positif(this.total ?? centimes(0));
+		const pris = this.sommes.reduce((t, p) => t + (lire(p.montant) ?? 0), 0);
+		const part = Math.min(s.reste, Math.max(0, montant - pris));
+		this.sommes.push({ somme: s, montant: texteDe(centimes(part)), ligneCle: l.cle });
+	}
+
+	/**
+	 * Une somme de plus sur la même Opération. Elle prend ce qui n'est pas encore réparti ; s'il ne
+	 * reste rien, le montant monte d'autant, sauf depuis le relevé où il vient de la banque. Reprise
+	 * d'avant l'outil, elle arrive avec sa Ligne, qui demande une Nature.
+	 */
+	ajouterSomme(s: SommeASolder, montantFixe = false) {
+		const total = positif(this.total ?? centimes(0));
+		const [seule] = this.lignes;
+		const [premiere] = this.sommes;
+		if (premiere && !premiere.somme.nee && seule && this.partSuitLeTotal) {
+			const memeExercice = !s.nee && seule.rattachementId === s.rattachementId;
+			if (montantFixe && memeExercice) return this.partagerLigne(s, seule);
+			// Sa Ligne portait tout le montant : elle revient à sa part et laisse le reste.
+			seule.montant = premiere.montant;
+		}
+		if (this.sommes.length === 0) {
+			this.tiers ||= s.tiers;
+			this.libelle ||= libelleDe(s);
+			// La Ligne posée d'office attendait le total : elle garde la place si on l'a remplie.
+			if (this.lignes.length === 1 && seule?.auto) {
+				const surplus = centimes(Math.max(0, total - s.reste));
+				const remplie = seule.natureId !== null && seule.suggestion === null;
+				if (remplie && surplus > 0) seule.montant = texteDe(surplus);
+				else this.lignes = [];
+			}
+		}
+		for (const l of this.lignes) l.auto = false;
+		let libre: number = this.reste;
+		if (libre <= 0 && !montantFixe) {
+			this.montant = texteDe(centimes(total + s.reste - libre));
+			libre = s.reste;
+		}
+		const part = centimes(Math.max(0, Math.min(libre, s.reste)));
+		this.sommes.push({ somme: s, montant: part === 0 ? '' : texteDe(part) });
+		if (s.nee) return;
+		const l = this.ajouterLigne(part);
+		// Seule, elle vaut l'Opération : un paiement partiel se saisit d'un seul geste.
+		l.auto = this.sommes.length === 1 && this.lignes.length === 1 && part === this.total;
+		this.lierLigne(s, l);
+	}
+
+	/** Ce qu'une somme avait apporté part avec elle : sa Ligne, son tiers, son libellé. */
 	retirerSomme(id: number) {
-		this.sommes = this.sommes.filter((p) => p.somme.id !== id);
+		const retiree = this.sommes.find((p) => p.somme.id === id);
+		if (retiree === undefined) return;
+		this.sommes = this.sommes.filter((p) => p !== retiree);
+		const { ligneCle, somme } = retiree;
+		if (ligneCle !== undefined && !this.sommes.some((p) => p.ligneCle === ligneCle)) {
+			this.lignes = this.lignes.filter((l) => l.cle !== ligneCle);
+		}
+		if (this.sommes.length > 0) return;
+		if (this.tiers === somme.tiers) this.tiers = '';
+		if (this.libelle === libelleDe(somme)) this.libelle = '';
+		if (this.reference === somme.numero) this.reference = '';
+		if (this.lignes.length === 0) this.ligneDOffice();
+	}
+
+	/** Une Recette ne règle pas une Dette : changer de sens rend la saisie à ses Lignes. */
+	viderSommes() {
+		for (const p of [...this.sommes]) this.retirerSomme(p.somme.id);
+	}
+
+	private ligneDOffice() {
+		this.lignes = [ligneVide()];
+		this.surMontant();
 	}
 
 	/** Versement SumUp : le montant reçu est le net, une Ligne de brut et une Ligne de frais. */

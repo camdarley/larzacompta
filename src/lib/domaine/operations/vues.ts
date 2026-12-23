@@ -94,8 +94,10 @@ export type DetailOperation = {
 	pieces: PieceVue[];
 	/** La case « Pas besoin de Pièce » ne concerne qu'une dépense (FR-27). */
 	estDepense: boolean;
-	/** Créances et Dettes que cette Opération solde. */
+	/** Créances et Dettes que cette Opération règle. */
 	soldes: SoldeDeSomme[];
+	/** Elle retire du résultat une somme perdue : elle ne se corrige pas, elle s'annule. */
+	abandon: boolean;
 	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */
 	reglement: { etat: EtatReglement; reste: Centimes } | null;
 	historique: EntreeHistorique[];

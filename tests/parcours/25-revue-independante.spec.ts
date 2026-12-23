@@ -194,6 +194,9 @@ test('Une page de Journal démesurée répond, et l’export de CSV n’est pas 
 
 test('Une session prolongée repose son cookie', async ({ page }) => {
 	await connecter(page);
+	// Une requête de la page encore en route prolongerait la session avant celle qu'on mesure.
+	await page.waitForLoadState('networkidle');
+	await page.goto('about:blank');
 	const base = new Database(join(dossier, 'base.sqlite'));
 	const avant = new Date(Date.now() - 2 * 86_400_000).toISOString();
 	base

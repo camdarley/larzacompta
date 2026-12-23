@@ -178,14 +178,15 @@ export type SommeSignalee = {
  */
 export function sommesSignalees(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
-	ligne: Pick<LigneReleveJ, 'montant' | 'libelle'>
+	ligne: Pick<LigneReleveJ, 'date' | 'montant' | 'libelle'>
 ): SommeSignalee[] {
 	const sens = ligne.montant > 0 ? 'creance' : 'dette';
 	const montant = Math.abs(ligne.montant);
 	return j.creancesDettes
 		.flatMap((c) => {
-			// Le règlement d'une somme née d'une Opération se saisit à partir de la 12.3.
-			if (c.sens !== sens || c.annuleeLe !== null || estNee(c)) return [];
+			if (c.sens !== sens || c.annuleeLe !== null) return [];
+			// F9 : son règlement ne peut pas dater d'avant elle.
+			if (estNee(c) && c.date > ligne.date) return [];
 			const reste = centimes(c.montant - totalRegle(c, j));
 			if (reste <= 0) return [];
 			const numero = c.factureNumero ?? null;

@@ -69,22 +69,27 @@
 	function supprimer(i: number) {
 		const [retiree] = saisie.lignes.splice(i, 1);
 		if (retiree === undefined) return;
-		if (saisie.lignes.length === 0) saisie.ajouterLigne();
+		// Un règlement se passe de Ligne ; toute autre Opération en garde une.
+		if (saisie.lignes.length === 0 && saisie.regle === 0) saisie.ajouterLigne();
 		afficherToast('Ligne supprimée.', {
 			libelle: 'Annuler',
 			faire: () => saisie.lignes.splice(i, 0, retiree)
 		});
 	}
 
-	const resteDe = (i: number) => montantPourSolder(totalPositif, saisie.parts, i);
+	/** Ce qui règle une somme compte déjà : il ne se répartit pas. */
+	const aRepartir = $derived(centimes(Math.max(0, totalPositif - saisie.regle)));
+	const resteDe = (i: number) => montantPourSolder(aRepartir, saisie.parts, i);
 	const libelleSens = $derived(ligneDeRecette ? 'Ligne de dépense' : 'Ligne de recette');
 </script>
 
-<div class="entetes t-label t-muted">
-	<span>Montant</span>
-	<span><AideTerme ancre="nature">Nature</AideTerme></span>
-	<span><AideTerme ancre="action">Action</AideTerme></span>
-</div>
+{#if saisie.lignes.length > 0}
+	<div class="entetes t-label t-muted">
+		<span>Montant</span>
+		<span><AideTerme ancre="nature">Nature</AideTerme></span>
+		<span><AideTerme ancre="action">Action</AideTerme></span>
+	</div>
+{/if}
 
 <ul class="ventilation">
 	{#each saisie.lignes as l, i (l.cle)}

@@ -2,6 +2,7 @@
  * Ce que les écrans Chèques affichent, calculé d'un bloc depuis le journal (AD-4).
  * L'interface n'importe rien du serveur (AD-1) : ces formes vivent ici.
  */
+import { sommesLiees } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { ChequeRecuJ, GrandJournal, LigneJ, OperationJ, RemiseJ } from '../journal.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
@@ -121,6 +122,8 @@ export type FicheChequeRecu = {
 	numero: string | null;
 	etat: EtatChequeRecu;
 	operation: OperationJ;
+	/** Sommes nées dans l'outil que ce chèque règle : leur part n'a pas de Ligne. */
+	regle: Centimes;
 };
 
 export function vueChequeRecu(j: JournalVue, c: ChequeRecuJ): FicheChequeRecu {
@@ -130,7 +133,8 @@ export function vueChequeRecu(j: JournalVue, c: ChequeRecuJ): FicheChequeRecu {
 		banque: c.banque,
 		numero: c.numero,
 		etat: etatChequeRecu(j, c),
-		operation: operationDe(j, c.operationId) as OperationJ
+		operation: operationDe(j, c.operationId) as OperationJ,
+		regle: sommesLiees(c.operationId, j.creancesDettes).regle
 	};
 }
 

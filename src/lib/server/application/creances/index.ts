@@ -10,14 +10,23 @@ import {
 	geeParSaFacture,
 	sommeASolder,
 	suivi,
+	totalRegle,
 	type EntreeCreance,
 	type ExerciceClos,
 	type PartReglement,
 	type SommeASolder,
 	type SuiviCreances
 } from '#lib/domaine/creances/index.ts';
+import {
+	brouillonAbandon,
+	dateAbandon,
+	effetAbandon,
+	lignesDOrigine,
+	lignesOpposees
+} from '#lib/domaine/creances/abandon.ts';
+import type { PhasesChoisies } from '#lib/domaine/caisse/saisie.ts';
 import { estNee } from '#lib/domaine/creances/sommes.ts';
-import { formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
+import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
 import { dateProposee } from '#lib/domaine/operations/lecture.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
@@ -25,6 +34,7 @@ import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.t
 import {
 	annulerOperation,
 	ecrireOperation,
+	existantDe,
 	versBrouillon,
 	type EntreeOperation
 } from '../operations/index.ts';
@@ -34,6 +44,7 @@ export type EntreeSolder = {
 	parts: PartReglement[];
 	saisie: Extract<EntreeOperation, { forme: 'standard' }>;
 	pieces?: number[];
+	phases?: PhasesChoisies;
 	cle?: string;
 };
 
@@ -157,6 +168,39 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
+	/** F10 : tout le reste dû, dans un Exercice ouvert. Les Lignes d'origine disent où le retirer. */
+	const casAbandonner: CasUsage<number, { id: number }> = {
+		droit: 'saisir',
+		faire(o, id) {
+			const j = o.depots.operations.journal();
+			const c = j.creancesDettes.find((x) => x.id === id);
+			if (c === undefined) return echec('element_introuvable');
+			if (c.annuleeLe !== null) return echec('creance_annulee');
+			const origine = lignesDOrigine(c, j);
+			const reste = centimes(c.montant - totalRegle(c, j));
+			// Sans Opération d'origine, elle n'a jamais compté : elle s'annule, tout simplement.
+			if (origine.length === 0 || reste <= 0) return echec('abandon_invalide');
+			const quand = dateAbandon(o.depots.exercices.lister(), o.ctx.aujourdhui, c.date);
+			if (quand === null) return echec('date_hors_exercice');
+			const parts = [{ creanceId: id, montant: reste }];
+			const cree = ecrireOperation(o, brouillonAbandon(c, origine, reste, quand.date), {
+				parts,
+				// La Nature ou l'Action d'origine a pu être désactivée depuis (O11).
+				existant: existantDe({ lignes: origine })
+			});
+			if (!cree.ok) return cree;
+			o.depots.creances.regler(id, cree.valeur.id, reste);
+			o.noter({
+				evenement: 'creance.abandonnee',
+				entiteType: 'creance_dette',
+				entiteId: id,
+				resume: `a abandonné ${formaterMontant(reste)} sur « ${c.tiers}, ${c.motif} ».`,
+				apres: { operationId: cree.valeur.id, montant: reste }
+			});
+			return cree;
+		}
+	};
+
 	/** Opération et `reglement` dans la même transaction : l'une ne va pas sans l'autre. */
 	const casSolder: CasUsage<EntreeSolder, { id: number }> = {
 		droit: 'saisir',
@@ -172,7 +216,11 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			);
 			if (!decision.ok) return decision;
 
-			const cree = ecrireOperation(o, brouillon, { cle: e.cle, parts: e.parts });
+			const cree = ecrireOperation(o, brouillon, {
+				cle: e.cle,
+				phases: e.phases,
+				parts: e.parts
+			});
 			if (!cree.ok) return cree;
 
 			const regle = reglerSommes(o, e.parts, cree.valeur.id);
@@ -185,6 +233,7 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 	return {
 		ajouter: (ctx: Ctx, e: EntreeCreance & { pieces?: number[] }) => executer(casAjouter, ctx, e),
 		annuler: (ctx: Ctx, id: number) => executer(casAnnuler, ctx, id),
+		abandonner: (ctx: Ctx, id: number) => executer(casAbandonner, ctx, id),
 		retablir: (ctx: Ctx, id: number) => executer(casRetablir, ctx, id),
 
 		solder(ctx: Ctx, e: EntreeSolder): Resultat<{ id: number }> {
@@ -201,22 +250,37 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		 * cet Exercice y est, et un Exercice passé garde ses chiffres.
 		 */
 		suivi(ctx: Ctx, exercice: Exercice | null): Resultat<SuiviCreances> {
-			return lire(ctx, 'consulter_suivi', () =>
-				suivi(
-					depots.operations.journal(),
+			return lire(ctx, 'consulter_suivi', () => {
+				const j = depots.operations.journal();
+				const neutres = new Set(
+					depots.parametrage.natures().flatMap((n) => (n.neutre ? [n.id] : []))
+				);
+				return suivi(
+					j,
 					depots.parametrage.actions(),
 					exercice?.fin ?? dateProposee(ctx.aujourdhui, exercice),
-					exercice ? (depots.exercices.cloture(exercice.id)?.clotureLe ?? null) : null
-				)
-			);
+					exercice ? (depots.exercices.cloture(exercice.id)?.clotureLe ?? null) : null,
+					// Réglée depuis la date regardée, il n'y a plus rien à abandonner.
+					(c) => {
+						const reste = centimes(c.montant - totalRegle(c, j));
+						const quand = dateAbandon(j.exercices, ctx.aujourdhui, c.date);
+						if (!estNee(c) || reste <= 0 || quand === null) return null;
+						const lignes = lignesOpposees(lignesDOrigine(c, j), reste, c.sens);
+						return {
+							exercice: quand.exercice.libelle,
+							reste,
+							effet: effetAbandon(lignes, neutres)
+						};
+					}
+				);
+			});
 		},
 
 		aSolder(ctx: Ctx, id: number): Resultat<SommeASolder> {
 			const r = lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
 				const c = j.creancesDettes.find((x) => x.id === id);
-				// Son règlement ne porte pas de Ligne : l'écran l'apprend en 12.3.
-				return c && !estNee(c) ? sommeASolder(c, j, ctx.aujourdhui) : null;
+				return c ? sommeASolder(c, j, ctx.aujourdhui) : null;
 			});
 			if (!r.ok) return r;
 			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);
@@ -226,12 +290,10 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		ouvertes(ctx: Ctx): Resultat<SommeASolder[]> {
 			return lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
-				return j.creancesDettes
-					.filter((c) => !estNee(c))
-					.flatMap((c) => {
-						const s = sommeASolder(c, j, ctx.aujourdhui);
-						return s ? [s] : [];
-					});
+				return j.creancesDettes.flatMap((c) => {
+					const s = sommeASolder(c, j, ctx.aujourdhui);
+					return s ? [s] : [];
+				});
 			});
 		},
 

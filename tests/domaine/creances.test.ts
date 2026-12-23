@@ -213,6 +213,7 @@ describe('suivi', () => {
 		const repris = { operations: j.operations, exercices: [REPERE, E2026] };
 		const c = creance({ date: '2025-02-01', reglements: [regle(1, 10000)], actionId: 3 });
 		expect(sommeASolder(c, repris, '2026-11-01')).toEqual({
+			nee: false,
 			id: 1,
 			sens: 'creance',
 			tiers: 'Mairie fictive',

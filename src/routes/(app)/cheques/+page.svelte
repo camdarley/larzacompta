@@ -254,6 +254,7 @@
 			fiche={data.fiche}
 			{rafale}
 			banques={v.banques}
+			sommes={data.sommes}
 			fermer={fermerPanneau}
 			apres={apresPanneau}
 		/>

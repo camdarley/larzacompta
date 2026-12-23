@@ -64,8 +64,10 @@ import {
 	SANS_SOMME,
 	sommesDesParts,
 	sommesLiees,
-	type Naissance
+	type Naissance,
+	type SommesLiees
 } from '#lib/domaine/creances/sommes.ts';
+import { estAbandon } from '#lib/domaine/creances/abandon.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
@@ -81,6 +83,7 @@ import {
 	phraseLigneTrouvee,
 	rechercher,
 	resumeAnalytique,
+	sansLigne,
 	resumeCompte,
 	type FiltresRecherche,
 	type Trouvee
@@ -153,7 +156,10 @@ function referencesSaisie(o: Pick<Outils, 'depots'>): ReferencesSaisie {
 const coteIdsPointes = (o: Pick<Outils, 'depots'>, op: OperationJ) =>
 	cotesPointes({ pointages: o.depots.operations.journal().pointages }, op);
 
-function nomDeForme(b: Pick<Brouillon, 'genre' | 'origine' | 'cotes' | 'lignes'>) {
+function nomDeForme(
+	b: Pick<Brouillon, 'genre' | 'origine' | 'cotes' | 'lignes'>,
+	sommes: SommesLiees = SANS_SOMME
+) {
 	if (b.origine === 'ecart_caisse') return 'l’Écart de caisse';
 	if (b.origine === 'recette_especes') return 'la Recette d’espèces';
 	if (b.origine === 'cheque_recu') return 'le Chèque reçu';
@@ -161,6 +167,7 @@ function nomDeForme(b: Pick<Brouillon, 'genre' | 'origine' | 'cotes' | 'lignes'>
 	if (b.origine === 'remise') return 'la Remise';
 	if (b.genre === 'interne') return 'le Mouvement interne';
 	if (b.genre === 'compensee') return 'l’Opération compensée';
+	if (estAbandon(b, sommes.regle !== 0, sommes.naissance !== 0)) return 'l’abandon';
 	return intentionDe(b) === 'depense' ? 'la Dépense' : 'la Recette';
 }
 
@@ -201,7 +208,7 @@ export function ecrireOperation(
 		evenement: 'operation.creee',
 		entiteType: 'operation',
 		entiteId: id,
-		resume: `a enregistré ${nomDeForme(brouillon)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
+		resume: `a enregistré ${nomDeForme(brouillon, sommes)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
 		apres: { ...decision.valeur, cle: options.cle }
 	});
 	if (naissance !== null) {
@@ -216,7 +223,9 @@ export function ecrireOperation(
 	return ecart.ok ? succes({ id }) : ecart;
 }
 
-function existantDe(op: OperationJ): ExistantLignes {
+export function existantDe(op: {
+	lignes: readonly Pick<OperationJ['lignes'][number], 'natureId' | 'actionId'>[];
+}): ExistantLignes {
 	return {
 		natureIds: op.lignes.map((l) => l.natureId),
 		actionIds: op.lignes.flatMap((l) => (l.actionId === null ? [] : [l.actionId]))
@@ -688,17 +697,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					const compte = resumeCompte(op, n);
 					if (op.lignes.length === 0) {
 						return [
-							[
-								op.date,
-								op.libelle,
-								compte,
-								'Mouvement interne',
-								'',
-								'',
-								'',
-								commun.total,
-								...commun.fin
-							]
+							[op.date, op.libelle, compte, sansLigne(op), '', '', '', commun.total, ...commun.fin]
 						];
 					}
 					return op.lignes.map((l) => [
@@ -804,6 +803,11 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
 					),
 					soldes: sommesSoldees(operation, j),
+					abandon: estAbandon(
+						operation,
+						sommesSoldees(operation, j).length > 0,
+						reglementDe(operation.id, j) !== null
+					),
 					reglement: reglementDe(operation.id, j),
 					historique: depots.journal.parEntite('operation', id)
 				};
@@ -834,12 +838,17 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 			return lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
 				const n = noms();
+				// Chercher la dépense d'origine, c'est chercher sa Nature : ni règlement, ni abandon.
+				const porteUneNature = (op: OperationJ) => {
+					const { regle, naissance } = sommesLiees(op.id, j.creancesDettes);
+					return op.lignes.length > 0 && !estAbandon(op, regle !== 0, naissance !== 0);
+				};
 				return rechercher({ ...j, operationsAnnulees: [] }, { texte })
 					.filter(
 						(t) =>
 							t.operation.id !== sauf &&
 							t.operation.genre !== 'interne' &&
-							(sens === null || intentionDe(t.operation) === sens)
+							(sens === null || (intentionDe(t.operation) === sens && porteUneNature(t.operation)))
 					)
 					.slice(0, 8)
 					.map((t) => rangee(j, n, t, undefined));

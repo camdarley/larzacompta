@@ -31,7 +31,12 @@ export const SANS_SOMME: SommesLiees = {
 };
 
 /** Somme qu'une Opération fait naître, avant ou après son écriture. */
-export type Naissance = { sens: CreanceDetteJ['sens']; montant: Centimes };
+export type Naissance = {
+	sens: CreanceDetteJ['sens'];
+	montant: Centimes;
+	/** Dite quand les Lignes de l'Opération ne parlent pas de la somme : un chèque rejeté. */
+	actionId?: number | null;
+};
 
 /** Les sommes liées, avec la naissance que dit la saisie plutôt que celle déjà en base. */
 export const avecNaissance = (s: SommesLiees, n: Naissance | null): SommesLiees =>

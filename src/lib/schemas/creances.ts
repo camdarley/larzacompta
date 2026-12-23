@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { dateValide } from '#lib/domaine/dates.ts';
 import { centimes, lireMontant } from '#lib/domaine/montant.ts';
-import { cleSaisie, piecesDeposees, schemaStandard } from './operations.ts';
+import { cleSaisie, phasesChoisies, piecesDeposees, schemaStandard } from './operations.ts';
 
 const texte = (max: number) => z.string().trim().min(1, 'champ_requis').max(max, 'champ_requis');
 
@@ -44,6 +44,9 @@ export const schemaCreance = z.object({
 	)
 });
 
+/** Somme d'avant l'outil, ajoutée après coup : sa date vient du serveur. */
+export const schemaAnterieure = schemaCreance.omit({ date: true });
+
 /** Reprise à l'assistant : la date est celle de la reprise, posée par le serveur. */
 export const schemaReprise = schemaCreance.omit({ date: true, note: true, pieces: true });
 
@@ -61,5 +64,6 @@ export const schemaSolder = z.object({
 	parts: partsReglement,
 	saisie: schemaStandard,
 	pieces: piecesDeposees,
+	phases: phasesChoisies,
 	cle: cleSaisie
 });

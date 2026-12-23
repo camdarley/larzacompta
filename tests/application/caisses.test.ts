@@ -310,6 +310,32 @@ describe('Mouvements de Session (C4, C12)', () => {
 		expect(d.cotes[0]?.sessionPhase).toBe('apres_comptage');
 	});
 
+	it('un règlement en espèces suit la Session, et garde la réponse du formulaire', () => {
+		const { sessionId } = valeur(ouvrir());
+		valeur(session(sessionId!));
+		const due = valeur(
+			i.app.operations.creer(i.ctx(), {
+				...i.saisie('depense', 35_00, { compteId: null, date: JOUR }),
+				tiers: 'Alex Fictif'
+			})
+		).id;
+		const somme = j().creancesDettes.find((x) => x.operationId === due)!;
+		const especes = { compteId: caisse, date: JOUR, modePaiement: 'especes' as const };
+		const paiement = valeur(
+			i.app.creances.solder(i.ctx(), {
+				parts: [{ creanceId: somme.id, montant: c(35_00) }],
+				saisie: { ...i.saisie('depense', 35_00, especes), lignes: [] },
+				phases: { [caisse]: 'apres_comptage' }
+			})
+		).id;
+		const op = i.app.socle.depots.operations.parId(paiement)!;
+		expect(op.lignes).toEqual([]);
+		expect(op.cotes[0]).toMatchObject({
+			sessionCaisseId: sessionId,
+			sessionPhase: 'apres_comptage'
+		});
+	});
+
 	it('un dépôt en banque sort de la caisse, et se pointe ensuite comme tout Côté', () => {
 		const { sessionId } = valeur(ouvrir());
 		const id = valeur(

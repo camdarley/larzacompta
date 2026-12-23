@@ -2,6 +2,7 @@
  * Export complet (FR-35) : des rangées de texte, lisibles sans l'outil.
  * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
  */
+import { sansLigne } from '../recherche/index.ts';
 import { MOTS_REGLEMENT, reglementDe } from '../creances/sommes.ts';
 import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
 import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
@@ -34,8 +35,8 @@ const nomDe = (liste: readonly { id: number; libelle: string }[], id: number | n
 	liste.find((x) => x.id === id)?.libelle ?? '';
 
 function typeOperation(op: OperationJ): string {
-	if (op.genre === 'interne') return 'Mouvement interne';
 	if (op.genre === 'compensee') return 'Opération compensée';
+	if (op.lignes.length === 0) return sansLigne(op);
 	const total = sommeCentimes(op.lignes.map((l) => l.montant));
 	return total < 0 ? 'Dépense' : 'Recette';
 }

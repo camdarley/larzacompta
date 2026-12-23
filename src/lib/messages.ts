@@ -131,13 +131,15 @@ const MESSAGES = {
 	numero_cheque_requis: 'Indiquez le n° du chèque : il entre au registre des Chèques émis.',
 	reglement_excessif: 'Ce règlement dépasse le reste dû. Corrigez le montant.',
 	reglement_sens:
-		'Une somme à recevoir se solde par une Recette, une somme à payer par une Dépense.',
+		'Une somme à recevoir se règle par une Recette, une somme à payer par une Dépense.',
 	reglement_depasse_operation:
-		'Les sommes soldées dépassent le montant de l’Opération. Corrigez un montant.',
+		'Les sommes réglées dépassent le montant de l’Opération. Corrigez un montant.',
 	reglement_anterieur: 'Ce règlement est daté avant la somme qu’il règle. Vérifiez la date.',
 	somme_reglee: 'Cette somme a déjà un règlement. Annulez-le d’abord, ou abandonnez le reste.',
+	abandon_invalide:
+		'Il ne reste rien à abandonner sur cette somme. Rechargez la page pour voir son état.',
 	somme_abandonnee: 'Le reste de cette somme a été abandonné. Annulez d’abord cet abandon.',
-	creance_annulee: 'Cette somme a été annulée : elle ne se solde plus.',
+	creance_annulee: 'Cette somme a été annulée : elle ne se règle plus.',
 	dernier_tresorier: 'Il faut garder au moins un Accès trésorier·e actif.',
 	facture_date_anterieure:
 		'Cette date précède celle de la dernière Facture émise. La numérotation doit rester chronologique.',
@@ -211,6 +213,8 @@ export type CodeMessage = keyof typeof MESSAGES;
 export const TEXTES = {
 	enregistre: 'Enregistré.',
 	exercice_cloture_bandeau: 'Exercice clôturé, lecture seule',
+	abandon_lecture:
+		'Cette Opération abandonne une somme. Elle ne se modifie pas : annulez-la pour que la somme soit de nouveau due.',
 	aucun_exercice_ouvert:
 		'Aucun Exercice n’est ouvert : une Opération ne pourrait pas s’enregistrer.',
 	exercice_cloture_pieces:
