@@ -134,6 +134,9 @@ const MESSAGES = {
 		'Une somme à recevoir se solde par une Recette, une somme à payer par une Dépense.',
 	reglement_depasse_operation:
 		'Les sommes soldées dépassent le montant de l’Opération. Corrigez un montant.',
+	reglement_anterieur: 'Ce règlement est daté avant la somme qu’il règle. Vérifiez la date.',
+	somme_reglee: 'Cette somme a déjà un règlement. Annulez-le d’abord, ou abandonnez le reste.',
+	somme_abandonnee: 'Le reste de cette somme a été abandonné. Annulez d’abord cet abandon.',
 	creance_annulee: 'Cette somme a été annulée : elle ne se solde plus.',
 	dernier_tresorier: 'Il faut garder au moins un Accès trésorier·e actif.',
 	facture_date_anterieure:

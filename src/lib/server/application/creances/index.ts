@@ -1,6 +1,6 @@
 /**
  * Seul module qui écrit dans `creance_dette` et `reglement` (AD-7, AD-12).
- * Une somme ne produit aucune Ligne : seule l'Opération qui la solde touche résultat et trésorerie.
+ * Une somme saisie ici n'a pas d'Opération d'origine : seule celle qui la solde porte des Lignes.
  */
 import {
 	deciderCreance,
@@ -15,12 +15,18 @@ import {
 	type SommeASolder,
 	type SuiviCreances
 } from '#lib/domaine/creances/index.ts';
+import { estNee } from '#lib/domaine/creances/sommes.ts';
 import { formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
 import { dateProposee } from '#lib/domaine/operations/lecture.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
-import { ecrireOperation, versBrouillon, type EntreeOperation } from '../operations/index.ts';
+import {
+	annulerOperation,
+	ecrireOperation,
+	versBrouillon,
+	type EntreeOperation
+} from '../operations/index.ts';
 import { joindrePiecesDeSomme, rattacherPieceSomme, rattacherPieces } from '../pieces/index.ts';
 
 export type EntreeSolder = {
@@ -106,6 +112,11 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			if (c === undefined) return echec('element_introuvable');
 			if (c.annuleeLe !== null) return echec('creance_annulee');
 			if (geeParSaFacture(c)) return echec('creance_de_facture');
+			// Née d'une Opération, elle s'annule avec elle, ou pas du tout (F2).
+			if (estNee(c)) {
+				const annulee = annulerOperation(o, c.operationId as number);
+				return annulee.ok ? succes(true) : annulee;
+			}
 			o.depots.creances.annuler(
 				id,
 				o.ctx.maintenant,
@@ -130,6 +141,8 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			if (c === undefined) return echec('element_introuvable');
 			if (c.annuleeLe === null) return succes(true);
 			if (geeParSaFacture(c)) return echec('creance_de_facture');
+			// Son Opération est annulée, et une annulation d'Opération ne se défait pas.
+			if (estNee(c)) return echec('operation_annulee');
 			const permis = deciderRetablissement(c, closes(o.depots.exercices));
 			if (!permis.ok) return permis;
 			o.depots.creances.retablir(id);
@@ -150,10 +163,15 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			const brouillon = versBrouillon(e.saisie);
 			const montant = brouillon.cotes[0]?.montant;
 			if (montant === undefined) return echec('forme_invalide');
-			const decision = deciderReglements(e.parts, montant, o.depots.operations.journal());
+			const decision = deciderReglements(
+				e.parts,
+				montant,
+				brouillon.date,
+				o.depots.operations.journal()
+			);
 			if (!decision.ok) return decision;
 
-			const cree = ecrireOperation(o, brouillon, { cle: e.cle });
+			const cree = ecrireOperation(o, brouillon, { cle: e.cle, parts: e.parts });
 			if (!cree.ok) return cree;
 
 			const regle = reglerSommes(o, e.parts, cree.valeur.id);

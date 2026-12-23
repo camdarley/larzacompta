@@ -2,9 +2,10 @@
  * Clôture d'un Exercice (AD-5) : décision pure, paramétrage figé, sérialisation de l'empreinte.
  * Le SHA-256 se calcule hors du domaine : ici, seulement le texte à empreindre.
  */
+import { estNee } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import type { GrandJournal, OperationJ } from '../journal.ts';
+import type { CreanceDetteJ, GrandJournal, OperationJ } from '../journal.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 import {
 	compteDeResultat,
@@ -78,8 +79,26 @@ function serialiserResultat(cr: CompteDeResultat) {
 	};
 }
 
+/**
+ * AD-27 : absent s'il est vide, pour qu'une clôture d'avant la 1.3.0 garde son empreinte. Un
+ * règlement d'une somme sans origine n'y entre pas : il n'y était pas non plus.
+ */
+function serialiserSommes(op: OperationJ, creances: readonly CreanceDetteJ[]) {
+	const nees = creances.filter(estNee).sort((a, b) => a.id - b.id);
+	const naissances = nees
+		.filter((c) => c.operationId === op.id)
+		.map((c) => [c.id, c.sens, c.montant]);
+	const regle = nees.flatMap((c) =>
+		c.reglements.filter((r) => r.operationId === op.id).map((r) => [c.id, r.montant])
+	);
+	return {
+		...(naissances.length > 0 ? { naissances } : {}),
+		...(regle.length > 0 ? { regle } : {})
+	};
+}
+
 /** Sans `sans_piece`, `liaison_id`, `version`, Pièces ni Pointages : ils restent modifiables. */
-function serialiserOperation(op: OperationJ) {
+function serialiserOperation(op: OperationJ, creances: readonly CreanceDetteJ[]) {
 	return {
 		id: op.id,
 		genre: op.genre,
@@ -104,7 +123,8 @@ function serialiserOperation(op: OperationJ) {
 				l.actionId,
 				l.exerciceRattachementId,
 				l.note
-			])
+			]),
+		...serialiserSommes(op, creances)
 	};
 }
 
@@ -122,7 +142,7 @@ export function serialiserCloture(j: JournalCloture, e: Exercice, p: Parametrage
 	const operations = j.operations
 		.filter((op) => dans(op.date) || op.cotes.some((c) => dans(c.date)))
 		.sort((a, b) => a.id - b.id)
-		.map(serialiserOperation);
+		.map((op) => serialiserOperation(op, j.creancesDettes));
 	const tresorerie = etatTresorerie(j, e, p);
 	return JSON.stringify({
 		exercice: [e.id, e.libelle, e.debut, e.fin],

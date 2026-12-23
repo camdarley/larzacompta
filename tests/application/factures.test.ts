@@ -421,8 +421,13 @@ describe('jalon 2 vers jalon 3', () => {
 							.prepare(`SELECT * FROM ${t}`)
 							.all()
 							.map((rangee) => {
-								const { facture_id: nouvelle, ...reste } = rangee as Record<string, unknown>;
-								expect(nouvelle ?? null).toBeNull();
+								const {
+									facture_id: facture,
+									operation_id: origine,
+									...reste
+								} = rangee as Record<string, unknown>;
+								if (t !== 'creance_dette') return rangee;
+								expect([facture ?? null, origine ?? null]).toEqual([null, null]);
 								return reste;
 							})
 					])

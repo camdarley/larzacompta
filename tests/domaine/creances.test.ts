@@ -68,34 +68,34 @@ describe('F1 : règlements', () => {
 	const part = (montant: number, creanceId = 1) => ({ creanceId, montant: centimes(montant) });
 
 	it('F1 : accepte jusqu’au montant, refuse au-delà', () => {
-		expect(deciderReglements([part(20000)], centimes(20000), j).ok).toBe(true);
-		expect(deciderReglements([part(20001)], centimes(20001), j)).toEqual({
+		expect(deciderReglements([part(20000)], centimes(20000), '2026-10-05', j).ok).toBe(true);
+		expect(deciderReglements([part(20001)], centimes(20001), '2026-10-05', j)).toEqual({
 			ok: false,
 			erreur: { code: 'reglement_excessif' }
 		});
 	});
 
 	it('F1 : deux parts sur la même somme comptent ensemble', () => {
-		const r = deciderReglements([part(15000), part(15000)], centimes(30000), j);
+		const r = deciderReglements([part(15000), part(15000)], centimes(30000), '2026-10-05', j);
 		expect(r).toEqual({ ok: false, erreur: { code: 'reglement_excessif' } });
 	});
 
 	it('F1 : un règlement annulé libère le reste', () => {
 		const sans = { ...j, operations: [] };
-		expect(deciderReglements([part(30000)], centimes(30000), sans).ok).toBe(true);
+		expect(deciderReglements([part(30000)], centimes(30000), '2026-10-05', sans).ok).toBe(true);
 	});
 
 	it('une Créance s’encaisse, une Dette se paie', () => {
 		const dette = { ...j, creancesDettes: [creance({ sens: 'dette' })] };
-		expect(deciderReglements([part(100)], centimes(-100), dette).ok).toBe(true);
+		expect(deciderReglements([part(100)], centimes(-100), '2026-10-05', dette).ok).toBe(true);
 		const refus = { ok: false, erreur: { code: 'reglement_sens' } };
-		expect(deciderReglements([part(100)], centimes(100), dette)).toEqual(refus);
-		expect(deciderReglements([part(100)], centimes(-100), j)).toEqual(refus);
+		expect(deciderReglements([part(100)], centimes(100), '2026-10-05', dette)).toEqual(refus);
+		expect(deciderReglements([part(100)], centimes(-100), '2026-10-05', j)).toEqual(refus);
 	});
 
 	it('refuse une somme inconnue, annulée, ou plus de parts que l’Opération n’en porte', () => {
-		expect(deciderReglements([], centimes(100), j).ok).toBe(false);
-		expect(deciderReglements([part(100, 9)], centimes(100), j)).toEqual({
+		expect(deciderReglements([], centimes(100), '2026-10-05', j).ok).toBe(false);
+		expect(deciderReglements([part(100, 9)], centimes(100), '2026-10-05', j)).toEqual({
 			ok: false,
 			erreur: { code: 'element_introuvable' }
 		});
@@ -103,11 +103,11 @@ describe('F1 : règlements', () => {
 			...j,
 			creancesDettes: [creance({ annuleeLe: '2026-10-15T10:00:00.000Z' })]
 		};
-		expect(deciderReglements([part(100)], centimes(100), annulee)).toEqual({
+		expect(deciderReglements([part(100)], centimes(100), '2026-10-05', annulee)).toEqual({
 			ok: false,
 			erreur: { code: 'creance_annulee' }
 		});
-		expect(deciderReglements([part(200)], centimes(100), j)).toEqual({
+		expect(deciderReglements([part(200)], centimes(100), '2026-10-05', j)).toEqual({
 			ok: false,
 			erreur: { code: 'reglement_depasse_operation' }
 		});

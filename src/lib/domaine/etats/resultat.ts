@@ -2,9 +2,11 @@
  * Compte de résultat, résultat par Action et équation de contrôle (SCHEMA-DONNEES §8, AD-4 à AD-6).
  * Une équation qui échoue renvoie une anomalie à afficher, jamais un chiffre silencieusement faux.
  */
-import type { DateCivile, Instant } from '../dates.ts';
+import { resteDu } from '../creances/index.ts';
+import { estNee } from '../creances/sommes.ts';
+import { ajouterJours, type DateCivile, type Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import type { GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
+import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import type { Action, Compte, Groupe, Nature } from '../parametrage.ts';
 import { colonneDe, exerciceDuMouvement, groupeDe, soldeCompte, soldeDepart } from './soldes.ts';
@@ -250,13 +252,16 @@ export type Explication = {
 	anterieures: Centimes;
 	neutres: Centimes;
 	transit: Centimes;
-	/** Somme des quatre termes, à comparer à la variation lue sur les Comptes. */
+	/** Sommes nées dans l'outil : ce que l'Exercice a compté sans que l'argent ait bougé. */
+	hausseCreances: Centimes;
+	hausseDettes: Centimes;
+	/** Somme signée des termes, à comparer à la variation lue sur les Comptes. */
 	attendu: Centimes;
 	variation: Centimes;
 	difference: Centimes;
 };
 
-type JournalTresorerie = JournalEtat & Pick<GrandJournal, 'ancres' | 'comptes'>;
+type JournalTresorerie = JournalEtat & Pick<GrandJournal, 'ancres' | 'comptes' | 'creancesDettes'>;
 
 /** Soldes réellement portés par les Comptes : un écart avec les Lignes devient visible. */
 function variationDe(j: JournalTresorerie, e: Exercice): Centimes {
@@ -264,6 +269,20 @@ function variationDe(j: JournalTresorerie, e: Exercice): Centimes {
 	return sommeCentimes(
 		j.comptes.map((c) => centimes(soldeCompte(j, c.id, fin) - soldeDepart(j, c.id, e)))
 	);
+}
+
+/** Hausse, sur l'Exercice, du reste dû des sommes nées dans l'outil. */
+function hausseDe(j: JournalTresorerie, e: Exercice, sens: CreanceDetteJ['sens']): Centimes {
+	const nees = j.creancesDettes.filter((c) => c.sens === sens && estNee(c));
+	// Lues à chaque état : seules les Opérations liées à ces sommes sont parcourues.
+	const liees = new Set(
+		nees.flatMap((c) => [c.operationId, ...c.reglements.map((r) => r.operationId)])
+	);
+	const operations = j.operations.filter((o) => liees.has(o.id));
+	const reste = (d: DateCivile) =>
+		sommeCentimes(nees.filter((c) => c.date <= d).map((c) => resteDu(c, { operations }, d)));
+	const veille = ajouterJours(e.debut as DateCivile, -1);
+	return centimes(reste(e.fin as DateCivile) - reste(veille));
 }
 
 /** Équation de contrôle du §8, vérifiée à chaque état. */
@@ -280,9 +299,18 @@ export function equationDeControle(
 		neutres: somme(neutres),
 		transit: transitDe(j, e)
 	};
-	const attendu = sommeCentimes(Object.values(termes));
+	const hausseCreances = hausseDe(j, e, 'creance');
+	const hausseDettes = hausseDe(j, e, 'dette');
+	const attendu = centimes(sommeCentimes(Object.values(termes)) - hausseCreances + hausseDettes);
 	const variation = variationDe(j, e);
-	return { ...termes, attendu, variation, difference: centimes(variation - attendu) };
+	return {
+		...termes,
+		hausseCreances,
+		hausseDettes,
+		attendu,
+		variation,
+		difference: centimes(variation - attendu)
+	};
 }
 
 export function anomaliesEquation(explication: Explication): Anomalie[] {

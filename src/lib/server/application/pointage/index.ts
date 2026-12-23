@@ -602,11 +602,11 @@ export function creerPointage(socle: Socle, executer: Executer, lire: Lire) {
 				if (e.saisie.forme !== 'standard') return echec('forme_invalide');
 				const montant = brouillon.cotes[0]?.montant;
 				if (montant === undefined) return echec('forme_invalide');
-				const decision = deciderReglements(parts, montant, depot.journal());
+				const decision = deciderReglements(parts, montant, brouillon.date, depot.journal());
 				if (!decision.ok) return decision;
 			}
 
-			const cree = ecrireOperation(o, brouillon, { cle: e.cle });
+			const cree = ecrireOperation(o, brouillon, { cle: e.cle, parts });
 			if (!cree.ok) return cree;
 			const regle = reglerSommes(o, parts, cree.valeur.id);
 			if (!regle.ok) return regle;

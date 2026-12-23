@@ -1,6 +1,7 @@
 /**
- * Créances et Dettes (AD-12, F1, F2). Comptabilité de trésorerie : une Créance ou une Dette ne
- * produit aucune Ligne. Le reste dû se calcule à la date demandée, rien n'est stocké (AD-4).
+ * Créances et Dettes (AD-12, F1, F2). Née dans l'outil, une somme compte par les Lignes de son
+ * Opération d'origine : voir `sommes.ts`. Sans origine, seul son règlement porte des Lignes.
+ * Le reste dû se calcule à la date demandée, rien n'est stocké (AD-4).
  */
 import { ajouterJours, instantVersDate, type DateCivile, type Instant } from '../dates.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
@@ -8,6 +9,7 @@ import { anneeExerciceDe, type Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, OperationJ, PieceJ } from '../journal.ts';
 import { centimes, type Centimes } from '../montant.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
+import { estNee } from './sommes.ts';
 
 export type Sens = CreanceDetteJ['sens'];
 
@@ -22,6 +24,7 @@ function somme(valeurs: readonly number[]): Centimes {
 /**
  * F2 : montant − règlements d'Opérations non annulées datées au plus tard `d`.
  * Annulée, elle vaut 0 à partir de sa date d'annulation seulement : un état passé ne bouge pas.
+ * Née dans l'outil, elle vit avec son Opération : annulée, elle n'a jamais compté, à aucune date.
  * `figeLe` : clôture de l'Exercice lu. Une annulation venue après ne le touche plus (FR-3).
  */
 export function resteDu(
@@ -30,9 +33,13 @@ export function resteDu(
 	d: DateCivile,
 	figeLe: Instant | null = null
 ): Centimes {
-	const annulee = c.annuleeLe !== null && (figeLe === null || c.annuleeLe <= figeLe);
-	if (annulee && instantVersDate(c.annuleeLe as Instant) <= d) return centimes(0);
 	const operations = nonAnnulees(j);
+	if (estNee(c)) {
+		if (!operations.has(c.operationId as number)) return centimes(0);
+	} else {
+		const annulee = c.annuleeLe !== null && (figeLe === null || c.annuleeLe <= figeLe);
+		if (annulee && instantVersDate(c.annuleeLe as Instant) <= d) return centimes(0);
+	}
 	const regle = c.reglements.filter((r) => {
 		const op = operations.get(r.operationId);
 		return op !== undefined && op.date <= d;
@@ -101,11 +108,13 @@ export type PartReglement = { creanceId: number; montant: Centimes };
 
 /**
  * Une Opération solde une ou plusieurs sommes (F1). Une Créance s'encaisse, une Dette se paie.
- * Plusieurs parts ne dépassent pas ce que l'Opération déplace.
+ * Plusieurs parts ne dépassent pas ce que l'Opération déplace. F9 : jamais avant la somme, pour celles
+ * nées dans l'outil. Les anciennes restent comme elles ont été saisies.
  */
 export function deciderReglements(
 	parts: readonly PartReglement[],
 	montantOperation: Centimes,
+	date: DateCivile,
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>
 ): Resultat<true> {
 	if (parts.length === 0) return echec('element_introuvable');
@@ -114,6 +123,7 @@ export function deciderReglements(
 		if (c === undefined) return echec('element_introuvable');
 		if (c.annuleeLe !== null) return echec('creance_annulee');
 		if ((c.sens === 'creance') !== montantOperation > 0) return echec('reglement_sens');
+		if (estNee(c) && date < c.date) return echec('reglement_anterieur', { champ: 'date' });
 		const memeSomme = parts.filter((p) => p.creanceId === part.creanceId);
 		const demande = somme(memeSomme.map((p) => p.montant));
 		if (totalRegle(c, j) + demande > c.montant) return echec('reglement_excessif');
@@ -259,7 +269,8 @@ export function sommeASolder(
 	if (c.annuleeLe !== null) return null;
 	const reste = centimes(c.montant - totalRegle(c, j));
 	if (reste <= 0) return null;
-	const propose = rattachementPropose(j.exercices, c, aujourdhui);
+	// Née dans l'outil, elle compte déjà à sa date : son règlement n'a rien à rattacher.
+	const propose = estNee(c) ? null : rattachementPropose(j.exercices, c, aujourdhui);
 	return {
 		id: c.id,
 		sens: c.sens,

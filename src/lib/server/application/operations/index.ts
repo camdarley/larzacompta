@@ -51,7 +51,12 @@ import {
 	sessionsDeSaisie,
 	type PhasesChoisies
 } from '#lib/domaine/caisse/saisie.ts';
-import { controlerCorrection, sommesSoldees } from '#lib/domaine/creances/index.ts';
+import {
+	controlerCorrection,
+	sommesSoldees,
+	type PartReglement
+} from '#lib/domaine/creances/index.ts';
+import { SANS_SOMME, sommesDesParts, sommesLiees } from '#lib/domaine/creances/sommes.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
@@ -76,6 +81,7 @@ import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { inscrireChequeEmis, retirerChequeEmis, suivreChequeEmis } from '../cheques/registre.ts';
 import { rattacherPieces } from '../pieces/index.ts';
+import { annulerSomme, redaterSomme } from '../creances/origine.ts';
 import { reajusterEcartOuverture } from '../caisses/ecart.ts';
 import type {
 	ContexteSaisie,
@@ -98,6 +104,8 @@ export type OptionsEcriture = {
 	phases?: PhasesChoisies;
 	/** Reprise d'une Opération existante : une Nature devenue inactive y reste permise (O11). */
 	existant?: ExistantLignes;
+	/** Sommes que l'Opération règle, déjà décidées (F1) : elles entrent dans l'équilibre (O1). */
+	parts?: readonly PartReglement[];
 };
 
 export type EntreeCreation = EntreeOperation &
@@ -159,7 +167,12 @@ export function ecrireOperation(
 	brouillon: Brouillon,
 	options: OptionsEcriture = {}
 ): Resultat<{ id: number }> {
-	const decision = validerOperation(brouillon, referencesSaisie(o), options.existant);
+	const { parts = [] } = options;
+	const sommes =
+		parts.length === 0
+			? SANS_SOMME
+			: sommesDesParts(parts, o.depots.operations.journal().creancesDettes);
+	const decision = validerOperation(brouillon, referencesSaisie(o), options.existant, sommes);
 	if (!decision.ok) return decision;
 	// Une Recette ou un Écart naissent d'un calcul : aucun schéma ne les a bornés.
 	if (decision.valeur.cotes.some((c) => Math.abs(c.montant) > MONTANT_MAX)) {
@@ -297,10 +310,11 @@ export function ecrireModification(
 	});
 	if (!decision.ok) return decision;
 
-	const validation = validerOperation(decision.valeur, references, existantDe(avant));
+	const j = depot.journal();
+	const sommes = sommesLiees(e.id, j.creancesDettes);
+	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
 	if (!validation.ok) return validation;
 
-	const j = depot.journal();
 	if (coteFigeParSession(j, avant, validation.valeur.cotes)) return echec('session_cloturee');
 	const nouveau = sommeCentimes(validation.valeur.cotes.map((c) => c.montant));
 	if (nouveau !== montantOperation(avant)) {
@@ -310,9 +324,14 @@ export function ecrireModification(
 	}
 
 	// Une Opération qui solde une somme doit encore la couvrir, dans le même sens (F1).
-	const montant = validation.valeur.cotes[0]?.montant ?? centimes(0);
-	const parts = controlerCorrection(e.id, montant, j);
-	if (!parts.ok) return parts;
+	// Sans Côté, elle ne fait que naître ou abandonner une somme : O1 a déjà tout contrôlé.
+	const montant = validation.valeur.cotes[0]?.montant;
+	if (montant !== undefined || !sommes.presentes) {
+		const parts = controlerCorrection(e.id, montant ?? centimes(0), j);
+		if (!parts.ok) return parts;
+	}
+	const suivie = redaterSomme(o, e.id, validation.valeur.date);
+	if (!suivie.ok) return suivie;
 
 	const apres = {
 		...validation.valeur,
@@ -355,6 +374,8 @@ export function annulerOperation(
 	if (!decision.ok) return decision;
 	if (coteFigeParSession(depot.journal(), op, [])) return echec('session_cloturee');
 	if (repriseParAvoir(o, depot.journal(), id)) return echec('reglement_repris_par_avoir');
+	const somme = annulerSomme(o, id);
+	if (!somme.ok) return somme;
 	depot.annuler(id, o.ctx.maintenant, (o.ctx.acces as NonNullable<Ctx['acces']>).id);
 	o.noter({
 		evenement: 'operation.annulee',

@@ -402,7 +402,16 @@ export type DepotCheques = {
 
 /** Seul chemin vers `creance_dette` et `reglement` (AD-7). */
 export type DepotCreances = {
-	creer(c: EntreeCreance & { creeLe: Instant; creePar: number; factureId?: number }): number;
+	creer(
+		c: EntreeCreance & {
+			creeLe: Instant;
+			creePar: number;
+			factureId?: number;
+			operationId?: number;
+		}
+	): number;
+	/** Une somme née suit la date de son Opération (O7). */
+	redater(id: number, date: DateCivile): void;
 	annuler(id: number, le: Instant, par: number): void;
 	retablir(id: number): void;
 	regler(creanceId: number, operationId: number, montant: Centimes): void;

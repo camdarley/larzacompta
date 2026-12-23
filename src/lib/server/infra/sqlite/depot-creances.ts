@@ -6,8 +6,10 @@ export function creerDepotCreances(base: Base): DepotCreances {
 	const r = {
 		creer: base.prepare(`
 			INSERT INTO creance_dette
-				(sens, tiers, motif, montant_centimes, date, action_id, note, cree_le, cree_par, facture_id)
-			VALUES (@sens, @tiers, @motif, @montant, @date, @actionId, @note, @creeLe, @creePar, @factureId)
+				(sens, tiers, motif, montant_centimes, date, action_id, note, cree_le, cree_par, facture_id,
+				operation_id)
+			VALUES (@sens, @tiers, @motif, @montant, @date, @actionId, @note, @creeLe, @creePar, @factureId,
+				@operationId)
 		`),
 		annuler: base.prepare(
 			'UPDATE creance_dette SET annulee_le = ?, annulee_par = ? WHERE id = ? AND annulee_le IS NULL'
@@ -15,15 +17,17 @@ export function creerDepotCreances(base: Base): DepotCreances {
 		retablir: base.prepare(
 			'UPDATE creance_dette SET annulee_le = NULL, annulee_par = NULL WHERE id = ?'
 		),
+		redater: base.prepare('UPDATE creance_dette SET date = ? WHERE id = ?'),
 		regler: base.prepare(
 			'INSERT INTO reglement (creance_dette_id, operation_id, montant_centimes) VALUES (?, ?, ?)'
 		)
 	};
 
 	return {
-		creer: (c) => Number(r.creer.run({ factureId: null, ...c }).lastInsertRowid),
+		creer: (c) => Number(r.creer.run({ factureId: null, operationId: null, ...c }).lastInsertRowid),
 		annuler: (id, le, par) => void r.annuler.run(le, par, id),
 		retablir: (id) => void r.retablir.run(id),
+		redater: (id, date) => void r.redater.run(date, id),
 		regler: (creanceId, operationId, montant) => void r.regler.run(creanceId, operationId, montant)
 	};
 }
