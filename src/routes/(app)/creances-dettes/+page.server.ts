@@ -1,4 +1,5 @@
 import { dateDeReprise } from '#lib/domaine/creances/index.ts';
+import { natureCourante } from '#lib/domaine/parametrage.ts';
 import { peut } from '#lib/domaine/droits.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import { schemaAnterieure } from '#lib/schemas/creances.ts';
@@ -24,6 +25,11 @@ export async function load({ locals, parent }) {
 		// Saisir exige le droit : un·e lecteur·rice n'a pas besoin de cette liste.
 		actions: saisir
 			? exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif)
+			: [],
+		natures: saisir
+			? exiger(app.operations.contexteSaisie(ctx))
+					.natures.filter(natureCourante)
+					.map((n) => ({ valeur: String(n.id), libelle: n.libelle }))
 			: [],
 		aujourdhui: ctx.aujourdhui
 	};

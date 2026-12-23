@@ -381,7 +381,7 @@ test.describe('Camille dépose les chèques des Agrumes', () => {
 
 	test('une formule annulée reste au registre', async ({ page }) => {
 		await connecte(page);
-		await page.goto('/cheques/emis');
+		await page.goto('/cheques/emis', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Annuler une formule' }).click();
 		await page.getByLabel('N° du chèque').fill('5000200');
 		await page.getByRole('dialog').getByRole('button', { name: 'Annuler la formule' }).click();

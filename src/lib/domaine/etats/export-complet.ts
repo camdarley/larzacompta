@@ -3,7 +3,7 @@
  * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
  */
 import { sansLigne } from '../recherche/index.ts';
-import { MOTS_REGLEMENT, reglementDe } from '../creances/sommes.ts';
+import { MOTS_REGLEMENT, reglementDe, sommesLiees } from '../creances/sommes.ts';
 import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
 import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
 import { vueEmis, vueRecus, vueRemises } from '../cheques/vues.ts';
@@ -34,9 +34,9 @@ export function cheminPiece(p: Pick<PieceExportee, 'id' | 'nomOriginal'>): strin
 const nomDe = (liste: readonly { id: number; libelle: string }[], id: number | null) =>
 	liste.find((x) => x.id === id)?.libelle ?? '';
 
-function typeOperation(op: OperationJ): string {
+function typeOperation(op: OperationJ, j: Pick<GrandJournal, 'creancesDettes'>): string {
 	if (op.genre === 'compensee') return 'Opération compensée';
-	if (op.lignes.length === 0) return sansLigne(op);
+	if (op.lignes.length === 0) return sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance);
 	const total = sommeCentimes(op.lignes.map((l) => l.montant));
 	return total < 0 ? 'Dépense' : 'Recette';
 }
@@ -57,7 +57,7 @@ export function csvOperations(
 	const rangee = (op: OperationJ) => [
 		String(op.id),
 		op.date,
-		typeOperation(op),
+		typeOperation(op, j),
 		op.libelle,
 		formaterCsv(montant(op)),
 		op.cotes.map((c) => nomDe(p.comptes, c.compteId)).join(' | '),

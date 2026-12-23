@@ -8,7 +8,7 @@ import { dernierConstat } from '#lib/domaine/etats/ecart.ts';
 import { exerciceDeDate } from '#lib/domaine/etats/soldes.ts';
 import type { GrandJournal, LigneReleveJ } from '#lib/domaine/journal.ts';
 import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
-import { formeInterne } from '#lib/domaine/operations/formes.ts';
+import { formeInterne, naissanceDe } from '#lib/domaine/operations/formes.ts';
 import type { Brouillon } from '#lib/domaine/operations/validation.ts';
 import { rechercher } from '#lib/domaine/recherche/index.ts';
 import {
@@ -52,6 +52,7 @@ import {
 	annulerOperation,
 	ecrireOperation,
 	redaterCote,
+	formeARendre,
 	versBrouillon,
 	type EntreeOperation
 } from '../operations/index.ts';
@@ -596,17 +597,23 @@ export function creerPointage(socle: Socle, executer: Executer, lire: Lire) {
 			if (ligne === undefined) return echec('element_introuvable');
 			if (ligne.doublon === 'a_confirmer') return echec('doublon_a_confirmer');
 
+			if (!formeARendre(e.saisie)) return echec('forme_invalide');
 			const brouillon = versBrouillon(e.saisie);
+			const aRendre = e.saisie.forme === 'standard' && e.saisie.aRendre;
 			const parts = e.parts ?? [];
 			if (parts.length > 0) {
-				if (e.saisie.forme !== 'standard') return echec('forme_invalide');
+				if (e.saisie.forme !== 'standard' || aRendre) return echec('forme_invalide');
 				const montant = brouillon.cotes[0]?.montant;
 				if (montant === undefined) return echec('forme_invalide');
 				const decision = deciderReglements(parts, montant, brouillon.date, depot.journal());
 				if (!decision.ok) return decision;
 			}
 
-			const cree = ecrireOperation(o, brouillon, { cle: e.cle, parts });
+			const cree = ecrireOperation(o, brouillon, {
+				cle: e.cle,
+				parts,
+				naissance: e.saisie.forme === 'standard' && aRendre ? naissanceDe(e.saisie) : null
+			});
 			if (!cree.ok) return cree;
 			const regle = reglerSommes(o, parts, cree.valeur.id);
 			if (!regle.ok) return regle;

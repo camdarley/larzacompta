@@ -223,10 +223,19 @@ const attendSaPiece = (c: CreanceDetteJ, operations: ReadonlyMap<number, Operati
 	c.sens === 'dette' &&
 	(c.factureId ?? null) === null &&
 	piecesDe(c, operations).length === 0 &&
-	!(estNee(c) && operations.get(c.operationId as number)?.sansPiece);
+	// Une somme reçue à rendre n'est pas une dépense : aucune facture ne la justifie.
+	(!estNee(c) || attendUnePiece(operations.get(c.operationId as number)));
+
+const attendUnePiece = (op: OperationJ | undefined) =>
+	op !== undefined && !op.sansPiece && op.lignes.some((l) => l.montant < 0);
 
 /** L'abandon se date d'aujourd'hui : il porte sur le reste d'aujourd'hui, pas de la date regardée. */
-export type EffetAbandon = { exercice: string; reste: Centimes; effet: Centimes };
+export type EffetAbandon = {
+	exercice: string;
+	reste: Centimes;
+	effet: Centimes;
+	demandeNature: boolean;
+};
 
 export type BlocSuivi = { rangees: RangeeSuivi[]; total: Centimes };
 export type SuiviCreances = { aRecevoir: BlocSuivi; aPayer: BlocSuivi; date: DateCivile };

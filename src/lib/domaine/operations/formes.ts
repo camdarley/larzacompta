@@ -33,6 +33,8 @@ export type SaisieStandard = EnTeteSaisie & {
 	intention: Intention;
 	/** Null : pas encore réglé. L'Opération fait alors naître une Créance ou une Dette. */
 	compteId: number | null;
+	/** Reçue sur un Compte, à rendre : elle fait naître une Dette, sans aucune Ligne (FR-8). */
+	aRendre?: boolean;
 	date: DateCivile;
 	montant: Centimes;
 	lignes: LigneVentilee[];
@@ -58,10 +60,14 @@ export function ligneDeSaisie(l: LigneVentilee, intention: Intention): LigneSais
 	};
 }
 
-/** Ce qu'une saisie « Pas encore réglé » fait naître : une dépense se doit, une recette s'attend. */
+/**
+ * Ce qu'une saisie « Pas encore réglé » fait naître : une dépense se doit, une recette s'attend. Une
+ * somme reçue à rendre se doit aussi, alors qu'elle est déjà sur un Compte.
+ */
 export function naissanceDe(
-	s: Pick<SaisieStandard, 'compteId' | 'intention' | 'montant'>
+	s: Pick<SaisieStandard, 'compteId' | 'intention' | 'montant' | 'aRendre'>
 ): Naissance | null {
+	if (s.aRendre) return { sens: 'dette', montant: s.montant };
 	if (s.compteId !== null) return null;
 	return { sens: s.intention === 'depense' ? 'dette' : 'creance', montant: s.montant };
 }

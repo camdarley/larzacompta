@@ -63,6 +63,7 @@ import {
 	reglementDe,
 	SANS_SOMME,
 	sommesDesParts,
+	estARendre,
 	estNee,
 	sommesLiees,
 	type Naissance,
@@ -146,6 +147,20 @@ export type EntreeModification = {
 	saisie: EntreeOperation;
 } & Pick<OptionsEcriture, 'cle' | 'phases'>;
 
+const neeDe = (j: Pick<GrandJournal, 'creancesDettes'>, operationId: number) =>
+	j.creancesDettes.some((c) => c.operationId === operationId);
+
+/** Une somme à rendre finalement gardée : sa réception n'avait pas de Ligne. */
+const gardee = (op: OperationJ, j: GrandJournal) =>
+	op.cotes.length === 0 &&
+	j.creancesDettes.some(
+		(c) =>
+			estNee(c) &&
+			c.reglements.some((r) => r.operationId === op.id) &&
+			j.operations.find((o) => o.id === c.operationId)?.lignes.length === 0 &&
+			c.sens === 'dette'
+	);
+
 export function versBrouillon(e: EntreeOperation): Brouillon {
 	if (e.forme === 'interne') return formeInterne(e);
 	if (e.forme === 'compensee') return formeCompensee(e);
@@ -176,6 +191,7 @@ function nomDeForme(
 	if (b.origine === 'cheque_rejete') return 'le rejet de chèque';
 	if (b.origine === 'remise') return 'la Remise';
 	if (b.genre === 'interne') return 'le Mouvement interne';
+	if (estARendre(b, sommes.naissance)) return 'la Somme à rendre';
 	if (b.genre === 'compensee') return 'l’Opération compensée';
 	if (estAbandon(b, sommes.regle !== 0, sommes.naissance !== 0)) return 'l’abandon';
 	return intentionDe(b) === 'depense' ? 'la Dépense' : 'la Recette';
@@ -185,6 +201,12 @@ const montantDeForme = (b: Brouillon) => centimes(Math.abs(montantOperation(b)))
 
 /** « Pas encore réglé » n'existe que pour une Dépense ou une Recette. */
 const naissanceDeSaisie = (e: EntreeOperation) => (e.forme === 'standard' ? naissanceDe(e) : null);
+
+/** Une somme à rendre est entrée sur un Compte, entière : rien n'y compte au résultat. */
+export const formeARendre = (e: EntreeOperation) =>
+	e.forme !== 'standard' ||
+	!e.aRendre ||
+	(e.compteId !== null && e.intention === 'recette' && e.lignes.length === 0);
 
 /**
  * Écrit une Opération validée, avec son entrée de Journal.
@@ -389,6 +411,7 @@ function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
 }
 
 function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: number }> {
+	if (!formeARendre(e.saisie)) return echec('forme_invalide');
 	return ecrireModification(o, e, versBrouillon(e.saisie), {
 		naissance: naissanceDeSaisie(e.saisie)
 	});
@@ -419,9 +442,11 @@ export function ecrireModification(
 
 	const j = depot.journal();
 	const { naissance } = options;
-	const aRegler = avant.cotes.length === 0 && reglementDe(e.id, j) !== null;
+	const nait = avant.origine === 'saisie' && reglementDe(e.id, j) !== null;
+	const autreForme = nait && (avant.cotes.length === 0) !== (brouillon.cotes.length === 0);
 	// La somme naît et s'annule avec l'Opération : elle n'apparaît ni ne disparaît en la corrigeant.
-	if (naissance !== undefined && (naissance !== null) !== aRegler) return echec('forme_invalide');
+	if (naissance !== undefined && ((naissance !== null) !== nait || autreForme))
+		return echec('forme_invalide');
 	const sommes = avecNaissance(sommesLiees(e.id, j.creancesDettes), naissance ?? null);
 	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
 	if (!validation.ok) return validation;
@@ -458,7 +483,7 @@ export function ecrireModification(
 		evenement: 'operation.modifiee',
 		entiteType: 'operation',
 		entiteId: e.id,
-		resume: `a modifié ${nomDeForme(validation.valeur)} « ${validation.valeur.libelle} ».`,
+		resume: `a modifié ${nomDeForme(validation.valeur, sommes)} « ${validation.valeur.libelle} ».`,
 		avant: brouillonDe(avant),
 		apres: { ...validation.valeur, cle: e.cle }
 	});
@@ -534,7 +559,7 @@ function rangee(
 		reference: op.reference,
 		genre: op.genre,
 		compte: resumeCompte(op, noms),
-		...resumeAnalytique(op, noms),
+		...resumeAnalytique(op, noms, sommesLiees(op.id, j.creancesDettes).naissance),
 		montant: montantOperation(op),
 		annulee: t.annulee,
 		cloture: exerciceFigeant(op, j.exercices) !== undefined,
@@ -572,6 +597,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 	const casCreation: CasUsage<EntreeCreation, { id: number }> = {
 		droit: 'saisir',
 		faire(o, e) {
+			if (!formeARendre(e)) return echec('forme_invalide');
 			const brouillon = versBrouillon(e);
 			const naissance = naissanceDeSaisie(e);
 			// Rendre une somme, c'est la faire sortir d'un Compte.
@@ -586,6 +612,8 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 			const depot = o.depots.operations;
 			const recue = depot.parId(e.rendDe);
 			if (recue === null) return echec('element_introuvable');
+			// Suivie comme une Dette, elle se rend en réglant cette Dette : sinon, elle partirait deux fois.
+			if (neeDe(depot.journal(), recue.id)) return echec('forme_invalide');
 			const rendu = sommeCentimes(brouillon.cotes.map((c) => c.montant));
 			const reste = resteARendre(depot.journal(), recue);
 			if (Math.abs(rendu) > reste) {
@@ -781,7 +809,17 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					const compte = resumeCompte(op, n);
 					if (op.lignes.length === 0) {
 						return [
-							[op.date, op.libelle, compte, sansLigne(op), '', '', '', commun.total, ...commun.fin]
+							[
+								op.date,
+								op.libelle,
+								compte,
+								sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
+								'',
+								'',
+								'',
+								commun.total,
+								...commun.fin
+							]
 						];
 					}
 					return op.lignes.map((l) => [
@@ -887,7 +925,10 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
 					),
 					soldes: sommesSoldees(operation, j),
+					aRendre: estARendre(operation, sommesLiees(operation.id, j.creancesDettes).naissance),
+					sommeNee: j.creancesDettes.find((c) => c.operationId === operation.id)?.id ?? null,
 					document: documentDe(depots, j, operation),
+					gardee: gardee(operation, j),
 					abandon: estAbandon(
 						operation,
 						sommesSoldees(operation, j).length > 0,

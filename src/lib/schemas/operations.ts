@@ -52,6 +52,8 @@ export const schemaStandard = z.object({
 	intention: z.enum(['depense', 'recette']),
 	/** Null : « Pas encore réglé ». Absent, il manque. */
 	compteId: identifiant.nullable(),
+	/** Somme à rendre : reçue sur un Compte, sans Ligne, elle fait naître une Dette (FR-8). */
+	aRendre: z.boolean().default(false),
 	date,
 	montant,
 	/** Vide pour un règlement, qui ne compte pas deux fois : O1 et O2 le contrôlent. */

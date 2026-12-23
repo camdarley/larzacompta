@@ -161,15 +161,29 @@
 		{:else}
 			<p class="attente">
 				<Pastille etat={detail.reglement.etat} />
-				<span>Reste dû <span class="montant">{formaterMontant(detail.reglement.reste)}</span></span>
+				<span
+					>{detail.aRendre ? 'Reste à rendre' : 'Reste dû'}
+					<span class="montant">{formaterMontant(detail.reglement.reste)}</span></span
+				>
 			</p>
+			{#if peutSaisir && detail.sommeNee !== null}
+				<div class="boutons">
+					<Bouton
+						variante="discret"
+						href={urlAvec({ op: 'nouvelle', solder: String(detail.sommeNee) })}
+						conserverFocus
+					>
+						{detail.aRendre ? 'Rendre cette somme' : 'Régler cette somme'}
+					</Bouton>
+				</div>
+			{/if}
 		{/if}
 	</section>
 {/if}
 
 {#if detail.soldes.length > 0}
 	<section class="bloc" aria-label="Sommes réglées">
-		<h3 class="t-heading">{detail.abandon ? 'Abandonne' : 'Règle'}</h3>
+		<h3 class="t-heading">{detail.gardee ? 'Garde' : detail.abandon ? 'Abandonne' : 'Règle'}</h3>
 		<ul class="reliees">
 			{#each detail.soldes as s (s.creanceId)}
 				<li>

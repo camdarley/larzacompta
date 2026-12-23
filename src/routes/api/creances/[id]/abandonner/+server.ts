@@ -1,7 +1,12 @@
+import { schemaAbandon } from '#lib/schemas/creances.ts';
 import { application } from '#lib/server/composition.ts';
-import { reponseJson } from '#lib/server/http.ts';
+import { lireJson, reponseJson } from '#lib/server/http.ts';
 
-export function POST({ locals, params }) {
+export async function POST({ request, locals, params }) {
+	const entree = await lireJson(schemaAbandon, request);
+	if (!entree.ok) return reponseJson(entree);
 	const app = application();
-	return reponseJson(app.creances.abandonner(app.ctx(locals.acces), Number(params.id)));
+	return reponseJson(
+		app.creances.abandonner(app.ctx(locals.acces), Number(params.id), entree.valeur.natureId)
+	);
 }

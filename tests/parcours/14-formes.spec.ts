@@ -159,18 +159,31 @@ test('2.9 : un remboursement reprend Nature et Action, et réduit la dépense', 
 	).toEqual([{ m: 2000, r: 1 }]);
 });
 
-test('2.9 : une somme à rendre, reçue puis rendue, se relie et ne change rien au résultat', async ({
+test('2.9 : une somme à rendre d’avant la 1.3.0 se rend et se relie comme avant', async ({
 	page
 }) => {
-	await page.goto('/operations?op=nouvelle');
-	await panneau(page).getByRole('button', { name: 'Autre intention' }).click();
-	await panneau(page).getByRole('button', { name: 'Somme à rendre' }).click();
-	await expect(panneau(page).getByRole('heading', { name: 'Répartir' })).toHaveCount(0);
-	await montant(page).fill('100');
-	await panneau(page).getByLabel('Date').fill('2027-10-26');
-	await panneau(page).getByLabel('Libellé').fill('Trop-perçu famille fictive');
-	await enregistrer(page).click();
-	await expect(page).not.toHaveURL(/op=/);
+	await page.goto('/operations');
+	const [compte] = lire<{ id: number }>("SELECT id FROM compte WHERE type = 'banque' LIMIT 1");
+	const [nature] = lire<{ id: number }>(
+		"SELECT id FROM nature WHERE code_systeme = 'somme_a_rendre'"
+	);
+	await page.evaluate(
+		([compteId, natureId]) =>
+			fetch('/api/operations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					forme: 'standard',
+					intention: 'recette',
+					libelle: 'Trop-perçu famille fictive',
+					compteId,
+					date: '2027-10-26',
+					montant: 10000,
+					lignes: [{ montant: 10000, natureId }]
+				})
+			}).then((r) => r.json()),
+		[compte?.id, nature?.id]
+	);
 
 	const recue = operationId('Trop-perçu famille fictive');
 	await page.goto(`/operations?op=${recue}`);

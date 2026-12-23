@@ -98,6 +98,12 @@ export type DetailOperation = {
 	soldes: SoldeDeSomme[];
 	/** Elle retire du résultat une somme perdue : elle ne se corrige pas, elle s'annule. */
 	abandon: boolean;
+	/** Une somme à rendre qu'on a gardée : elle se lit comme un abandon, et compte en recette. */
+	gardee: boolean;
+	/** Somme reçue à rendre, suivie comme une Dette (FR-8). */
+	aRendre: boolean;
+	/** La Créance ou la Dette qu'elle a fait naître : elle se règle depuis ici. */
+	sommeNee: number | null;
 	/** La Facture ou l'Avoir dont elle porte la recette, ou la reprise. */
 	document: { id: number; numero: string; type: 'facture' | 'avoir'; annulee: boolean } | null;
 	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */

@@ -118,7 +118,10 @@
 			);
 			if (detail) s.regleFixe = regleParOperation(detail);
 			// Dupliquer un règlement ne règle rien de plus : la copie demande sa Nature.
-			else if (s.lignes.length === 0) s.ajouterLigne(centimes(0));
+			else if (s.lignes.length === 0 && !source.aRendre) s.ajouterLigne(centimes(0));
+			// Dupliquer une somme à rendre d'avant la 1.3.0 en fait une Dette, comme les nouvelles.
+			const ancienne = detail === null && source.resteARendre !== null;
+			if (source.aRendre || ancienne) s.choix = 'somme';
 		}
 		if (detail === null && modele !== null) {
 			s.date = date;
@@ -491,6 +494,7 @@
 		}
 
 		if (somme) {
+			if (saisie.rendDe === null) requis(saisie.tiers.trim(), 'tiers');
 			if (!m.ok || Object.keys(erreurs).length > 0) return null;
 			return {
 				forme: 'standard',
@@ -499,16 +503,19 @@
 				compteId: saisie.compteId,
 				date: saisie.date,
 				montant: m.valeur,
-				lignes: [
-					{
-						montant: m.valeur,
-						contraire: false,
-						reduction: false,
-						natureId: contexte.natureSommeARendre,
-						actionId: null
-					}
-				],
-				...(saisie.rendDe === null ? {} : { rendDe: saisie.rendDe })
+				...(saisie.rendDe === null ? { aRendre: true } : { rendDe: saisie.rendDe }),
+				lignes:
+					saisie.rendDe === null
+						? []
+						: [
+								{
+									montant: m.valeur,
+									contraire: false,
+									reduction: false,
+									natureId: contexte.natureSommeARendre,
+									actionId: null
+								}
+							]
 			};
 		}
 
@@ -737,7 +744,13 @@
 					{ compteId: saisie.deId, date: saisie.parti, sortant: true },
 					{ compteId: saisie.versId, date: saisie.arrive, sortant: false }
 				]
-			: [{ compteId: saisie.compteId, date: saisie.date, sortant: !recetteSens }];
+			: [
+					{
+						compteId: saisie.compteId,
+						date: saisie.date,
+						sortant: somme ? saisie.rendDe !== null : !recetteSens
+					}
+				];
 		return cotes.filter((c) =>
 			contexte.sessions.some(
 				(s) => s.compteId === c.compteId && s.dateFinale === c.date && (!s.cloturee || !interne)
@@ -942,7 +955,8 @@
 					{/if}
 				</Bandeau>
 			{:else if detail?.abandon}
-				<Bandeau ton="info">{TEXTES.abandon_lecture}</Bandeau>
+				<Bandeau ton="info">{detail.gardee ? TEXTES.garde_lecture : TEXTES.abandon_lecture}</Bandeau
+				>
 			{:else if detail?.pointee && !lectureSeule}
 				<Bandeau ton="info">{message('cote_pointe')}</Bandeau>
 			{/if}
@@ -1158,6 +1172,7 @@
 					{#if somme && saisie.rendDe === null}
 						<p class="note-forme t-caption">
 							Reçue puis rendue, elle ne compte ni en recette, ni en dépense.
+							{#if estNouvelle}Vous la retrouverez dans Créances et Dettes.{/if}
 						</p>
 					{/if}
 					{#if repartitionSumup}
@@ -1193,6 +1208,18 @@
 							le règlement.
 							{#if estNouvelle}Vous la retrouverez dans Créances et Dettes.{/if}
 						</p>
+					{/if}
+					{#if somme && saisie.rendDe === null}
+						<Champ
+							etiquette="Tiers"
+							id="op-tiers"
+							name="tiers"
+							required
+							bind:valeur={saisie.tiers}
+							erreur={erreurs.tiers}
+							aide="À qui la rendre."
+							autocomplete="off"
+						/>
 					{/if}
 					{#if !somme}
 						<div class="deux">

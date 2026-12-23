@@ -165,7 +165,8 @@ describe('abandonner', () => {
 		expect(aRecevoir.rangees[0]?.abandon).toEqual({
 			exercice: '2027-2028',
 			reste: 100_00,
-			effet: -100_00
+			effet: -100_00,
+			demandeNature: false
 		});
 		valeur(i.app.creances.abandonner(i.ctx(), id));
 		expect(resultat().recettes).toBe(100_00);
@@ -181,7 +182,7 @@ describe('abandonner', () => {
 		const { aRecevoir } = valeur(i.app.creances.suivi(i.ctx(), annee()));
 		expect(aRecevoir.rangees[0]).toMatchObject({
 			reste: 100_00,
-			abandon: { exercice: '2027-2028', reste: 60_00, effet: -60_00 }
+			abandon: { exercice: '2027-2028', reste: 60_00, effet: -60_00, demandeNature: false }
 		});
 	});
 
@@ -266,5 +267,149 @@ describe('Chèque reçu', () => {
 
 	it('vide de Ligne et de somme, il est refusé', () => {
 		expect(code(recevoir([], 100_00))).toBe('forme_invalide');
+	});
+});
+
+describe('somme à rendre (story 12.5, FR-8)', () => {
+	const saisieARendre = (montant: number, plus = {}) =>
+		depenseSimple(i, {
+			intention: 'recette',
+			aRendre: true,
+			tiers: 'Famille Imaginaire',
+			libelle: 'Caution fictive',
+			date: '2026-10-05',
+			montant: c(montant),
+			lignes: [],
+			...plus
+		} as never) as never;
+	const recevoir = (montant: number, plus = {}) => {
+		const operationId = valeur(i.app.operations.creer(i.ctx(), saisieARendre(montant, plus))).id;
+		return { operationId, id: sommeDe(operationId).id };
+	};
+	const banque = () => {
+		const compteId = (depenseSimple(i) as { compteId: number }).compteId;
+		return journal()
+			.operations.flatMap((o) => o.cotes)
+			.filter((x) => x.compteId === compteId)
+			.reduce((t, x) => t + x.montant, 0);
+	};
+
+	it('la trésorerie monte, le résultat ne bouge pas, la Dette apparaît', () => {
+		const [solde, avant] = [banque(), resultat()];
+		const { operationId } = recevoir(100_00);
+		expect(banque()).toBe(solde + 100_00);
+		expect(resultat()).toEqual(avant);
+		expect(sommeDe(operationId)).toMatchObject({
+			sens: 'dette',
+			montant: 100_00,
+			tiers: 'Famille Imaginaire',
+			motif: 'Caution fictive'
+		});
+		expect(detail(operationId)).toMatchObject({
+			aRendre: true,
+			sommeNee: sommeDe(operationId).id,
+			reglement: { etat: 'a_regler', reste: 100_00 }
+		});
+		expect(verifier()).toEqual([]);
+	});
+
+	it('se rend en plusieurs fois, jamais plus que reçu', () => {
+		const avant = resultat();
+		const { id, operationId } = recevoir(100_00);
+		valeur(regler([[id, 40_00]], 40_00));
+		expect(code(regler([[id, 70_00]], 70_00))).toBe('reglement_excessif');
+		valeur(regler([[id, 60_00]], 60_00));
+		expect(detail(operationId).reglement?.etat).toBe('reglee');
+		expect(resultat()).toEqual(avant);
+		expect(verifier()).toEqual([]);
+	});
+
+	it('demande un tiers et un Compte, et refuse toute Ligne', () => {
+		const creer = (plus: object) =>
+			code(i.app.operations.creer(i.ctx(), saisieARendre(1_00, plus)));
+		expect(creer({ tiers: null })).toBe('champ_requis');
+		expect(creer({ compteId: null })).toBe('forme_invalide');
+		expect(creer({ lignes: [ligne(1_00)] })).toBe('forme_invalide');
+		expect(creer({ intention: 'depense' })).toBe('forme_invalide');
+	});
+
+	it('se corrige et s’annule avec sa Dette, tant que rien n’est rendu', () => {
+		const { id, operationId } = recevoir(100_00);
+		const version = () => i.app.socle.depots.operations.parId(operationId)!.version;
+		const modifier = (saisie: never) =>
+			i.app.operations.modifier(i.ctx(), { id: operationId, version: version(), saisie } as never);
+		valeur(modifier(saisieARendre(80_00)));
+		expect(sommeDe(operationId).montant).toBe(80_00);
+		// Elle ne devient ni une recette, ni une somme pas encore réglée.
+		expect(code(modifier(saisieARendre(80_00, { aRendre: false, lignes: [ligne(80_00)] })))).toBe(
+			'forme_invalide'
+		);
+		const rendu = valeur(regler([[id, 80_00]], 80_00)).id;
+		expect(code(i.app.operations.annuler(i.ctx(), operationId))).toBe('somme_reglee');
+		valeur(i.app.operations.annuler(i.ctx(), rendu));
+		valeur(i.app.operations.annuler(i.ctx(), operationId));
+		expect(verifier()).toEqual([]);
+	});
+
+	it('gardée, elle devient une recette, dont la Nature se choisit', () => {
+		const avant = resultat().recettes;
+		const { id } = recevoir(100_00);
+		valeur(regler([[id, 30_00]], 30_00));
+		const { aPayer } = valeur(i.app.creances.suivi(i.ctx(), annee()));
+		expect(aPayer.rangees.find((r) => r.id === id)?.abandon).toMatchObject({
+			demandeNature: true,
+			reste: 70_00,
+			effet: 70_00
+		});
+		expect(code(i.app.creances.abandonner(i.ctx(), id))).toBe('champ_requis');
+		const neutre = i.app.socle.depots.parametrage.natures().find((n) => n.neutre)!;
+		expect(code(i.app.creances.abandonner(i.ctx(), id, neutre.id))).toBe('reference_inactive');
+		const garde = valeur(i.app.creances.abandonner(i.ctx(), id, i.nature('Transport'))).id;
+		expect(detail(garde)).toMatchObject({ abandon: true, gardee: true });
+		expect(detail(garde).operation.libelle).toBe(
+			'Somme gardée : Famille Imaginaire, Caution fictive'
+		);
+		expect(resultat().recettes).toBe(avant + 70_00);
+		expect(verifier()).toEqual([]);
+	});
+
+	it('se dit « Somme à rendre », et aucune Pièce n’est réclamée', () => {
+		const avant = valeur(i.app.pieces.compterManquantes(i.ctx(), annee()));
+		const { id } = recevoir(100_00);
+		const { aPayer } = valeur(i.app.creances.suivi(i.ctx(), annee()));
+		expect(aPayer.rangees.find((r) => r.id === id)).toMatchObject({ sansPiece: false });
+		expect(valeur(i.app.pieces.compterManquantes(i.ctx(), annee()))).toBe(avant);
+	});
+
+	it('ne se rend pas aussi par l’ancienne liaison : elle partirait deux fois', () => {
+		const { operationId } = recevoir(100_00);
+		const natureId = i.app.socle.depots.parametrage
+			.natures()
+			.find((n) => n.codeSysteme === 'somme_a_rendre')!.id;
+		const rendre = depenseSimple(i, {
+			date: '2026-10-06',
+			montant: c(100_00),
+			lignes: [ligne(100_00, { natureId })]
+		} as never);
+		expect(code(i.app.operations.creer(i.ctx(), { ...rendre, rendDe: operationId } as never))).toBe(
+			'forme_invalide'
+		);
+	});
+
+	it('rendue en partie, sa date se corrige jusqu’au premier règlement', () => {
+		const { id, operationId } = recevoir(100_00);
+		valeur(regler([[id, 40_00]], 40_00));
+		const dater = (date: string) =>
+			code(
+				i.app.operations.modifier(i.ctx(), {
+					id: operationId,
+					version: i.app.socle.depots.operations.parId(operationId)!.version,
+					saisie: saisieARendre(100_00, { date })
+				} as never)
+			);
+		expect(dater('2026-10-07')).toBe('ok');
+		expect(dater('2026-11-03')).toBe('somme_reglee');
+		expect(sommeDe(operationId).date).toBe('2026-10-07');
+		expect(verifier()).toEqual([]);
 	});
 });

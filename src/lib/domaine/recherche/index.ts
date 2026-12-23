@@ -1,8 +1,8 @@
 /** Recherche FR-11 et `palette` : des fonctions pures sur le grand journal (AD-4). */
-import { operationsARegler } from '../creances/sommes.ts';
+import { estARendre, operationsARegler, type FormeLue } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { GrandJournal, LigneJ, OperationJ } from '../journal.ts';
-import { formaterMontant, lireMontant, type Centimes } from '../montant.ts';
+import { centimes, formaterMontant, lireMontant, type Centimes } from '../montant.ts';
 import { montantOperation } from '../operations/lecture.ts';
 import { normaliser } from '../operations/suggestions.ts';
 import type { Action, Compte, Nature } from '../parametrage.ts';
@@ -129,14 +129,20 @@ function resumer(
 }
 
 /** Une Opération sans Ligne déplace de l'argent, ou règle une somme qui compte déjà. */
-export function sansLigne(op: Pick<OperationJ, 'genre' | 'origine'>) {
+export function sansLigne(op: FormeLue, naissance: Centimes) {
 	if (op.genre === 'interne') return 'Mouvement interne';
+	if (estARendre(op, naissance)) return 'Somme à rendre';
 	return op.origine === 'cheque_rejete' ? 'Chèque rejeté' : 'Règlement';
 }
 
 /** Résumé d'une rangée : « Transport », « 3 Actions », « Sans Action ». */
-export function resumeAnalytique(op: Pick<OperationJ, 'genre' | 'origine' | 'lignes'>, n: Noms) {
-	if (op.lignes.length === 0) return { natures: sansLigne(op), actions: '' };
+export function resumeAnalytique(
+	op: Pick<OperationJ, 'genre' | 'origine' | 'cotes' | 'lignes'>,
+	n: Noms,
+	/** Ce que l'Opération a fait naître : une somme reçue à rendre n'a pas de Ligne pour le dire. */
+	naissance: Centimes = centimes(0)
+) {
+	if (op.lignes.length === 0) return { natures: sansLigne(op, naissance), actions: '' };
 	const actions = distincts(op.lignes.map((l) => l.actionId));
 	const avecAction = actions.filter((a): a is number => a !== null);
 	return {

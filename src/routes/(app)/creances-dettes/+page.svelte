@@ -87,17 +87,34 @@
 
 	let aAbandonner = $state<RangeeSuivi | null>(null);
 	let occupe = $state(false);
+	/** Une somme à rendre qu'on garde devient une recette : sa Nature se choisit. */
+	let natureGardee = $state('');
+	let erreurNature = $state<string | undefined>();
+
+	function demanderAbandon(r: RangeeSuivi) {
+		natureGardee = '';
+		erreurNature = undefined;
+		aAbandonner = r;
+	}
 
 	async function abandonner() {
 		const r = aAbandonner;
 		if (r === null || occupe) return;
+		if (r.abandon?.demandeNature && natureGardee === '') {
+			erreurNature = message('champ_requis');
+			document.getElementById('nature-gardee')?.focus();
+			return;
+		}
 		occupe = true;
-		const fait = await envoyer<{ id: number }>(`/api/creances/${r.id}/abandonner`);
+		const fait = await envoyer<{ id: number }>(
+			`/api/creances/${r.id}/abandonner`,
+			natureGardee === '' ? {} : { natureId: Number(natureGardee) }
+		);
 		occupe = false;
 		aAbandonner = null;
 		if (!suivre(fait)) return;
 		const id = fait.type === 'ok' ? fait.valeur.id : 0;
-		afficherToast('Somme abandonnée.', {
+		afficherToast(r.abandon?.demandeNature ? 'Somme gardée.' : 'Somme abandonnée.', {
 			libelle: 'Annuler',
 			faire: async () => {
 				suivre(await envoyer(`/api/operations/${id}/annuler`));
@@ -214,8 +231,10 @@
 												<Ellipsis size={20} strokeWidth={1.75} aria-hidden="true" />
 											{/snippet}
 											{#if r.abandon !== null}
-												<button type="button" onclick={() => (aAbandonner = r)}>
-													Abandonner le reste dû
+												<button type="button" onclick={() => demanderAbandon(r)}>
+													{r.abandon.demandeNature
+														? 'Garder cette somme'
+														: 'Abandonner le reste dû'}
 												</button>
 											{:else}
 												<button type="button" onclick={() => annuler(r)}>
@@ -354,21 +373,36 @@
 	{/snippet}
 </Panneau>
 
+{#snippet champNature()}
+	<ChampListe
+		etiquette="Nature de la recette"
+		id="nature-gardee"
+		name="natureGardee"
+		bind:valeur={natureGardee}
+		options={[{ valeur: '', libelle: 'À choisir' }, ...data.natures]}
+		erreur={erreurNature}
+	/>
+{/snippet}
+
 {#if aAbandonner?.abandon}
 	{@const r = aAbandonner}
 	{@const a = aAbandonner.abandon}
 	<Dialogue
 		ouvert
-		titre="Abandonner {formaterMontant(a.reste)} ?"
-		libelleAction="Abandonner"
-		danger
+		titre="{a.demandeNature ? 'Garder' : 'Abandonner'} {formaterMontant(a.reste)} ?"
+		libelleAction={a.demandeNature ? 'Garder cette somme' : 'Abandonner'}
+		saisie={a.demandeNature}
+		champs={a.demandeNature ? champNature : undefined}
+		danger={!a.demandeNature}
 		{occupe}
 		confirmer={abandonner}
 		revenir={() => (aAbandonner = null)}
 	>
 		{r.tiers}, {r.motif} : {r.sens === 'creance'
 			? 'l’association ne recevra pas ce reste'
-			: 'l’association ne paiera pas ce reste'}. Le résultat de {a.exercice}
+			: a.demandeNature
+				? 'l’association ne rendra pas ce reste, il devient une recette'
+				: 'l’association ne paiera pas ce reste'}. Le résultat de {a.exercice}
 		{#if a.effet === 0}ne change pas : sa Nature n’y compte pas.{:else}{a.effet < 0
 				? 'baisse'
 				: 'monte'} de {formaterMontant(centimes(Math.abs(a.effet)))}.{/if}

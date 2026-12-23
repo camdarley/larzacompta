@@ -236,6 +236,50 @@ test('une somme perdue s’abandonne : le dialogue dit l’effet, et le toast l�
 	await expect(rangee).toContainText('60,00');
 });
 
+test('une somme à rendre est une Dette : elle se rend en partie, puis se garde', async ({
+	page
+}) => {
+	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await panneau(page).getByRole('button', { name: 'Autre intention' }).click();
+	await panneau(page).getByRole('button', { name: 'Somme à rendre' }).click();
+	await expect(
+		panneau(page).getByText('Vous la retrouverez dans Créances et Dettes')
+	).toBeVisible();
+	await panneau(page).getByLabel('Montant').fill('100');
+	await panneau(page).getByLabel('Libellé').fill('Caution fictive');
+	await enregistrer(page).click();
+	await expect(panneau(page).getByLabel('Tiers')).toHaveAttribute('aria-invalid', 'true');
+	await panneau(page).getByLabel('Tiers').fill('Famille des Iris');
+	await axeSansViolation(page);
+	await enregistrer(page).click();
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+	const op = page.getByRole('row', { name: /Caution fictive/ });
+	await expect(op).toContainText('Somme à rendre');
+	await op.getByRole('link').first().click();
+	await expect(panneau(page).getByText('Reste à rendre')).toBeVisible();
+	await panneau(page).getByRole('link', { name: 'Rendre cette somme' }).click();
+	await expect(page).toHaveURL(/solder=\d+/);
+	await montant(page).fill('40');
+	await enregistrer(page).click();
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	const rangee = page.getByRole('row', { name: /Famille des Iris/ });
+	await expect(rangee).toContainText('60,00');
+	await page.getByRole('button', { name: 'Actions de Famille des Iris' }).click();
+	await page.getByRole('button', { name: 'Garder cette somme' }).click();
+	const dialogue = page.getByRole('dialog', { name: /Garder 60,00/ });
+	await expect(dialogue).toContainText(/monte de 60,00/);
+	await expect(dialogue.getByLabel('Nature de la recette')).toBeFocused();
+	await dialogue.getByRole('button', { name: 'Garder cette somme' }).click();
+	await expect(dialogue.getByLabel('Nature de la recette')).toHaveAttribute('aria-invalid', 'true');
+	await axeSansViolation(page);
+	await dialogue.getByLabel('Nature de la recette').selectOption({ label: 'Fournitures' });
+	await dialogue.getByRole('button', { name: 'Garder cette somme' }).click();
+	await expect(rangee).toHaveCount(0);
+});
+
 test('un Chèque reçu règle une Créance', async ({ page }) => {
 	await page.goto('/cheques?cheque=nouveau', { waitUntil: 'networkidle' });
 	await panneau(page).getByRole('button', { name: 'Régler une somme' }).click();

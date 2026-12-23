@@ -169,7 +169,7 @@ describe('résumés', () => {
 		});
 		expect(resumeAnalytique(trois, noms)).toEqual({ natures: '3 Natures', actions: '3 Actions' });
 		expect(
-			resumeAnalytique({ genre: 'interne', origine: 'saisie', lignes: [] }, noms).natures
+			resumeAnalytique({ genre: 'interne', origine: 'saisie', cotes: [], lignes: [] }, noms).natures
 		).toBe('Mouvement interne');
 	});
 

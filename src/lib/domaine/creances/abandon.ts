@@ -137,13 +137,15 @@ export function brouillonAbandon(
 	c: Pick<CreanceDetteJ, 'sens' | 'tiers' | 'motif'>,
 	origine: readonly LigneSource[],
 	reste: Centimes,
-	date: DateCivile
+	date: DateCivile,
+	/** Une somme à rendre qu'on garde : une recette, pas une perte. */
+	gardee = false
 ): Brouillon {
 	return {
 		genre: 'standard',
 		origine: 'saisie',
 		date,
-		libelle: `Abandon : ${c.tiers}, ${c.motif}`.slice(0, 200),
+		libelle: `${gardee ? 'Somme gardée' : 'Abandon'} : ${c.tiers}, ${c.motif}`.slice(0, 200),
 		reference: null,
 		modePaiement: null,
 		note: null,

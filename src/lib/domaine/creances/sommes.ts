@@ -3,7 +3,7 @@
  * règlement n'en porte pas. Une somme sans origine garde l'ancien régime, et ne compte pas ici.
  */
 import type { DateCivile } from '../dates.ts';
-import type { CreanceDetteJ, GrandJournal } from '../journal.ts';
+import type { CreanceDetteJ, GrandJournal, OperationJ } from '../journal.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 import { totalRegle, type PartReglement } from './index.ts';
@@ -43,6 +43,20 @@ export type Naissance = {
 /** Les sommes liées, avec la naissance que dit la saisie plutôt que celle déjà en base. */
 export const avecNaissance = (s: SommesLiees, n: Naissance | null): SommesLiees =>
 	n === null ? s : { ...s, naissance: signer(n.sens, n.montant), presentes: true };
+
+/** Ce qui suffit à reconnaître une forme, écrite ou à écrire. */
+export type FormeLue = Pick<OperationJ, 'genre' | 'origine'> & {
+	cotes: readonly { montant: Centimes }[];
+	lignes: readonly unknown[];
+};
+
+/** Une somme reçue à rendre : de l'argent entré, aucune Ligne, et une Dette née avec elle (FR-8). */
+export const estARendre = (op: FormeLue, naissance: Centimes) =>
+	op.genre === 'standard' &&
+	op.origine === 'saisie' &&
+	op.lignes.length === 0 &&
+	(op.cotes[0]?.montant ?? 0) > 0 &&
+	naissance < 0;
 
 export type EtatReglement = 'a_regler' | 'partielle' | 'reglee';
 
@@ -124,6 +138,15 @@ export function controlerMontantDeLaSomme(
 		: succes(true);
 }
 
+const estRecue = (c: CreanceDetteJ, j: Journal) =>
+	(j.operations.find((o) => o.id === c.operationId)?.cotes.length ?? 0) > 0;
+
+const premierReglement = (c: CreanceDetteJ, j: Journal): DateCivile =>
+	j.operations
+		.filter((o) => c.reglements.some((r) => r.operationId === o.id))
+		.map((o) => o.date)
+		.reduce((a, b) => (a < b ? a : b));
+
 /** F8, F9 : corriger une Opération garde justes la somme qu'elle fait naître et celles qu'elle règle. */
 export function controlerDateDesSommes(
 	operationId: number,
@@ -131,7 +154,9 @@ export function controlerDateDesSommes(
 	j: Journal
 ): Resultat<true> {
 	for (const c of j.creancesDettes.filter(estNee)) {
-		if (c.operationId === operationId && c.date !== date && totalRegle(c, j) > 0) {
+		const reglee = c.operationId === operationId && c.date !== date && totalRegle(c, j) > 0;
+		// Une somme reçue suit sa date en banque, tant qu'aucun règlement ne la précède.
+		if (reglee && !(estRecue(c, j) && date <= premierReglement(c, j))) {
 			return echec('somme_reglee', { champ: 'date' });
 		}
 		if (c.reglements.some((r) => r.operationId === operationId) && date < c.date) {

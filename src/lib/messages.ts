@@ -224,6 +224,8 @@ export type CodeMessage = keyof typeof MESSAGES;
 export const TEXTES = {
 	enregistre: 'Enregistré.',
 	exercice_cloture_bandeau: 'Exercice clôturé, lecture seule',
+	garde_lecture:
+		'Cette Opération garde une somme à rendre. Elle ne se modifie pas : annulez-la pour que la somme soit de nouveau à rendre.',
 	abandon_lecture:
 		'Cette Opération abandonne une somme. Elle ne se modifie pas : annulez-la pour que la somme soit de nouveau due.',
 	aucun_exercice_ouvert:

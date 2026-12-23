@@ -17,7 +17,7 @@ import {
 	type PieceVue
 } from '#lib/domaine/pieces/index.ts';
 import { sommeASolder } from '#lib/domaine/creances/index.ts';
-import { estNee } from '#lib/domaine/creances/sommes.ts';
+import { estNee, sommesLiees } from '#lib/domaine/creances/sommes.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Centimes } from '#lib/domaine/montant.ts';
 import { resumeAnalytique, resumeCompte } from '#lib/domaine/recherche/index.ts';
@@ -266,7 +266,7 @@ export function creerPieces(socle: Socle, executer: Executer, lire: Lire) {
 			date: op.date,
 			libelle: op.libelle,
 			compte: resumeCompte(op, noms),
-			...resumeAnalytique(op, noms),
+			...resumeAnalytique(op, noms, sommesLiees(op.id, j.creancesDettes).naissance),
 			montant: centimes(Math.abs(montantOperation(op))),
 			exercice:
 				j.exercices.find((e) => e.debut && e.fin && e.debut <= op.date && op.date <= e.fin)

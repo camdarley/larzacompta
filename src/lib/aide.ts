@@ -56,7 +56,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Entre Comptes : un virement vers le livret ou un dépôt d’espèces. L’argent change de place, sans recette ni dépense. Chaque côté a sa date.',
 			'Remboursement d’un fournisseur : retrouvez la dépense d’origine, indiquez le montant reçu. La dépense de l’Action diminue d’autant.',
-			'Somme à rendre : un trop-perçu reçu puis rendu. Le résultat ne bouge pas. « Rendre cette somme » prépare la sortie et relie les deux Opérations.',
+			'Somme à rendre : un trop-perçu ou une caution, reçu puis rendu. Le résultat ne bouge pas. Elle figure dans Créances et Dettes, à payer, jusqu’à ce que vous l’ayez rendue avec « Régler », en une ou plusieurs fois.',
 			'Opération compensée : le fournisseur a encaissé des ventes pour vous, et ne facture que la différence. L’Action voit la facture et les ventes, le Compte seulement le différentiel.',
 			'Paiement en plusieurs fois : reliez les Opérations avec « Relier à une autre Opération ». Chacune affiche le total. L’outil ne calcule et ne déclare aucune cotisation.'
 		]

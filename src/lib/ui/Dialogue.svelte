@@ -79,7 +79,9 @@
 			onOpenAutoFocus={(e) => {
 				// Le focus initial reste sur « Revenir » pour une action qui engage.
 				e.preventDefault();
-				const champ = saisie ? contenu?.querySelector('input') : null;
+				const champ = saisie
+					? contenu?.querySelector<HTMLElement>('input, select, textarea')
+					: null;
 				(champ ?? boutonRevenir?.querySelector('button'))?.focus();
 			}}
 			onCloseAutoFocus={(e) => {
