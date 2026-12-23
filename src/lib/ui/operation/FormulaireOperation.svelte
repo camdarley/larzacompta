@@ -208,10 +208,16 @@
 	const sansExerciceOuvert = $derived(
 		detail === null && !contexte.exercices.some((e) => e.statut === 'ouvert')
 	);
+	/** L'Avoir, et la Facture qu'il annule, ne se corrigent plus. */
+	const factureLiee = $derived(detail?.document ?? null);
+	const figeParDocument = $derived(
+		factureLiee !== null && (factureLiee.type === 'avoir' || factureLiee.annulee)
+	);
 	const lectureSeule = $derived(
 		introuvable ||
 			!peutSaisir ||
-			(detail !== null && (detail.annulee || detail.figeePar !== null || detail.abandon))
+			(detail !== null &&
+				(detail.annulee || detail.figeePar !== null || detail.abandon || figeParDocument))
 	);
 	const verrouille = $derived(detail?.pointee ?? false);
 	const texteSeul = $derived(detail?.specialisee ?? false);
@@ -255,7 +261,11 @@
 
 	const natures = $derived([
 		...options(
-			contexte.natures.filter((n) => n.codeSysteme === null || idsLignes.includes(n.id)),
+			contexte.natures.filter(
+				(n) =>
+					idsLignes.includes(n.id) ||
+					(n.codeSysteme === null && !(factureLiee !== null && n.neutre))
+			),
 			[...idsLignes, saisie.natureFactureId, saisie.natureVentesId]
 		),
 		...naturesCreees
@@ -793,7 +803,7 @@
 		name="montant"
 		bind:valeur={saisie.montant}
 		erreur={erreurs.montant}
-		lectureSeule={verrouille || texteSeul}
+		lectureSeule={verrouille || texteSeul || factureLiee !== null}
 		oninput={() => saisie.surMontant()}
 		onsortie={() => saisie.surMontant()}
 	/>
@@ -807,7 +817,7 @@
 		type="date"
 		bind:valeur={saisie.date}
 		erreur={erreurs.date}
-		lectureSeule={texteSeul}
+		lectureSeule={texteSeul || factureLiee !== null}
 	/>
 {/snippet}
 
@@ -845,7 +855,7 @@
 						Rendre cette somme
 					</button>
 				{/if}
-				{#if !detail.specialisee && !detail.abandon}
+				{#if !detail.specialisee && !detail.abandon && !factureLiee}
 					<button
 						type="button"
 						onclick={() =>
@@ -859,7 +869,7 @@
 				<button type="button" onclick={() => (relierOuvert = true)}>
 					Relier à une autre Opération
 				</button>
-				{#if (!lectureSeule || (detail.abandon && !detail.figeePar)) && !detail.specialisee}
+				{#if (!lectureSeule || (detail.abandon && !detail.figeePar)) && !detail.specialisee && !factureLiee}
 					<button type="button" onclick={() => (confirmerAnnulation = true)}>
 						Annuler l’Opération
 					</button>
@@ -883,6 +893,7 @@
 				detail?.figeePar ||
 				detail?.specialisee ||
 				detail?.abandon ||
+				factureLiee ||
 				detail?.pointee}
 			bind:this={zoneAlerte}
 		>
@@ -921,6 +932,15 @@
 				</Bandeau>
 			{:else if detail?.specialisee && !lectureSeule}
 				<Bandeau ton="info">{message('operation_geree_ailleurs')}</Bandeau>
+			{:else if factureLiee}
+				<Bandeau ton="info">
+					{message(figeParDocument ? 'operation_d_avoir' : 'operation_de_facture')}
+					{#if peutSaisir}
+						<a href="/factures/{factureLiee.id}">
+							{factureLiee.type === 'avoir' ? 'Voir l’Avoir' : 'Voir la Facture'} n° {factureLiee.numero}
+						</a>
+					{/if}
+				</Bandeau>
 			{:else if detail?.abandon}
 				<Bandeau ton="info">{TEXTES.abandon_lecture}</Bandeau>
 			{:else if detail?.pointee && !lectureSeule}
@@ -940,7 +960,7 @@
 		{:else if !lectureSeule}
 			{#if solder}
 				<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} depart />
-			{:else if !texteSeul && !verrouille && (estNouvelle || saisie.choix === 'depense' || saisie.choix === 'recette')}
+			{:else if !texteSeul && !verrouille && !factureLiee && (estNouvelle || saisie.choix === 'depense' || saisie.choix === 'recette')}
 				<div class="intentions" role="group" aria-label="Intention">
 					<button
 						type="button"
@@ -1163,6 +1183,7 @@
 						name="libelle"
 						bind:valeur={saisie.libelle}
 						erreur={erreurs.libelle}
+						lectureSeule={factureLiee !== null}
 						autocomplete="off"
 						oninput={surLibelle}
 					/>
@@ -1183,7 +1204,7 @@
 									required
 									bind:valeur={saisie.tiers}
 									erreur={erreurs.tiers}
-									lectureSeule={texteSeul}
+									lectureSeule={texteSeul || factureLiee !== null}
 									aide={recetteSens ? 'Qui doit cette somme.' : 'À qui la payer.'}
 									autocomplete="off"
 								/>
@@ -1202,6 +1223,7 @@
 								name="reference"
 								bind:valeur={saisie.reference}
 								erreur={erreurs.reference}
+								lectureSeule={factureLiee !== null}
 								autocomplete="off"
 							/>
 						</div>
@@ -1244,7 +1266,7 @@
 							{actions}
 							recentsNatures={contexte.recents.natures}
 							recentsActions={contexte.recents.actions}
-							{anterieurs}
+							anterieurs={factureLiee ? [] : anterieurs}
 							{erreurs}
 							ligneDeRecette={recetteSens}
 							etiquettes={repartitionSumup ? ['Brut', 'Frais'] : []}

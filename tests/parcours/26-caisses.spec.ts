@@ -327,7 +327,7 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 
 	test('Rouvrir : la recette s’annule, et la clôture suivante la recalcule', async ({ page }) => {
 		await connecte(page, 'tresorier');
-		await page.goto('/sessions/2');
+		await page.goto('/sessions/2', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Actions de la Session' }).click();
 		await page.getByRole('button', { name: 'Rouvrir' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Rouvrir' }).click();

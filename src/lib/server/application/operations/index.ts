@@ -63,12 +63,14 @@ import {
 	reglementDe,
 	SANS_SOMME,
 	sommesDesParts,
+	estNee,
 	sommesLiees,
 	type Naissance,
 	type SommesLiees
 } from '#lib/domaine/creances/sommes.ts';
-import { estAbandon } from '#lib/domaine/creances/abandon.ts';
+import { estAbandon, sommesDOrigine } from '#lib/domaine/creances/abandon.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
+import type { Depots } from '../ports.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import {
@@ -77,7 +79,13 @@ import {
 	type ModePaiement,
 	type OperationJ
 } from '#lib/domaine/journal.ts';
-import { comptesTenus, type Action, type Compte, type Nature } from '#lib/domaine/parametrage.ts';
+import {
+	comptesTenus,
+	natureCourante,
+	type Action,
+	type Compte,
+	type Nature
+} from '#lib/domaine/parametrage.ts';
 import {
 	chercherPalette,
 	phraseLigneTrouvee,
@@ -120,6 +128,8 @@ export type OptionsEcriture = {
 	parts?: readonly PartReglement[];
 	/** Somme qu'elle fait naître : écrite avec elle, elle entre dans l'équilibre (O1, F8). */
 	naissance?: Naissance | null;
+	/** Son nom au Journal, quand sa forme ne le dit pas. */
+	nom?: string;
 };
 
 export type EntreeCreation = EntreeOperation &
@@ -208,7 +218,7 @@ export function ecrireOperation(
 		evenement: 'operation.creee',
 		entiteType: 'operation',
 		entiteId: id,
-		resume: `a enregistré ${nomDeForme(brouillon, sommes)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
+		resume: `a enregistré ${options.nom ?? nomDeForme(brouillon, sommes)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
 		apres: { ...decision.valeur, cle: options.cle }
 	});
 	if (naissance !== null) {
@@ -297,6 +307,73 @@ function repriseParAvoir(o: Outils, j: GrandJournal, operationId: number): boole
 	);
 }
 
+/**
+ * L'Opération d'une Facture ou d'un Avoir, reconnue à la somme qu'elle fait naître ou qu'elle éteint
+ * sans Compte (AD-12). Un reste dû abandonné n'est pas un Avoir : il s'annule comme un autre.
+ */
+function documentDe(depots: Pick<Depots, 'factures'>, j: GrandJournal, op: OperationJ) {
+	if (op.genre !== 'standard' || op.origine !== 'saisie' || op.cotes.length > 0) return null;
+	const liee = j.creancesDettes.find(
+		(c) =>
+			(c.factureId ?? null) !== null &&
+			(c.operationId === op.id || c.reglements.some((r) => r.operationId === op.id))
+	);
+	if (liee === undefined) return null;
+	const factures = depots.factures.lister();
+	const f = factures.find((x) =>
+		liee.operationId === op.id
+			? x.id === liee.factureId
+			: x.avoirDeId === liee.factureId && x.numero === op.reference
+	);
+	if (f?.numero == null) return null;
+	const annulee = factures.some((x) => x.avoirDeId === f.id);
+	return { id: f.id, numero: f.numero, type: f.type, annulee };
+}
+
+/** Le document est figé : sa recette ne change que de Nature, d'Action ou de note. */
+function protegerDocument(
+	o: Outils,
+	j: GrandJournal,
+	avant: OperationJ,
+	apres?: BrouillonValide
+): Resultat<true> {
+	const document = documentDe(o.depots, j, avant);
+	if (document === null) return succes(true);
+	if (document.type === 'avoir' || document.annulee) return echec('operation_d_avoir');
+	const annee = exerciceDeDate(j.exercices, avant.date)?.id;
+	const natures = o.depots.parametrage.natures();
+	const portees = avant.lignes.map((l) => l.natureId);
+	const compte = (natureId: number) =>
+		portees.includes(natureId) || natures.some((n) => n.id === natureId && natureCourante(n));
+	const intacte =
+		apres !== undefined &&
+		apres.date === avant.date &&
+		apres.tiers === avant.tiers &&
+		apres.libelle === avant.libelle &&
+		apres.reference === avant.reference &&
+		montantOperation(apres) === montantOperation(avant) &&
+		// Toute la recette, dans l'Exercice de l'émission : c'est elle que l'Avoir retirerait.
+		apres.lignes.every(
+			(l) =>
+				l.montant > 0 && !l.estReduction && l.exerciceRattachementId === annee && compte(l.natureId)
+		);
+	return intacte ? succes(true) : echec('operation_de_facture');
+}
+
+/** Un Avoir a déjà compté cet encaissement comme une Dette : il ne bouge plus. */
+function encaissementRepris(o: Outils, j: GrandJournal, op: OperationJ): boolean {
+	if (op.cotes.length === 0) return false;
+	const reglees = j.creancesDettes.flatMap((c) =>
+		estNee(c) && c.sens === 'creance' && c.reglements.some((r) => r.operationId === op.id)
+			? sommesDOrigine(c, j).map((s) => s.factureId ?? 0)
+			: []
+	);
+	return (
+		reglees.some((id) => id > 0) &&
+		o.depots.factures.lister().some((f) => f.avoirDeId !== null && reglees.includes(f.avoirDeId))
+	);
+}
+
 /** FR-8 : une correction ne fait pas sortir plus que ce qui a été reçu. */
 function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
 	if (op.liaisonId === null) return null;
@@ -349,9 +426,12 @@ export function ecrireModification(
 	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
 	if (!validation.ok) return validation;
 
+	const document = protegerDocument(o, j, avant, validation.valeur);
+	if (!document.ok) return document;
 	if (coteFigeParSession(j, avant, validation.valeur.cotes)) return echec('session_cloturee');
 	const nouveau = montantOperation(validation.valeur);
 	if (nouveau !== montantOperation(avant)) {
+		if (encaissementRepris(o, j, avant)) return echec('encaissement_repris_par_avoir');
 		if (repriseParAvoir(o, j, e.id)) return echec('reglement_repris_par_avoir');
 		const rendu = renduExcessif(j, avant, nouveau);
 		if (rendu !== null) return rendu;
@@ -407,7 +487,11 @@ export function annulerOperation(
 	});
 	if (!decision.ok) return decision;
 	if (coteFigeParSession(depot.journal(), op, [])) return echec('session_cloturee');
-	if (repriseParAvoir(o, depot.journal(), id)) return echec('reglement_repris_par_avoir');
+	const j = depot.journal();
+	const document = protegerDocument(o, j, op);
+	if (!document.ok) return document;
+	if (encaissementRepris(o, j, op)) return echec('encaissement_repris_par_avoir');
+	if (repriseParAvoir(o, j, id)) return echec('reglement_repris_par_avoir');
 	const somme = annulerSomme(o, id);
 	if (!somme.ok) return somme;
 	depot.annuler(id, o.ctx.maintenant, (o.ctx.acces as NonNullable<Ctx['acces']>).id);
@@ -803,6 +887,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
 					),
 					soldes: sommesSoldees(operation, j),
+					document: documentDe(depots, j, operation),
 					abandon: estAbandon(
 						operation,
 						sommesSoldees(operation, j).length > 0,
@@ -841,7 +926,11 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 				// Chercher la dépense d'origine, c'est chercher sa Nature : ni règlement, ni abandon.
 				const porteUneNature = (op: OperationJ) => {
 					const { regle, naissance } = sommesLiees(op.id, j.creancesDettes);
-					return op.lignes.length > 0 && !estAbandon(op, regle !== 0, naissance !== 0);
+					return (
+						op.lignes.length > 0 &&
+						!estAbandon(op, regle !== 0, naissance !== 0) &&
+						documentDe(depots, j, op) === null
+					);
 				};
 				return rechercher({ ...j, operationsAnnulees: [] }, { texte })
 					.filter(

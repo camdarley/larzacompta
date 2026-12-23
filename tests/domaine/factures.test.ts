@@ -44,6 +44,7 @@ const contexte = (compteurs: CompteurFacture[] = []): ContexteNumero => ({
 const brouillon = (partiel = {}) => ({
 	valideLe: null,
 	tiersNom: 'Cantine fictive',
+	natureId: 1,
 	dateEmission: '2026-11-02',
 	lignes: [{ designation: 'Repas', quantite: 12, prixUnitaire: c(4_50) }],
 	...partiel
@@ -134,7 +135,12 @@ describe('Avoir (F5)', () => {
 	};
 
 	it('couvre toute la Facture, entre reste annulé et Dette', () => {
-		const r = deciderAvoir(f, false, c(20_00), contexte());
+		const r = deciderAvoir(
+			f,
+			false,
+			{ encaisse: c(20_00), abandonne: c(0), rejete: false },
+			contexte()
+		);
 		expect(r).toMatchObject({
 			ok: true,
 			valeur: { numero: '2026-001', resteAnnule: 30_00, detteOuverte: 20_00, total: 50_00 }
@@ -142,13 +148,29 @@ describe('Avoir (F5)', () => {
 	});
 
 	it('refuse un second Avoir, et un Avoir sur un brouillon ou sur un Avoir', () => {
-		expect(refus(deciderAvoir(f, true, c(0), contexte()))).toBe('facture_deja_annulee');
-		expect(refus(deciderAvoir({ ...f, numero: null }, false, c(0), contexte()))).toBe(
-			'element_introuvable'
-		);
-		expect(refus(deciderAvoir({ ...f, type: 'avoir' }, false, c(0), contexte()))).toBe(
-			'element_introuvable'
-		);
+		expect(
+			refus(deciderAvoir(f, true, { encaisse: c(0), abandonne: c(0), rejete: false }, contexte()))
+		).toBe('facture_deja_annulee');
+		expect(
+			refus(
+				deciderAvoir(
+					{ ...f, numero: null },
+					false,
+					{ encaisse: c(0), abandonne: c(0), rejete: false },
+					contexte()
+				)
+			)
+		).toBe('element_introuvable');
+		expect(
+			refus(
+				deciderAvoir(
+					{ ...f, type: 'avoir' },
+					false,
+					{ encaisse: c(0), abandonne: c(0), rejete: false },
+					contexte()
+				)
+			)
+		).toBe('element_introuvable');
 	});
 });
 
@@ -164,9 +186,18 @@ describe('liste et états', () => {
 	});
 
 	it('dit où en est l’encaissement', () => {
-		expect(detailEncaissement({ reste: c(0), encaisse: c(10_00) })).toBe('encaissée');
-		expect(detailEncaissement({ reste: c(10_00), encaisse: c(0) })).toBe('à encaisser');
-		expect(detailEncaissement({ reste: c(10_00), encaisse: c(5_00) })).toMatch(/^reste 10,00/);
+		expect(
+			detailEncaissement({ reste: c(0), encaisse: c(1), abandonne: c(9_00), rejete: false })
+		).toMatch(/^9,00.*abandonnés$/);
+		expect(
+			detailEncaissement({ reste: c(0), encaisse: c(10_00), abandonne: c(0), rejete: false })
+		).toBe('encaissée');
+		expect(
+			detailEncaissement({ reste: c(10_00), encaisse: c(0), abandonne: c(0), rejete: false })
+		).toBe('à encaisser');
+		expect(
+			detailEncaissement({ reste: c(10_00), encaisse: c(5_00), abandonne: c(0), rejete: false })
+		).toMatch(/^reste 10,00/);
 	});
 });
 

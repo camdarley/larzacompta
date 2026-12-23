@@ -48,6 +48,7 @@ export function faireNaitre(
 	const id = o.depots.creances.creer({
 		...somme,
 		operationId,
+		factureId: n.factureId,
 		creeLe: o.ctx.maintenant,
 		creePar: (o.ctx.acces as NonNullable<Ctx['acces']>).id
 	});

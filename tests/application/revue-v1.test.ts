@@ -13,7 +13,7 @@ import { schemaApercuFacture, schemaFacture } from '#lib/schemas/factures.ts';
 import { parametrageDe } from '#lib/server/application/etats/index.ts';
 import { MAX_LIGNES_IMPORT } from '#lib/server/application/pointage/index.ts';
 import { banc } from './aides/app.ts';
-import { instancePrete, valeur } from './aides/instance.ts';
+import { factureDAvant, instancePrete, valeur } from './aides/instance.ts';
 
 let i: ReturnType<typeof instancePrete>;
 const j = () => i.app.socle.depots.operations.journal();
@@ -165,6 +165,7 @@ describe('plafonds de saisie', () => {
 		tiersAdresse: '',
 		dateEmission: null,
 		actionId: null,
+		natureId: null,
 		lignes: [{ designation: 'Ligne', quantite, prixUnitaire }]
 	});
 
@@ -232,7 +233,7 @@ describe('corrections', () => {
 		expect(code(corriger(100_00))).toBeNull();
 	});
 
-	it('après un Avoir, l’encaissement ne s’annule pas tant que la Dette court', async () => {
+	it('après un Avoir sur une Facture d’avant la 1.3.0, l’encaissement ne s’annule pas tant que la Dette court', async () => {
 		quand('2026-10-05');
 		const factures = i.app.factures;
 		const id = valeur(
@@ -241,10 +242,12 @@ describe('corrections', () => {
 				tiersAdresse: '',
 				dateEmission: '2026-10-05',
 				actionId: null,
+				natureId: i.natureId,
 				lignes: [{ designation: 'Repas', quantite: 10, prixUnitaire: c(10_00) }]
 			})
 		).id;
 		valeur(await factures.valider(i.ctx(), id));
+		factureDAvant(i, id);
 		const creance = j().creancesDettes.find((x) => x.sens === 'creance');
 		const reglement = valeur(
 			i.app.creances.solder(i.ctx(), {

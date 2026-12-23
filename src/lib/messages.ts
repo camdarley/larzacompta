@@ -146,10 +146,21 @@ const MESSAGES = {
 	facture_date_future:
 		'Une Facture se date au plus tard d’aujourd’hui : une date à venir bloquerait les numéros suivants.',
 	facture_incomplete: 'Indiquez le tiers et la date avant de valider.',
+	facture_sans_nature: 'Choisissez la Nature de cette recette avant de valider.',
+	facture_abandonnee:
+		'Le reste dû de cette Facture est abandonné. Annulez l’abandon avant de créer un Avoir.',
+	facture_cheque_rejete:
+		'Le chèque qui réglait cette Facture a été rejeté : sa Créance porte le nom du rejet. Encaissez-la, ou abandonnez-la depuis Créances et Dettes : la recette sort alors du résultat, comme avec un Avoir.',
 	facture_sans_montant: 'Ajoutez au moins une ligne avec un montant avant de valider.',
 	facture_validee:
 		'Cette Facture est validée : elle ne se modifie plus. Pour l’annuler, créez un Avoir.',
 	facture_deja_annulee: 'Cette Facture est déjà annulée par un Avoir.',
+	operation_de_facture:
+		'Cette Opération suit sa Facture : seules sa Nature, son Action et sa note se corrigent ici. Pour l’annuler, créez un Avoir depuis la Facture.',
+	operation_d_avoir:
+		'Un Avoir annule cette Facture : cette Opération ne se corrige ni ne s’annule plus.',
+	encaissement_repris_par_avoir:
+		'Cet encaissement a été repris par un Avoir, qui en doit le montant. Il ne se corrige plus : réglez la Dette de l’Avoir.',
 	creance_de_facture:
 		'Cette Créance vient d’une Facture : elle s’annule par un Avoir, depuis la Facture.',
 	piece_utilisee: 'Cette Pièce justifie une Opération : elle ne peut pas être supprimée.',

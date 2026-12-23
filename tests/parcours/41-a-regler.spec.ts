@@ -60,7 +60,8 @@ test('le filtre « À régler » la retrouve', async ({ page }) => {
 	await page.goto('/operations', { waitUntil: 'networkidle' });
 	await page.locator('details.plus summary').click();
 	await page.getByLabel('Règlement').first().selectOption('a_regler');
-	await expect(page.getByText('1 Opération', { exact: true })).toBeVisible();
+	// La Facture validée du jeu fictif attend aussi son règlement.
+	await expect(page.getByText('2 Opérations', { exact: true })).toBeVisible();
 	await expect(rangeeOp(page)).toBeVisible();
 	await axeSansViolation(page);
 	await page.getByRole('link', { name: 'Retirer le filtre À régler' }).click();

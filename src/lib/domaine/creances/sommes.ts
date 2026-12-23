@@ -36,6 +36,8 @@ export type Naissance = {
 	montant: Centimes;
 	/** Dite quand les Lignes de l'Opération ne parlent pas de la somme : un chèque rejeté. */
 	actionId?: number | null;
+	/** La Facture ou l'Avoir qui la porte (AD-12). */
+	factureId?: number;
 };
 
 /** Les sommes liées, avec la naissance que dit la saisie plutôt que celle déjà en base. */
@@ -95,7 +97,7 @@ export function sommesLiees(operationId: number, creances: readonly CreanceDette
 }
 
 /** Opérations `standard` actives sans Côté qui règlent la somme : un abandon, ou un Avoir (F10). */
-const abandons = (c: CreanceDetteJ, j: Journal) =>
+export const abandonsDe = (c: CreanceDetteJ, j: Journal) =>
 	j.operations.filter(
 		(o) =>
 			o.genre === 'standard' &&
@@ -104,6 +106,13 @@ const abandons = (c: CreanceDetteJ, j: Journal) =>
 	);
 
 /** Une somme déjà réglée, même en partie, garde son montant et son sens. */
+export function totalAbandonne(c: CreanceDetteJ, j: Journal): Centimes {
+	const ids = abandonsDe(c, j).map((o) => o.id);
+	return sommeCentimes(
+		c.reglements.flatMap((r) => (ids.includes(r.operationId) ? [r.montant] : []))
+	);
+}
+
 export function controlerMontantDeLaSomme(
 	c: CreanceDetteJ,
 	n: Naissance,
@@ -141,7 +150,7 @@ export function deciderAnnulationSommes(operationId: number, j: Journal): Result
 		if (c.operationId === operationId && totalRegle(c, j) > 0) return echec('somme_reglee');
 		if (
 			c.reglements.some((r) => r.operationId === operationId) &&
-			abandons(c, j).some((o) => o.id !== operationId)
+			abandonsDe(c, j).some((o) => o.id !== operationId)
 		) {
 			return echec('somme_abandonnee');
 		}
@@ -177,7 +186,7 @@ export function violationsSommes(
 		if (c.reglements.some((r) => (actives.get(r.operationId)?.date ?? c.date) < c.date)) {
 			v.push({ invariant: 'F9', message: `Un règlement précède la somme ${c.id}.` });
 		}
-		if (abandons(c, j).length > 0 && totalRegle(c, j) !== c.montant) {
+		if (abandonsDe(c, j).length > 0 && totalRegle(c, j) !== c.montant) {
 			v.push({ invariant: 'F10', message: `L'abandon de la somme ${c.id} laisse un reste dû.` });
 		}
 		return v;

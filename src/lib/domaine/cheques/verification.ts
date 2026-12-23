@@ -40,13 +40,13 @@ function violationsRecus(j: GrandJournal): Violation[] {
 		if (c.operationRejetId !== null) {
 			const rejet = j.operations.find((o) => o.id === c.operationRejetId);
 			const lignes = rejet?.lignes ?? [];
+			const sommes = sommesLiees(c.operationRejetId, j.creancesDettes);
 			const conforme =
 				rejet?.origine === 'cheque_rejete' &&
 				rejet.cotes[0]?.compteId === compteDuCheque(j, c) &&
 				lignes.every((l) => l.estReduction) &&
-				// Ce que le chèque réglait renaît en Créance, sans Ligne.
-				sommeCentimes(lignes.map((l) => l.montant)) -
-					sommesLiees(rejet.id, j.creancesDettes).naissance ===
+				// Ce que le chèque réglait renaît en Créance, ou éteint la Dette d'un Avoir.
+				sommeCentimes(lignes.map((l) => l.montant)) + sommes.regle - sommes.naissance ===
 					-montantRecu(j, c);
 			if (!conforme) v.push({ invariant: 'Q5', message: `${nom} : rejet invalide.` });
 		}

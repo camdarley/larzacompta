@@ -15,7 +15,7 @@ import { chargerDansDossier, type JeuCharge } from '../jeux/charger.ts';
 import { ofxCp1252, ofxTexte } from '../jeux/releve-fictif.ts';
 import { demarrerServeur } from './aides-instance.ts';
 import { axeSansViolation, sansDefilementHorizontal } from './aides.ts';
-import { choisir, panneau } from './aides-operations.ts';
+import { panneau } from './aides-operations.ts';
 
 const PORT = 4191;
 const ORIGINE = `http://localhost:${PORT}`;
@@ -171,6 +171,9 @@ test.describe('sur ordinateur', () => {
 		await axeSansViolation(page);
 		await page.getByRole('link', { name: /brouillon pour Cantine fictive/ }).click();
 		await page.getByRole('button', { name: 'Valider…' }).click();
+		await expect(page.getByText('Choisissez la Nature de cette recette')).toBeVisible();
+		await choisir_nature(page);
+		await page.getByRole('button', { name: 'Valider…' }).click();
 		const annee = new Date().getFullYear();
 		const d = page.getByRole('dialog', { name: 'Valider cette facture ?' });
 		await expect(d).toContainText(`Elle recevra le n° ${annee}-001 et ne sera plus modifiable.`);
@@ -192,7 +195,13 @@ test.describe('sur ordinateur', () => {
 		const rangee = page.getByRole('row', { name: /Cantine fictive/ });
 		await expect(rangee).toContainText(`Facture n° ${annee}-001`);
 		await expect(rangee).toContainText('520,00');
-		await expect(rangee.getByRole('button', { name: /Actions de/ })).toHaveCount(0);
+		await expect(rangee.getByRole('button', { name: /Actions de/ })).toHaveCount(1);
+		await rangee.getByRole('link', { name: `Facture n° ${annee}-001`, exact: true }).click();
+		await page.getByRole('link', { name: 'Voir l’Opération' }).click();
+		await expect(panneau(page).getByText('Cette Opération suit sa Facture')).toBeVisible();
+		await axeSansViolation(page);
+		await photo(page, 'operation-de-facture');
+		await page.goto('/creances-dettes');
 		await photo(page, 'creance-de-facture');
 
 		await page.goto('/factures');
@@ -203,6 +212,7 @@ test.describe('sur ordinateur', () => {
 	test('une date antérieure à la dernière émise se refuse sur son champ', async ({ page }) => {
 		await connecte(page);
 		await remplir(page, 'Mairie fictive', '10');
+		await choisir_nature(page);
 		await page.getByLabel('Date d’émission').fill(`${new Date().getFullYear()}-09-02`);
 		await page.getByRole('button', { name: 'Valider…' }).click();
 		await expect(
@@ -245,7 +255,6 @@ test.describe('sur ordinateur', () => {
 		await expect(p.getByLabel('Montant', { exact: true })).toHaveValue(/520,00/);
 		await expect(p.getByLabel('Référence')).toHaveValue(`${annee}-001`);
 		await photo(page, 'pointage-solder');
-		await choisir(page, 'Nature de la ligne 1', 'Cotisations');
 		await p.getByRole('button', { name: 'Enregistrer', exact: false }).first().click();
 		await expect(page.getByText('Pointé.')).toBeVisible();
 
@@ -267,6 +276,7 @@ test.describe('sur ordinateur', () => {
 		await page.getByRole('link', { name: 'Créer un Avoir' }).click();
 		await expect(page).toHaveURL(/avoir$/);
 		await expect(page.getByText('une Dette de ce montant s’ouvre')).toBeVisible();
+		await expect(page.getByText(/La recette sort du résultat.*baisse de 520,00/)).toBeVisible();
 		await axeSansViolation(page);
 		await photo(page, 'avoir-apercu');
 		if (captures) {
@@ -362,4 +372,9 @@ async function choisir_action(page: Page) {
 	const champ = page.getByRole('combobox', { name: 'Action' });
 	await champ.click();
 	await page.getByRole('option').first().click();
+}
+
+async function choisir_nature(page: Page) {
+	await page.getByRole('combobox', { name: 'Nature de la recette' }).click();
+	await page.getByRole('option', { name: 'Ventes', exact: true }).click();
 }

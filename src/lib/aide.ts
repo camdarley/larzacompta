@@ -240,9 +240,9 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Factures émises',
 		paragraphes: [
 			'Une facture se prépare en brouillon : le formulaire à gauche, le PDF à droite. Un brouillon ne porte aucun numéro, ne compte nulle part et se supprime librement.',
-			'Valider donne le numéro suivant, chronologique et sans trou, puis fige la facture et son PDF. La Créance apparaît dans Créances et Dettes. La recette, elle, ne compte qu’à l’encaissement.',
+			'Valider donne le numéro suivant, chronologique et sans trou, puis fige la facture et son PDF. La recette compte dans le résultat à la date d’émission, dans la Nature choisie, et la Créance apparaît dans Créances et Dettes. L’encaissement règle la Créance, sans compter la recette une seconde fois.',
 			'Quand le relevé montre le paiement, le Pointage signale la Créance. « Créer et régler » écrit l’Opération et la règle d’un seul geste.',
-			'Une facture validée ne se modifie plus. Pour l’annuler, créez un Avoir : il prend le numéro suivant, éteint ce qui reste dû, et ouvre une Dette si l’association a déjà encaissé quelque chose.',
+			'Une facture validée ne se modifie plus. Pour l’annuler, créez un Avoir : il prend le numéro suivant, retire la recette du résultat à sa propre date, éteint ce qui reste dû, et ouvre une Dette si l’association a déjà encaissé quelque chose.',
 			'Les mentions imprimées en bas se règlent dans Réglages, Association. Vérifiez-les selon la situation de votre association.'
 		]
 	},

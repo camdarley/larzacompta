@@ -98,6 +98,8 @@ export type DetailOperation = {
 	soldes: SoldeDeSomme[];
 	/** Elle retire du résultat une somme perdue : elle ne se corrige pas, elle s'annule. */
 	abandon: boolean;
+	/** La Facture ou l'Avoir dont elle porte la recette, ou la reprise. */
+	document: { id: number; numero: string; type: 'facture' | 'avoir'; annulee: boolean } | null;
 	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */
 	reglement: { etat: EtatReglement; reste: Centimes } | null;
 	historique: EntreeHistorique[];

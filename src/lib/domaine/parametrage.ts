@@ -50,6 +50,10 @@ export const CODES_SYSTEME = [
 ] as const;
 export type CodeSysteme = (typeof CODES_SYSTEME)[number];
 
+/** Ni désactivée, ni neutre, ni réservée à l'outil : elle compte au résultat et se choisit. */
+export const natureCourante = (n: Pick<Nature, 'actif' | 'neutre' | 'codeSysteme'>) =>
+	n.actif && !n.neutre && n.codeSysteme === null;
+
 export type Nature = {
 	id: number;
 	libelle: string;

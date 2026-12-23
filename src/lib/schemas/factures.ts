@@ -45,6 +45,7 @@ export const schemaFacture = z.object({
 		.nullable()
 		.refine((d) => d === null || dateValide(d), 'date_invalide'),
 	actionId: z.number().int().positive().nullable(),
+	natureId: z.number().int().positive().nullable(),
 	lignes
 });
 

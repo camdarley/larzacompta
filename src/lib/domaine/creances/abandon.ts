@@ -35,6 +35,33 @@ function auProrata(montants: readonly number[], cible: number): number[] {
 	return parts;
 }
 
+/** Les Créances qu'un chèque rejeté a fait renaître après avoir réglé `c`. */
+export function creancesRenees(
+	c: CreanceDetteJ,
+	j: Pick<GrandJournal, 'operations' | 'creancesDettes' | 'chequesRecus'>
+): CreanceDetteJ[] {
+	const rejets = j.chequesRecus
+		.filter((x) => c.reglements.some((r) => r.operationId === x.operationId))
+		.map((x) => x.operationRejetId);
+	return j.creancesDettes.filter(
+		(x) => x.id !== c.id && estNee(x) && x.annuleeLe === null && rejets.includes(x.operationId!)
+	);
+}
+
+/** Les sommes d'où vient `c` : elle-même, ou celles qu'un chèque rejeté avait réglées. */
+export function sommesDOrigine(
+	c: CreanceDetteJ,
+	j: Pick<GrandJournal, 'creancesDettes' | 'chequesRecus'>
+): CreanceDetteJ[] {
+	const cheque = j.chequesRecus.find(
+		(x) => x.operationRejetId !== null && x.operationRejetId === c.operationId
+	);
+	if (cheque === undefined) return [c];
+	return j.creancesDettes
+		.filter((s) => s.id !== c.id && s.reglements.some((r) => r.operationId === cheque.operationId))
+		.flatMap((s) => sommesDOrigine(s, j));
+}
+
 type LigneSource = Pick<
 	OperationJ['lignes'][number],
 	'montant' | 'estReduction' | 'natureId' | 'actionId'

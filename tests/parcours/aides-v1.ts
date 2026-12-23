@@ -90,6 +90,7 @@ export async function preparerInstanceV1(d: string) {
 		tiersAdresse: '1 rue Fictive',
 		dateEmission: ctx.aujourdhui,
 		actionId: j.kermesse,
+		natureId: depots.parametrage.natures().find((n) => n.libelle === 'Ventes')!.id,
 		lignes: [{ designation: 'Repas fictifs', quantite: 20, prixUnitaire: c(5_00) }]
 	};
 	const validee = exiger(app.factures.creer(ctx, saisie)).id;

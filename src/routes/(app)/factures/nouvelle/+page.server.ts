@@ -7,7 +7,7 @@ export async function load({ locals, parent }) {
 	const app = application();
 	const ctx = app.ctx(accesRequis(locals.acces));
 	return {
-		actions: exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif),
+		...exiger(app.factures.references(ctx)),
 		tiers: exiger(app.factures.tiers(ctx)),
 		mentions: app.parametrage.association()?.mentionsFacture !== '',
 		dateParDefaut: dateProposee(ctx.aujourdhui, exercice)
