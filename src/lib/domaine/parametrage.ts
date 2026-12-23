@@ -1,4 +1,5 @@
 /** Identité de l'association, Comptes, Natures, Actions, Groupes (FR-1). */
+import { normaliser } from './operations/suggestions.ts';
 import { centimes, type Centimes } from './montant.ts';
 import { echec, succes, type Resultat } from './resultat.ts';
 
@@ -75,7 +76,64 @@ export type Action = {
 	groupeId: number;
 	avecCaisse: boolean;
 	actif: boolean;
+	/** Sous-action : l'Action qui la contient (N2). Absent d'un paramétrage figé avant la 1.4.0. */
+	parentId?: number | null;
 };
+
+type Rattachable = Pick<Action, 'id' | 'parentId'>;
+
+/** L'Action et ses sous-actions, sur un seul niveau. */
+export const familleDe = (actions: readonly Rattachable[], id: number): number[] => [
+	id,
+	...actions.filter((a) => a.parentId === id).map((a) => a.id)
+];
+
+/** Chaque Action suivie de ses sous-actions, dans l'ordre reçu. */
+export function rangerActions<A extends Rattachable>(actions: readonly A[]): A[] {
+	const connues = new Set(actions.map((a) => a.id));
+	return actions
+		.filter((a) => a.parentId == null || !connues.has(a.parentId))
+		.flatMap((a) => [a, ...actions.filter((s) => s.parentId === a.id)]);
+}
+
+/** Le nom de son Action suivi d'autre chose : « Fêtes de quartier » ne dit pas « Fête ». */
+function ditSonAction(libelle: string, parent: string): boolean {
+	const suite = normaliser(libelle).slice(normaliser(parent).length);
+	return normaliser(libelle).startsWith(normaliser(parent)) && !/^[\p{L}\p{N}]/u.test(suite);
+}
+
+type Nommee = Pick<Action, 'id' | 'libelle' | 'parentId'>;
+
+/** L'Action d'une sous-action dont le nom ne la dit pas : « Matin » seul ne se reconnaît pas. */
+export function actionADire(actions: readonly Nommee[], a: Nommee): string | null {
+	const parent = actions.find((x) => x.id === a.parentId);
+	return parent === undefined || ditSonAction(a.libelle, parent.libelle) ? null : parent.libelle;
+}
+
+/** Pour une liste déroulante : Actions suivies de leurs sous-actions, chacune sous un nom complet. */
+export const listeActions = (actions: readonly Nommee[]): { id: number; libelle: string }[] =>
+	rangerActions(actions).map((a) => {
+		const parent = actionADire(actions, a);
+		return { id: a.id, libelle: parent === null ? a.libelle : `${parent}, ${a.libelle}` };
+	});
+
+/** N2. L'Action choisie doit servir encore, sauf si la sous-action s'y trouvait déjà. */
+export function controlerParent(
+	actions: readonly Action[],
+	parentId: number,
+	id?: number
+): Resultat<Action> {
+	const parent = actions.find((a) => a.id === parentId);
+	if (parent === undefined) return echec('element_introuvable', { champ: 'parentId' });
+	const contient = id !== undefined && familleDe(actions, id).length > 1;
+	if (parent.id === id || parent.parentId != null || contient) {
+		return echec('sous_action_invalide', { champ: 'parentId' });
+	}
+	const dejaLa = actions.some((a) => a.id === id && a.parentId === parentId);
+	return parent.actif || dejaLa
+		? succes(parent)
+		: echec('reference_inactive', { champ: 'parentId' });
+}
 
 export type Ancre = { compteId: number; exerciceId: number; solde: Centimes };
 

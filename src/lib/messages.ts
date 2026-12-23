@@ -218,6 +218,9 @@ const MESSAGES = {
 	identifiant_deja_utilise: 'Cet identifiant existe déjà. Choisissez-en un autre.',
 	deja_utilise: 'Cette valeur existe déjà. Choisissez-en une autre.',
 	element_utilise: 'Cet élément est déjà utilisé : il se désactive, mais ne se supprime pas.',
+	sous_action_sans_nom:
+		'Complétez ce nom : l’édition ou la partie concernée, « matin » par exemple.',
+	sous_action_invalide: 'Une sous-action ne peut pas en contenir une autre.',
 	groupe_utilise: 'Ce Groupe porte encore des Natures ou des Actions. Déplacez-les d’abord.',
 	element_systeme: 'Cette Nature sert au calcul de l’outil : elle reste telle quelle.',
 	element_introuvable: 'Cet élément n’existe plus. Rechargez la page.',

@@ -6,6 +6,8 @@ import type { DateCivile } from '../dates.ts';
 import type { PieceJ } from '../journal.ts';
 import type { Centimes } from '../montant.ts';
 import {
+	communDe,
+	LIBELLE_COMMUN,
 	totauxDe,
 	type LigneEtat,
 	type NoeudAction,
@@ -14,7 +16,8 @@ import {
 	type Totaux
 } from './resultat.ts';
 
-export type TypeRangee = 'compte' | 'groupe' | 'action' | 'nature' | 'ligne' | 'section';
+export type TypeRangee =
+	'compte' | 'groupe' | 'action' | 'sous-action' | 'nature' | 'ligne' | 'section';
 
 export type Rangee = Totaux & {
 	cle: string;
@@ -93,8 +96,42 @@ export function noeudAction(a: NoeudAction): Noeud {
 		recettes,
 		depenses,
 		resultat,
-		enfants: a.natures.map((n) => noeudNature(n, cle))
+		enfants:
+			a.sousActions.length === 0
+				? a.natures.map((n) => noeudNature(n, cle))
+				: [...a.sousActions.map((s) => noeudSousAction(s, cle)), ...noeudCommun(a, cle)]
 	};
+}
+
+function noeudSousAction(s: NoeudAction['sousActions'][number], parent: string): Noeud {
+	const cle = `${parent}-a${s.actionId}`;
+	const { recettes, depenses, resultat, libelle, actionId } = s;
+	return {
+		cle,
+		type: 'sous-action',
+		libelle,
+		actionId,
+		recettes,
+		depenses,
+		resultat,
+		enfants: s.natures.map((n) => noeudNature(n, cle))
+	};
+}
+
+/** Ce que l'Action porte sans le donner à l'une de ses sous-actions (FR-46). */
+function noeudCommun(a: NoeudAction, parent: string): Noeud[] {
+	const totaux = communDe(a);
+	if (totaux === null) return [];
+	const cle = `${parent}-c`;
+	return [
+		{
+			cle,
+			type: 'sous-action',
+			libelle: LIBELLE_COMMUN,
+			...totaux,
+			enfants: a.natures.map((n) => noeudNature(n, cle))
+		}
+	];
 }
 
 export function noeudGroupe(g: NoeudGroupe): Noeud {

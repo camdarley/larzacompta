@@ -436,6 +436,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				const resultat = resultatParAction(depots.operations.journal(), e, p);
 				return {
 					libelle: fiche.libelle,
+					parent: p.actions.find((a) => a.id === fiche.parentId) ?? null,
 					groupe: p.groupes.find((g) => g.id === fiche.groupeId)?.libelle ?? '',
 					action: detailAction(resultat, actionId),
 					anomalies: resultat.anomalies.map(messageAnomalie)

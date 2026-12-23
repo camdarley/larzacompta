@@ -21,6 +21,7 @@
 	import EnTete from '#lib/ui/EnTete.svelte';
 	import { demanderReconnexion } from '#lib/ui/reconnexion.svelte.ts';
 	import SelecteurRecherche, { type OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
+	import { optionsActions } from '#lib/ui/options-actions.ts';
 	import { afficherToast } from '#lib/ui/toasts.svelte.ts';
 	import ApercuPdf from './ApercuPdf.svelte';
 
@@ -28,7 +29,7 @@
 
 	type Props = {
 		facture: Facture | null;
-		actions: readonly { id: number; libelle: string }[];
+		actions: Parameters<typeof optionsActions>[0];
 		natures: readonly { id: number; libelle: string }[];
 		tiers: readonly { nom: string; adresse: string }[];
 		mentions: boolean;
@@ -70,7 +71,7 @@
 	let sortie = false;
 
 	const optionsNature = $derived(natures.map((n): OptionRecherche => ({ ...n })));
-	const optionsAction = $derived(actions.map((a): OptionRecherche => ({ ...a })));
+	const optionsAction = $derived(optionsActions(actions));
 
 	/** Un prix vide vaut 0 tant que c'est un brouillon. Illisible, il se signale. */
 	const prixDe = (r: Rangee): Centimes | null => {

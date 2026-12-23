@@ -24,13 +24,14 @@ import {
 	vueSession,
 	type EcranComptage
 } from '#lib/domaine/caisse/vues.ts';
+import { parametrageDe } from '../etats/index.ts';
 import { choixNatureRecette } from '#lib/domaine/caisse/nature-recette.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import { cotesARattacher, rattachementsARevoir } from '#lib/domaine/caisse/saisie.ts';
 import type { ComptageJ, CoupureJ, GrandJournal, SessionJ } from '#lib/domaine/journal.ts';
 import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
-import type { Compte } from '#lib/domaine/parametrage.ts';
+import { familleDe, listeActions, type Compte } from '#lib/domaine/parametrage.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { annulerOperation, ecrireOperation } from '../operations/index.ts';
@@ -141,6 +142,20 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 		comptes: depots.parametrage.comptes(),
 		actions: depots.parametrage.actions()
 	});
+
+	/** Le nom complet vient de toutes les Actions : celle qui contient peut ne pas tenir de caisse. */
+	function actionsDeCaisse() {
+		const actions = depots.parametrage.actions();
+		const offertes = new Set(actions.filter((a) => a.actif && a.avecCaisse).map((a) => a.id));
+		return listeActions(actions).filter((a) => offertes.has(a.id));
+	}
+
+	/** L'Action entière d'une édition : la Nature des ventes s'y répète d'une fois à l'autre. */
+	function familleEntiere(actionId: number | null): number[] {
+		const actions = depots.parametrage.actions();
+		const a = actions.find((x) => x.id === actionId);
+		return a === undefined ? [] : familleDe(actions, a.parentId ?? a.id);
+	}
 
 	/** C1 à C3, C9 : la Session et son Comptage d'ouverture naissent ensemble. */
 	function ouvrirSession(
@@ -356,7 +371,12 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			let operationId: number | null = null;
 			let rangee = '';
 			if (termes.recette !== 0) {
-				const choix = choixNatureRecette(j, id, o.depots.parametrage.natures());
+				const choix = choixNatureRecette(
+					j,
+					id,
+					o.depots.parametrage.natures(),
+					familleEntiere(session.actionId)
+				);
 				if (choix === null) return echec('association_absente');
 				if (natureId === null) {
 					return echec('saisie_invalide', { champs: { natureId: 'champ_requis' } });
@@ -471,12 +491,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			totalSaisi: prefill?.type === 'repris' ? prefill.totalSaisi : null,
 			message:
 				prefill?.type === 'repris' ? 'repris' : prefill?.type === 'a_compter' ? 'a_compter' : null,
-			actions: compte.reserve
-				? []
-				: depots.parametrage
-						.actions()
-						.filter((a) => a.actif && a.avecCaisse)
-						.map(({ id, libelle }) => ({ id, libelle })),
+			actions: compte.reserve ? [] : actionsDeCaisse(),
 			date: ctx.aujourdhui,
 			aujourdhui: ctx.aujourdhui
 		};
@@ -557,7 +572,9 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				return {
 					...vue,
 					/** Nul : aucune recette à ranger. */
-					natureRecette: demandee ? choixNatureRecette(j, id, natures) : null,
+					natureRecette: demandee
+						? choixNatureRecette(j, id, natures, familleEntiere(vue.action?.id ?? null))
+						: null,
 					/** Où la recette enregistrée est allée : le panneau de l'Opération ne le montre pas. */
 					recetteEn: natures.find((n) => n.id === recette?.lignes[0]?.natureId)?.libelle ?? null
 				};
@@ -581,7 +598,13 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 			return lire(ctx, 'consulter', () =>
 				e.debut === null || e.fin === null
 					? []
-					: sessionsDeLAction(depots.operations.journal(), noms(), actionId, e.debut, e.fin)
+					: sessionsDeLAction(
+							depots.operations.journal(),
+							noms(),
+							familleDe(parametrageDe(depots, e).actions, actionId),
+							e.debut,
+							e.fin
+						)
 			);
 		},
 

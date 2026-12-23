@@ -56,7 +56,8 @@ const cr = {
 					recettes: c(0),
 					depenses: c(0),
 					resultat: c(0),
-					natures: [nature(20, 300_00, 100_00)]
+					natures: [nature(20, 300_00, 100_00)],
+					sousActions: []
 				}
 			],
 			sansAction: [nature(21, 0, 80_00)]

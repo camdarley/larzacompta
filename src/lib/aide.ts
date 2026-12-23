@@ -281,6 +281,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Résultat par Action',
 		paragraphes: [
 			'L’écran Actions range vos activités par Groupe. Dépliez un Groupe, une Action, une Nature, puis ouvrez une Ligne : vous arrivez à l’Opération, à sa Pièce et à son mouvement bancaire.',
+			'Une Action peut se découper en sous-actions, sur un seul niveau : ses éditions de février et de novembre, par exemple. Son résultat additionne celui de chaque sous-action et ses dépenses communes, réunies dans « Commun ». Une sous-action se crée dans Réglages, Actions, et suit le Groupe de son Action.',
 			'Les Lignes sans Action sont réunies à part, par Nature. Le pied de page se raccorde au résultat de l’Exercice : c’est la preuve que rien n’a été oublié.',
 			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un autre Exercice forment des blocs séparés, sous le pied.'
 		]
@@ -398,6 +399,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		ancre: 'action',
 		definition:
 			'Activité dont on veut connaître le résultat : Kermesse, Agrumes, Sortie… Peut être un évènement avec caisse.'
+	},
+	{
+		terme: 'Sous-action',
+		ancre: 'sous-action',
+		definition:
+			'Édition ou partie d’une Action, avec son propre résultat : « Jeux et gourmandises, février 2027 ». Un seul niveau.'
 	},
 	{
 		terme: 'Groupe',

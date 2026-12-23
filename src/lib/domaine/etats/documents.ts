@@ -10,14 +10,16 @@ import type { Noeud } from './arbre.ts';
 import type { Balance, ElementBalance, Soldes } from './balance.ts';
 import type { Comparaison } from './comparaison.ts';
 import { avecEcart, type CarteCompte } from './controle.ts';
-import type {
-	Anomalie,
-	CompteDeResultat,
-	NoeudAction,
-	NoeudGroupe,
-	NoeudNature,
-	ResultatParAction,
-	Totaux
+import {
+	communDe,
+	LIBELLE_COMMUN,
+	type Anomalie,
+	type CompteDeResultat,
+	type NoeudAction,
+	type NoeudGroupe,
+	type NoeudNature,
+	type ResultatParAction,
+	type Totaux
 } from './resultat.ts';
 import type { EtatTresorerie } from './tresorerie.ts';
 
@@ -86,8 +88,25 @@ function rangee(libelle: string, t: Totaux, niveau: number, fort = false): Range
 const rangeesNatures = (natures: readonly NoeudNature[], niveau: number) =>
 	natures.map((n) => rangee(n.libelle, n, niveau));
 
+/** Une Action se détaille par sous-action, puis « Commun ». Sans sous-action, par Nature. */
+function partsAction(a: NoeudAction) {
+	if (a.sousActions.length === 0) return [{ titre: null, totaux: a as Totaux, natures: a.natures }];
+	const commun = communDe(a);
+	return [
+		...a.sousActions.map((s) => ({ titre: s.libelle, totaux: s as Totaux, natures: s.natures })),
+		...(commun ? [{ titre: LIBELLE_COMMUN, totaux: commun, natures: a.natures }] : [])
+	];
+}
+
 function rangeesAction(a: NoeudAction, niveau: number, detail: boolean): RangeeDocument[] {
-	return [rangee(a.libelle, a, niveau), ...(detail ? rangeesNatures(a.natures, niveau + 1) : [])];
+	if (!detail) return [rangee(a.libelle, a, niveau)];
+	return [
+		rangee(a.libelle, a, niveau),
+		...partsAction(a).flatMap((x) => [
+			...(x.titre === null ? [] : [rangee(x.titre, x.totaux, niveau + 1)]),
+			...rangeesNatures(x.natures, niveau + (x.titre === null ? 1 : 2))
+		])
+	];
 }
 
 function rangeesGroupes(groupes: readonly NoeudGroupe[], detail: boolean): RangeeDocument[] {
@@ -414,18 +433,24 @@ export function modeleAction(a: NoeudAction, e: Exercice, association: string): 
 					legende: a.libelle,
 					colonnes: COLONNES_RESULTAT,
 					rangees: [
-						...a.natures.flatMap((n) => [
-							rangee(n.libelle, n, 0, true),
-							...n.lignes.map((l) => ({
-								cellules: [
-									`${formaterDateLongue(l.date)}, ${l.libelle}`,
-									null,
-									null,
-									{ montant: l.montant, signe: true }
-								],
-								niveau: 1
-							}))
-						]),
+						...partsAction(a).flatMap((x) => {
+							const niveau = x.titre === null ? 0 : 1;
+							return [
+								...(x.titre === null ? [] : [rangee(x.titre, x.totaux, 0, true)]),
+								...x.natures.flatMap((n) => [
+									rangee(n.libelle, n, niveau, x.titre === null),
+									...n.lignes.map((l) => ({
+										cellules: [
+											`${formaterDateLongue(l.date)}, ${l.libelle}`,
+											null,
+											null,
+											{ montant: l.montant, signe: true }
+										],
+										niveau: niveau + 1
+									}))
+								])
+							];
+						}),
 						rangeeTotal('Résultat de l’Action', a)
 					]
 				}

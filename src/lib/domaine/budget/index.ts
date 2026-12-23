@@ -75,7 +75,9 @@ function lignesNature(actionId: number | null, n: NoeudNature): LigneBudget[] {
 /** Réalisé par position, lu dans le Compte de résultat : rien d'autre n'en calcule un (AD-4). */
 export function realiseDe(cr: Pick<CompteDeResultat, 'groupes'>): LigneBudget[] {
 	return cr.groupes.flatMap((g) => [
-		...g.actions.flatMap((a) => a.natures.flatMap((n) => lignesNature(a.actionId, n))),
+		...g.actions
+			.flatMap((a) => [a, ...a.sousActions])
+			.flatMap((a) => a.natures.flatMap((n) => lignesNature(a.actionId, n))),
 		...g.sansAction.flatMap((n) => lignesNature(null, n))
 	]);
 }

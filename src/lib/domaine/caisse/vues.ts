@@ -295,12 +295,13 @@ export type LigneSessionAction = {
 export function sessionsDeLAction(
 	j: GrandJournal,
 	n: Noms,
-	actionId: number,
+	/** L'Action et ses sous-actions. */
+	actionIds: readonly number[],
 	debut: DateCivile,
 	fin: DateCivile
 ): LigneSessionAction[] {
 	return j.sessions
-		.filter((s) => s.actionId === actionId)
+		.filter((s) => s.actionId !== null && actionIds.includes(s.actionId))
 		.flatMap((s) => {
 			const date = dateSession(j, s.id);
 			if (date === null || date < debut || date > fin) return [];

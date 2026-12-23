@@ -44,6 +44,7 @@ type ActionBrute = {
 	groupe_id: number;
 	avec_caisse: number;
 	actif: number;
+	parent_id: number | null;
 };
 type AncreBrute = { compte_id: number; exercice_id: number; solde_centimes: number };
 
@@ -73,7 +74,8 @@ const versAction = (a: ActionBrute): Action => ({
 	libelle: a.libelle,
 	groupeId: a.groupe_id,
 	avecCaisse: a.avec_caisse === 1,
-	actif: a.actif === 1
+	actif: a.actif === 1,
+	parentId: a.parent_id
 });
 
 const versAncre = (a: AncreBrute): Ancre => ({
@@ -147,17 +149,23 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		actions: base.prepare('SELECT * FROM action ORDER BY libelle COLLATE NOCASE'),
 		creerAction: base.prepare(`
-			INSERT INTO action (libelle, groupe_id, avec_caisse) VALUES (@libelle, @groupeId, @avecCaisse)
+			INSERT INTO action (libelle, groupe_id, avec_caisse, parent_id)
+			VALUES (@libelle, @groupeId, @avecCaisse, @parentId)
 		`),
 		modifierAction: base.prepare(
 			'UPDATE action SET libelle = ?, groupe_id = ?, avec_caisse = ? WHERE id = ?'
 		),
+		rattacherAction: base.prepare('UPDATE action SET parent_id = ? WHERE id = ?'),
 		actifAction: base.prepare('UPDATE action SET actif = ? WHERE id = ?'),
 		supprimerAction: base.prepare('DELETE FROM action WHERE id = ?'),
 		actionUtilisee: base
 			.prepare(
 				`SELECT EXISTS (SELECT 1 FROM ligne WHERE action_id = @id)
-				     OR EXISTS (SELECT 1 FROM creance_dette WHERE action_id = @id)`
+				     OR EXISTS (SELECT 1 FROM creance_dette WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM session_caisse WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM facture WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM budget_ligne WHERE action_id = @id)
+				     OR EXISTS (SELECT 1 FROM action WHERE parent_id = @id)`
 			)
 			.pluck(),
 
@@ -225,9 +233,18 @@ export function creerDepotParametrage(base: Base): DepotParametrage {
 
 		actions: () => (r.actions.all() as ActionBrute[]).map(versAction),
 		creerAction: (a) =>
-			Number(r.creerAction.run({ ...a, avecCaisse: a.avecCaisse ? 1 : 0 }).lastInsertRowid),
-		modifierAction: (id, a) =>
-			void r.modifierAction.run(a.libelle, a.groupeId, a.avecCaisse ? 1 : 0, id),
+			Number(
+				r.creerAction.run({
+					libelle: a.libelle,
+					groupeId: a.groupeId,
+					avecCaisse: a.avecCaisse ? 1 : 0,
+					parentId: a.parentId ?? null
+				}).lastInsertRowid
+			),
+		modifierAction: (id, a) => {
+			r.modifierAction.run(a.libelle, a.groupeId, a.avecCaisse ? 1 : 0, id);
+			if (a.parentId !== undefined) r.rattacherAction.run(a.parentId, id);
+		},
 		activerAction: (id, actif) => void r.actifAction.run(actif ? 1 : 0, id),
 		supprimerAction: (id) => void r.supprimerAction.run(id),
 		actionUtilisee: (id) => r.actionUtilisee.get({ id }) === 1,

@@ -371,6 +371,11 @@
 		font-weight: var(--typo-body-strong-graisse);
 	}
 
+	/* Un sous-total, plus discret que celui de l'Action. */
+	.sous-action .resultat {
+		font-weight: var(--typo-body-strong-graisse);
+	}
+
 	.niveau-2 .libelle {
 		padding-left: calc(var(--espace-3) + var(--espace-5));
 	}
@@ -381,6 +386,10 @@
 
 	.niveau-4 .libelle {
 		padding-left: calc(var(--espace-3) + 3 * var(--espace-5));
+	}
+
+	.niveau-5 .libelle {
+		padding-left: calc(var(--espace-3) + 4 * var(--espace-5));
 	}
 
 	.tete {
@@ -527,6 +536,10 @@
 
 		.niveau-4 .libelle {
 			padding-left: calc(var(--espace-5) + var(--espace-3));
+		}
+
+		.niveau-5 .libelle {
+			padding-left: calc(var(--espace-5) + 2 * var(--espace-3));
 		}
 
 		.detail-telephone {

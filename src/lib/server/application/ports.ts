@@ -162,6 +162,9 @@ export type DepotJournal = {
 	entiteDeCle(cle: string): number | null;
 };
 
+/** `parentId` absent : inchangé. */
+type ActionAEcrire = Pick<Action, 'libelle' | 'groupeId' | 'avecCaisse' | 'parentId'>;
+
 export type DepotParametrage = {
 	association(): Association | null;
 	ecrireAssociation(a: Omit<Association, 'etapeAssistant'>): void;
@@ -205,8 +208,8 @@ export type DepotParametrage = {
 	natureUtilisee(id: number): boolean;
 
 	actions(): Action[];
-	creerAction(a: { libelle: string; groupeId: number; avecCaisse: boolean }): number;
-	modifierAction(id: number, a: { libelle: string; groupeId: number; avecCaisse: boolean }): void;
+	creerAction(a: ActionAEcrire): number;
+	modifierAction(id: number, a: ActionAEcrire): void;
 	activerAction(id: number, actif: boolean): void;
 	supprimerAction(id: number): void;
 	actionUtilisee(id: number): boolean;

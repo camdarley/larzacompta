@@ -18,7 +18,7 @@ export type ParametrageEtats = {
 		Nature,
 		'id' | 'libelle' | 'groupeId' | 'neutre' | 'numeroDepense' | 'numeroRecette'
 	>[];
-	actions: readonly Pick<Action, 'id' | 'libelle' | 'groupeId'>[];
+	actions: readonly Pick<Action, 'id' | 'libelle' | 'groupeId' | 'parentId'>[];
 	comptes: readonly Pick<Compte, 'id' | 'libelle' | 'type' | 'ordre' | 'actif' | 'numero'>[];
 	/** Exercice clôturé : l'instant de sa clôture. Une annulation venue après ne le touche plus. */
 	clotureLe?: Instant;
@@ -40,7 +40,9 @@ export type LigneEtat = {
 };
 
 export type NoeudNature = Totaux & { natureId: number; libelle: string; lignes: LigneEtat[] };
-export type NoeudAction = Totaux & { actionId: number; libelle: string; natures: NoeudNature[] };
+type NoeudSousAction = Totaux & { actionId: number; libelle: string; natures: NoeudNature[] };
+/** Ses totaux comprennent ceux de ses sous-actions. `natures` : ses Lignes propres, « Commun ». */
+export type NoeudAction = NoeudSousAction & { sousActions: NoeudSousAction[] };
 /** Groupe d'un état : les Actions, puis les Lignes sans Action rangées par Nature. */
 export type NoeudGroupe = Totaux & {
 	groupeId: number;
@@ -82,6 +84,11 @@ export type ResultatParAction = Totaux & {
 /** Groupe et Nature de repli : une Ligne orpheline reste visible et compte, avec son anomalie. */
 const INCONNU = -1;
 const LIBELLE_INCONNU = 'Non rangé';
+
+/** Lignes propres d'une Action qui a des sous-actions. `null` : tout est dans les sous-actions. */
+export const LIBELLE_COMMUN = 'Commun';
+export const communDe = (a: Pick<NoeudAction, 'natures'>): Totaux | null =>
+	a.natures.length === 0 ? null : additionner(a.natures);
 
 export function totauxDe(lignes: readonly Pick<LigneJ, 'montant' | 'estReduction'>[]): Totaux {
 	const dans = (colonne: 'recette' | 'depense') =>
@@ -125,13 +132,31 @@ function noeudGroupe(
 	p: ParametrageEtats
 ): NoeudGroupe {
 	const avecAction = lignes.filter((l) => l.actionId !== null);
-	const actions = [...grouper(avecAction, (l) => l.actionId as number)]
-		.map(([actionId, dela]) => ({
-			actionId,
-			libelle: p.actions.find((a) => a.id === actionId)?.libelle ?? LIBELLE_INCONNU,
-			...totauxDe(dela),
-			natures: noeudsNature(dela, p)
-		}))
+	const seule = (actionId: number, dela: readonly LigneRangee[]) => ({
+		actionId,
+		libelle: p.actions.find((a) => a.id === actionId)?.libelle ?? LIBELLE_INCONNU,
+		...totauxDe(dela),
+		natures: noeudsNature(dela, p)
+	});
+	const racine = (id: number) => {
+		const parentId = p.actions.find((a) => a.id === id)?.parentId ?? id;
+		return p.actions.some((a) => a.id === parentId) ? parentId : id;
+	};
+	const actions = [...grouper(avecAction, (l) => racine(l.actionId as number))]
+		.map(([actionId, dela]): NoeudAction => {
+			const parSousAction = grouper(
+				dela.filter((l) => l.actionId !== actionId),
+				(l) => l.actionId as number
+			);
+			return {
+				...seule(
+					actionId,
+					dela.filter((l) => l.actionId === actionId)
+				),
+				...totauxDe(dela),
+				sousActions: [...parSousAction].map(([id, siennes]) => seule(id, siennes)).sort(parLibelle)
+			};
+		})
 		.sort(parLibelle);
 	const sansAction = noeudsNature(
 		lignes.filter((l) => l.actionId === null),
@@ -267,9 +292,14 @@ export function resultatParAction(
 	};
 }
 
-/** Une seule Action, de son Groupe à ses Lignes. `null` si elle n'a rien sur cet Exercice. */
+/** Une seule Action, ou sous-action, de son Groupe à ses Lignes. `null` si elle n'a rien sur cet Exercice. */
 export function detailAction(r: ResultatParAction, actionId: number): NoeudAction | null {
-	return r.groupes.flatMap((g) => g.actions).find((a) => a.actionId === actionId) ?? null;
+	const actions = r.groupes.flatMap((g) => g.actions);
+	const sousAction = actions.flatMap((a) => a.sousActions).find((a) => a.actionId === actionId);
+	return (
+		actions.find((a) => a.actionId === actionId) ??
+		(sousAction ? { ...sousAction, sousActions: [] } : null)
+	);
 }
 
 /** Un Mouvement interne est en transit quand ses deux dates tombent dans deux Exercices. */

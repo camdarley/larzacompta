@@ -88,6 +88,7 @@ import {
 	type OperationJ
 } from '#lib/domaine/journal.ts';
 import {
+	familleDe,
 	comptesTenus,
 	natureCourante,
 	type Action,
@@ -776,6 +777,13 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 		return cle === undefined ? null : depots.journal.entiteDeCle(cle);
 	}
 
+	/** Filtrer par une Action montre aussi ses sous-actions, comme son résultat (FR-46). La liste peut couvrir
+	 * plusieurs Exercices : c'est le rangement d'aujourd'hui qui compte. */
+	const avecSousActions = (f: FiltresRecherche): FiltresRecherche =>
+		f.actionId === undefined
+			? f
+			: { ...f, sousActionIds: familleDe(depots.parametrage.actions(), f.actionId).slice(1) };
+
 	return {
 		creer(ctx: Ctx, e: EntreeCreation): Resultat<{ id: number }> {
 			const lu = lire(ctx, 'saisir', () => dejaTraite(e.cle));
@@ -803,7 +811,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 		rechercher(ctx: Ctx, filtres: FiltresRecherche, page: number): Resultat<PageOperations> {
 			return lire(ctx, 'consulter', () => {
 				const j = depots.operations.journal();
-				const trouvees = rechercher(j, filtres);
+				const trouvees = rechercher(j, avecSousActions(filtres));
 				const n = noms();
 				const pages = Math.max(1, Math.ceil(trouvees.length / TAILLE_PAGE_OPERATIONS));
 				const courante = Math.min(page, pages);
@@ -842,52 +850,54 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					'Pièces',
 					'État'
 				];
-				const lignes = rechercher(j, filtres).flatMap(({ operation: op, annulee }) => {
-					const attente = enAttente(j, op);
-					const etat = annulee
-						? 'Annulée'
-						: attente !== null
-							? MOTS_REGLEMENT[attente]
-							: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer'];
-					const commun = {
-						total: formaterCsv(montantOperation(op)),
-						fin: [
-							nomMode(op.modePaiement),
-							op.reference ?? '',
-							op.tiers ?? '',
-							op.note ?? '',
-							String(op.pieces.length),
-							etat
-						]
-					};
-					const compte = resumeCompte(op, n);
-					if (op.lignes.length === 0) {
-						return [
-							[
-								op.date,
-								op.libelle,
-								compte,
-								sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
-								'',
-								'',
-								'',
-								commun.total,
-								...commun.fin
+				const lignes = rechercher(j, avecSousActions(filtres)).flatMap(
+					({ operation: op, annulee }) => {
+						const attente = enAttente(j, op);
+						const etat = annulee
+							? 'Annulée'
+							: attente !== null
+								? MOTS_REGLEMENT[attente]
+								: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer'];
+						const commun = {
+							total: formaterCsv(montantOperation(op)),
+							fin: [
+								nomMode(op.modePaiement),
+								op.reference ?? '',
+								op.tiers ?? '',
+								op.note ?? '',
+								String(op.pieces.length),
+								etat
 							]
-						];
+						};
+						const compte = resumeCompte(op, n);
+						if (op.lignes.length === 0) {
+							return [
+								[
+									op.date,
+									op.libelle,
+									compte,
+									sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
+									'',
+									'',
+									'',
+									commun.total,
+									...commun.fin
+								]
+							];
+						}
+						return op.lignes.map((l) => [
+							op.date,
+							op.libelle,
+							compte,
+							nom(n.natures, l.natureId),
+							nom(n.actions, l.actionId),
+							nom(j.exercices, l.exerciceRattachementId),
+							formaterCsv(l.montant),
+							commun.total,
+							...commun.fin
+						]);
 					}
-					return op.lignes.map((l) => [
-						op.date,
-						op.libelle,
-						compte,
-						nom(n.natures, l.natureId),
-						nom(n.actions, l.actionId),
-						nom(j.exercices, l.exerciceRattachementId),
-						formaterCsv(l.montant),
-						commun.total,
-						...commun.fin
-					]);
-				});
+				);
 				return socle.exporteurs.csv(entetes, lignes);
 			});
 		},

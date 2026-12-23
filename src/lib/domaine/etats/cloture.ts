@@ -52,7 +52,12 @@ export function figerParametrage(p: ParametrageEtats, comptesPresentes: readonly
 			numeroDepense,
 			numeroRecette
 		})),
-		actions: p.actions.map(({ id, libelle, groupeId }) => ({ id, libelle, groupeId })),
+		actions: p.actions.map(({ id, libelle, groupeId, parentId }) => ({
+			id,
+			libelle,
+			groupeId,
+			...(parentId == null ? {} : { parentId })
+		})),
 		comptes: p.comptes
 			.filter((c) => comptesPresentes.includes(c.id))
 			.map(({ id, libelle, type, ordre, numero }) => ({
@@ -72,9 +77,19 @@ const totaux = ({ recettes, depenses, resultat }: Totaux) => [recettes, depenses
 function serialiserGroupe(g: NoeudGroupe) {
 	const natures = (liste: NoeudGroupe['sansAction']) =>
 		liste.map((n) => [n.natureId, n.libelle, ...totaux(n)]);
+	const action = (a: NoeudGroupe['actions'][number]['sousActions'][number]) => [
+		a.actionId,
+		a.libelle,
+		...totaux(a),
+		natures(a.natures)
+	];
 	return {
 		g: [g.groupeId, g.libelle, ...totaux(g)],
-		a: g.actions.map((a) => [a.actionId, a.libelle, ...totaux(a), natures(a.natures)]),
+		// AD-27 : rien de plus sans sous-action, comme avant la 1.4.0.
+		a: g.actions.map((a) => [
+			...action(a),
+			...(a.sousActions.length > 0 ? [a.sousActions.map(action)] : [])
+		]),
 		s: natures(g.sansAction)
 	};
 }

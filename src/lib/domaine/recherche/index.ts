@@ -5,7 +5,7 @@ import type { GrandJournal, LigneJ, OperationJ } from '../journal.ts';
 import { centimes, formaterMontant, lireMontant, type Centimes } from '../montant.ts';
 import { montantOperation } from '../operations/lecture.ts';
 import { normaliser } from '../operations/suggestions.ts';
-import type { Action, Compte, Nature } from '../parametrage.ts';
+import { listeActions, type Action, type Compte, type Nature } from '../parametrage.ts';
 
 export type FiltresRecherche = {
 	du?: DateCivile;
@@ -15,6 +15,8 @@ export type FiltresRecherche = {
 	compteId?: number;
 	natureId?: number;
 	actionId?: number;
+	/** Sous-actions d'`actionId` : l'Action comprend les siennes (FR-46). */
+	sousActionIds?: readonly number[];
 	piece?: 'avec' | 'sans';
 	/** Mouvements internes seuls : `?internes=1`. */
 	internes?: boolean;
@@ -57,7 +59,10 @@ function retenir(op: OperationJ, f: FiltresRecherche, annulee: boolean): Trouvee
 	if (!dates.some((d) => (!f.du || d >= f.du) && (!f.au || d <= f.au))) return null;
 	if (f.compteId !== undefined && !op.cotes.some((c) => c.compteId === f.compteId)) return null;
 	if (f.natureId !== undefined && !op.lignes.some((l) => l.natureId === f.natureId)) return null;
-	if (f.actionId !== undefined && !op.lignes.some((l) => l.actionId === f.actionId)) return null;
+	if (f.actionId !== undefined) {
+		const cherchees: readonly (number | null)[] = [f.actionId, ...(f.sousActionIds ?? [])];
+		if (!op.lignes.some((l) => cherchees.includes(l.actionId))) return null;
+	}
 	if (f.piece === 'avec' && op.pieces.length === 0) return null;
 	if (f.piece === 'sans' && op.pieces.length > 0) return null;
 	if (f.internes && op.genre !== 'interne') return null;
@@ -177,16 +182,20 @@ const LIMITE_PALETTE = 8;
 /** Une frappe de montant comme `250` cherche aussi dans les Lignes. */
 export function chercherPalette(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
-	actions: readonly Pick<Action, 'id' | 'libelle' | 'actif'>[],
+	actions: readonly Pick<Action, 'id' | 'libelle' | 'actif' | 'parentId'>[],
 	texte: string
 ): ResultatsPalette {
 	const net = normaliser(texte);
 	if (net === '') return { operations: [], actions: [] };
+	// « jeux » propose l'Action et ses sous-actions, même si leur nom ne le répète pas.
+	const nomme = (a?: { libelle: string }) => normaliser(a?.libelle ?? '').includes(net);
 	return {
 		operations: rechercher({ ...j, operationsAnnulees: [] }, { texte }).slice(0, LIMITE_PALETTE),
-		actions: actions
-			.filter((a) => a.actif && normaliser(a.libelle).includes(net))
+		actions: listeActions(actions)
+			.filter(({ id }) => {
+				const a = actions.find((x) => x.id === id);
+				return a?.actif && (nomme(a) || nomme(actions.find((x) => x.id === a.parentId)));
+			})
 			.slice(0, LIMITE_PALETTE)
-			.map(({ id, libelle }) => ({ id, libelle }))
 	};
 }

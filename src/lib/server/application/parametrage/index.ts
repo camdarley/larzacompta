@@ -16,6 +16,7 @@ import {
 	COMPTE_CHEQUES,
 	comptesTenus,
 	deplacer,
+	controlerParent,
 	libelleDisponible,
 	libelleNatureDisponible,
 	prochainOrdre,
@@ -69,7 +70,7 @@ export type EntreeNature = {
 };
 /** Les propositions lues à l'écran, par leur `signature` : une ou plusieurs. */
 export type EntreeConfirmation = readonly string[];
-export type EntreeAction = { libelle: string; groupeId: number; avecCaisse: boolean };
+export type EntreeAction = Pick<Action, 'libelle' | 'groupeId' | 'avecCaisse' | 'parentId'>;
 export type SelectionListeType = { groupes: string[]; natures: string[]; actions: string[] };
 
 /**
@@ -548,62 +549,133 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
+	/** Une sous-action prend le Groupe de son Action (N2). « Kermesse, » seul n'est pas un nom. */
+	function lireAction(
+		o: Outils,
+		e: EntreeAction,
+		avant?: Action
+	): Resultat<{ e: EntreeAction; parent: Action | null }> {
+		const actions = o.depots.parametrage.actions();
+		const parentId = e.parentId === undefined ? (avant?.parentId ?? null) : e.parentId;
+		const parent = parentId === null ? null : controlerParent(actions, parentId, avant?.id);
+		if (parent !== null && !parent.ok) return parent;
+		const libelle = parent === null ? e.libelle : e.libelle.replace(/[\s,]+$/, '');
+		if (parent !== null && ['', parent.valeur.libelle].includes(libelle)) {
+			return echec('sous_action_sans_nom', { champ: 'libelle' });
+		}
+		const libre = libelleDisponible(libelle, actions, avant?.id);
+		if (!libre.ok) return libre;
+		const groupe = controlerGroupe(o, parent?.valeur.groupeId ?? e.groupeId);
+		if (!groupe.ok) return groupe;
+		return succes({
+			e: { ...e, libelle, parentId, groupeId: parent?.valeur.groupeId ?? e.groupeId },
+			parent: parent?.valeur ?? null
+		});
+	}
+
 	const casCreerAction: CasUsage<EntreeAction, number> = {
 		droit: 'parametrer',
-		faire(o, e) {
-			const libre = libelleDisponible(e.libelle, o.depots.parametrage.actions());
-			if (!libre.ok) return libre;
-			const groupe = controlerGroupe(o, e.groupeId);
-			if (!groupe.ok) return groupe;
+		faire(o, entree) {
+			const lue = lireAction(o, entree);
+			if (!lue.ok) return lue;
+			const { e, parent } = lue.valeur;
 			const id = o.depots.parametrage.creerAction(e);
 			o.noter({
 				evenement: 'action.creee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a créé l’Action ${e.libelle}.`,
+				resume: parent
+					? `a créé la sous-action ${e.libelle}, dans l’Action ${parent.libelle}.`
+					: `a créé l’Action ${e.libelle}.`,
 				apres: e
 			});
 			return succes(id);
 		}
 	};
 
+	function resumeModification(avant: Action, e: EntreeAction, parent: Action | null) {
+		if ((avant.parentId ?? null) !== (parent?.id ?? null)) {
+			const nomme = avant.libelle === e.libelle ? '' : `, renommée depuis ${avant.libelle}`;
+			return parent
+				? `a rangé ${e.libelle}${nomme} dans l’Action ${parent.libelle}, comme sous-action.`
+				: `a fait de la sous-action ${e.libelle} une Action à part entière${nomme}.`;
+		}
+		const nom = parent ? 'la sous-action' : 'l’Action';
+		return avant.libelle === e.libelle
+			? `a modifié ${nom} ${e.libelle}.`
+			: `a renommé ${nom} ${avant.libelle} en ${e.libelle}.`;
+	}
+
 	const casModifierAction: CasUsage<EntreeAction & { id: number }, true> = {
 		droit: 'parametrer',
-		faire(o, { id, ...e }) {
+		faire(o, { id, ...entree }) {
 			const actions = o.depots.parametrage.actions();
 			const action = trouver(actions, id);
 			if (!action.ok) return action;
-			const libre = libelleDisponible(e.libelle, actions, id);
-			if (!libre.ok) return libre;
-			const groupe = controlerGroupe(o, e.groupeId);
-			if (!groupe.ok) return groupe;
+			const lue = lireAction(o, entree, action.valeur);
+			if (!lue.ok) return lue;
+			const { e, parent } = lue.valeur;
 			o.depots.parametrage.modifierAction(id, e);
+			// Le Groupe suit, et le début du nom s'il répétait celui de l'Action.
+			const debut = `${action.valeur.libelle}, `;
+			const suivies = actions
+				.filter((a) => a.parentId === id)
+				.map((s) => {
+					const libelle = s.libelle.startsWith(debut)
+						? `${e.libelle}, ${s.libelle.slice(debut.length)}`
+						: s.libelle;
+					const libre = libelleDisponible(libelle, actions, s.id).ok;
+					return {
+						avant: s,
+						apres: { ...s, groupeId: e.groupeId, libelle: libre ? libelle : s.libelle }
+					};
+				})
+				.filter(
+					({ avant, apres }) => avant.groupeId !== apres.groupeId || avant.libelle !== apres.libelle
+				);
+			for (const s of suivies) o.depots.parametrage.modifierAction(s.avant.id, s.apres);
 			o.noter({
 				evenement: 'action.modifiee',
 				entiteType: 'action',
 				entiteId: id,
-				resume:
-					action.valeur.libelle === e.libelle
-						? `a modifié l’Action ${e.libelle}.`
-						: `a renommé l’Action ${action.valeur.libelle} en ${e.libelle}.`,
-				avant: action.valeur,
-				apres: e
+				resume: resumeModification(action.valeur, e, parent),
+				avant: {
+					...action.valeur,
+					...(suivies.length > 0 ? { sousActions: suivies.map((s) => s.avant) } : {})
+				},
+				apres: { ...e, ...(suivies.length > 0 ? { sousActions: suivies.map((s) => s.apres) } : {}) }
 			});
 			return succes(true);
 		}
 	};
 
+	/** N3 : une sous-action ne sert pas sans son Action, dans un sens comme dans l'autre. */
 	const casActiverAction: CasUsage<{ id: number; actif: boolean }, true> = {
 		droit: 'parametrer',
 		faire(o, { id, actif }) {
-			const action = trouver(o.depots.parametrage.actions(), id);
+			const actions = o.depots.parametrage.actions();
+			const action = trouver(actions, id);
 			if (!action.ok) return action;
-			o.depots.parametrage.activerAction(id, actif);
+			const a = action.valeur;
+			const liees = actif
+				? actions.filter((x) => x.id === a.parentId && !x.actif)
+				: actions.filter((x) => x.parentId === id && x.actif);
+			for (const x of [a, ...liees]) o.depots.parametrage.activerAction(x.id, actif);
+			const nom = a.parentId == null ? 'l’Action' : 'la sous-action';
+			const suite =
+				liees.length === 0
+					? ''
+					: actif
+						? `, et l’Action ${liees[0]?.libelle}`
+						: ` et ${liees.length === 1 ? 'sa sous-action' : `ses ${liees.length} sous-actions`}`;
 			o.noter({
 				evenement: actif ? 'action.reactivee' : 'action.desactivee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a ${actif ? 'réactivé' : 'désactivé'} l’Action ${action.valeur.libelle}.`
+				resume: `a ${actif ? 'réactivé' : 'désactivé'} ${nom} ${a.libelle}${suite}.`,
+				...(liees.length > 0
+					? { apres: { liees: liees.map(({ id, libelle }) => ({ id, libelle })) } }
+					: {})
 			});
 			return succes(true);
 		}
@@ -620,7 +692,7 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 				evenement: 'action.supprimee',
 				entiteType: 'action',
 				entiteId: id,
-				resume: `a supprimé l’Action ${action.valeur.libelle}.`
+				resume: `a supprimé ${action.valeur.parentId == null ? 'l’Action' : 'la sous-action'} ${action.valeur.libelle}.`
 			});
 			return succes(true);
 		}

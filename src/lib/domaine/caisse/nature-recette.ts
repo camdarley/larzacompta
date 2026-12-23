@@ -35,11 +35,12 @@ function naturePrecedente(
  */
 function natureDeLAction(
 	j: Pick<GrandJournal, 'sessions' | 'operations'>,
-	actionId: number | null
+	actionIds: readonly number[]
 ): number | null {
-	if (actionId === null) return null;
 	const derniere = j.sessions
-		.filter((s) => s.actionId === actionId && s.operationRecetteId !== null)
+		.filter(
+			(s) => s.actionId !== null && actionIds.includes(s.actionId) && s.operationRecetteId !== null
+		)
 		.sort((a, b) => a.ouverteLe.localeCompare(b.ouverteLe) || a.id - b.id)
 		.at(-1);
 	return natureDe(j.operations.find((op) => op.id === derniere?.operationRecetteId));
@@ -49,7 +50,9 @@ function natureDeLAction(
 export function choixNatureRecette(
 	j: Pick<GrandJournal, 'sessions' | 'operations' | 'operationsAnnulees'>,
 	sessionId: number,
-	natures: readonly Nature[]
+	natures: readonly Nature[],
+	/** L'Action et ses sous-actions : une édition nouvelle suit la précédente (FR-46). */
+	famille: readonly number[] = []
 ): ChoixNatureRecette | null {
 	const defaut = natures.find((n) => n.codeSysteme === 'recette_especes');
 	if (defaut === undefined) return null;
@@ -61,12 +64,14 @@ export function choixNatureRecette(
 			n.id === defaut.id ||
 			(n.codeSysteme === null && !n.neutre && (n.actif || n.id === precedente))
 	);
+	const actionId = sessionDe(j, sessionId)?.actionId ?? null;
 	const offerte = (id: number | null) => offertes.find((n) => n.id === id)?.id;
 	return {
 		natures: offertes.map(({ id, libelle }) => ({ id, libelle })),
 		proposee:
 			offerte(precedente) ??
-			offerte(natureDeLAction(j, sessionDe(j, sessionId)?.actionId ?? null)) ??
+			offerte(natureDeLAction(j, actionId === null ? [] : [actionId])) ??
+			offerte(natureDeLAction(j, famille)) ??
 			defaut.id
 	};
 }

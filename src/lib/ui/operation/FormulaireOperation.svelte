@@ -31,6 +31,7 @@
 	import BlocPieces from '#lib/ui/piece/BlocPieces.svelte';
 	import { demanderReconnexion } from '#lib/ui/reconnexion.svelte.ts';
 	import SelecteurRecherche, { type OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
+	import { optionsActions } from '#lib/ui/options-actions.ts';
 	import { afficherToast } from '#lib/ui/toasts.svelte.ts';
 	import Touche from '#lib/ui/Touche.svelte';
 	import { urlAvec } from '#lib/ui/url.ts';
@@ -273,7 +274,11 @@
 		...naturesCreees
 	]);
 	const actions = $derived([
-		...options(contexte.actions, [...idsActions, saisie.actionFactureId, saisie.actionVentesId]),
+		...optionsActions(contexte.actions, [
+			...idsActions,
+			saisie.actionFactureId,
+			saisie.actionVentesId
+		]),
 		...actionsCreees
 	]);
 	const comptes = $derived(

@@ -32,7 +32,7 @@ const action = (actionId: number, libelle: string, natures: NoeudNature[]): Noeu
 		(s, n) => [s[0] + n.recettes, s[1] + n.depenses],
 		[0, 0]
 	);
-	return { actionId, libelle, ...t(...somme), natures };
+	return { actionId, libelle, ...t(...somme), natures, sousActions: [] };
 };
 const groupe = (
 	groupeId: number,

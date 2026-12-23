@@ -65,7 +65,9 @@ export const schemaNature = z.object({
 export const schemaAction = z.object({
 	libelle,
 	groupeId: identifiantEntier,
-	avecCaisse: caseACocher
+	avecCaisse: caseACocher,
+	/** Vide : une Action à part entière. Absent : rien ne change. */
+	parentId: z.union([z.literal('').transform(() => null), identifiantEntier]).optional()
 });
 
 export const schemaGroupeExistant = schemaGroupe.extend({ id: identifiantEntier });
