@@ -155,10 +155,13 @@ test('UJ-1 : Camille pointe le mois jusqu’à l’Écart nul', async ({ page })
 		await page.keyboard.press('c');
 		const d = panneau(page);
 		const champ = d.getByRole('combobox', { name: 'Nature de la ligne 1' });
+		// Le panneau y place le curseur en s'ouvrant : écrire avant effacerait la frappe.
+		await expect(champ).toBeFocused();
 		await champ.fill(nature);
 		await champ.press('Enter');
 		await d.getByLabel('Libellé').press('Control+Enter');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		try { await expect(page.getByRole('dialog')).toHaveCount(0); }
+		catch (e) { const f = '/private/tmp/claude-502/s/915888364983/scratchpad/uj1-' + Date.now(); await page.screenshot({ path: f + '.png' }); console.log('URL', page.url(), libelle, f, await page.getByRole('dialog').innerText()); throw e; }
 	}
 
 	// Le solde calculé égale celui du relevé : le mois est pointé.

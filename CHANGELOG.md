@@ -11,7 +11,7 @@ Une personne comptable retrouve ses numéros et sa balance, et une Action se dé
 - **Recettes de caisse.** Clôturer une Session qui a une recette demande une vraie Nature, comme Buvette ou Billetterie : « Recette d'espèces » n'est plus proposée. « Changer la Nature », sur la page d'une Session clôturée, corrige une recette sans la rouvrir.
 - **Sous-actions.** Une Action se découpe sur un niveau : « Jeux et gourmandises » et ses éditions de février et de novembre. Chacune a son résultat, l'Action les additionne avec sa part commune. Le Budget se prévoit à l'un ou l'autre niveau, et la comparaison entre Exercices garde l'Action entière. Le Document d'AG s'arrête à l'Action, les autres exports descendent d'un niveau.
 - **Export complet.** `lignes.csv`, `budget.csv`, `creances-dettes.csv` et `sessions.csv` gagnent une dernière colonne, « Sous-action ».
-- **Corrections.** Les fichiers XLSX portent aussi les phrases écrites au-dessus d'un tableau, dont les anomalies : leurs tableaux commencent donc quelques rangées plus bas. Supprimer une Action liée à une Session, une Facture ou un Budget donne un message clair.
+- **Corrections.** Les fichiers XLSX portent aussi les phrases écrites au-dessus d'un tableau, dont les anomalies : leurs tableaux commencent donc quelques rangées plus bas. Supprimer une Action liée à une Session, une Facture ou un Budget donne un message clair. Dans le Pointage, ouvrir une Opération juste après en avoir enregistré une n'efface plus ce qu'on y tape.
 
 **Pour une association déjà installée :**
 
