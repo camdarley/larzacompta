@@ -54,7 +54,8 @@ export type BlocAnterieur = Totaux & { groupes: NoeudGroupe[] };
 export type Anomalie =
 	| { code: 'anomalie_equation'; details: { difference: Centimes } }
 	| { code: 'anomalie_groupe'; details: { lignes: number } }
-	| { code: 'anomalie_actions'; details: { difference: Centimes } };
+	| { code: 'anomalie_actions'; details: { difference: Centimes } }
+	| { code: 'anomalie_balance'; details: { operations: number } };
 
 export type CompteDeResultat = Totaux & {
 	exerciceId: number;

@@ -23,6 +23,7 @@ const INTERLIGNE = 15;
 const RANGEE = 18;
 const DECALAGE_NIVEAU = 12;
 const LARGEUR_MONTANT = 82;
+const LARGEUR_ETROITE = 72;
 /** Le libellé garde cette place : s'il reste moins aux montants, ils se resserrent. */
 const LARGEUR_LIBELLE_MIN = 170;
 const ECART_PARTIES = 24;
@@ -53,11 +54,12 @@ function nouvelleSiBesoin(doc: Doc, hauteur: number) {
 
 function largeurs(doc: Doc, t: TableauDocument): number[] {
 	const montants = t.colonnes.filter((c) => c.montant).length;
-	const textes = t.colonnes.length - montants;
-	const largeur = largeurDe(doc);
+	const etroites = t.colonnes.filter((c) => c.etroite).length;
+	const textes = t.colonnes.length - montants - etroites;
+	const largeur = largeurDe(doc) - etroites * LARGEUR_ETROITE;
 	const montant = Math.min(LARGEUR_MONTANT, (largeur - LARGEUR_LIBELLE_MIN * textes) / montants);
 	const libre = (largeur - montants * montant) / textes;
-	return t.colonnes.map((c) => (c.montant ? montant : libre));
+	return t.colonnes.map((c) => (c.montant ? montant : c.etroite ? LARGEUR_ETROITE : libre));
 }
 
 /** Beaucoup d'Exercices comparés : le chiffre se resserre avec sa colonne, sans se couper. */
@@ -92,10 +94,13 @@ function ecrireCellule(
 }
 
 function hauteurRangee(doc: Doc, r: RangeeDocument, l: number[]): number {
-	const libelle = typeof r.cellules[0] === 'string' ? r.cellules[0] : '';
-	const utile = (l[0] as number) - r.niveau * DECALAGE_NIVEAU;
 	doc.font(r.fort ? 'corps-fort' : 'corps').fontSize(CORPS);
-	return Math.max(RANGEE, doc.heightOfString(libelle, { width: utile }) + 4);
+	const hauteurs = r.cellules.map((c, i) => {
+		if (typeof c !== 'string') return 0;
+		const width = (l[i] as number) - (i === 0 ? r.niveau * DECALAGE_NIVEAU : 0);
+		return doc.heightOfString(c, { width }) + 4;
+	});
+	return Math.max(RANGEE, ...hauteurs);
 }
 
 function ecrireEnTetes(doc: Doc, tableau: Struct, t: TableauDocument, l: number[]) {

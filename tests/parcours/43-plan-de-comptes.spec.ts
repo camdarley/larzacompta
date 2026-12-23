@@ -86,6 +86,20 @@ test('une Nature devenue neutre reçoit une autre proposition', async ({ page })
 	await expect(p.getByLabel('Numéro en dépense')).toHaveValue('467');
 });
 
+test('la Balance réunit ce qui n’a pas de numéro, et mène à sa fiche', async ({ page }) => {
+	await aller(page, '/etats/balance');
+	await page.getByRole('link', { name: 'Voir « À numéroter »' }).click();
+	await expect(page.locator('tr[data-cle="bx"]')).toBeFocused();
+	const ventes = page.getByRole('row', { name: /^Buvette, recettes/ });
+	await expect(ventes).toBeVisible();
+	await axeSansViolation(page);
+	// Au clavier : Entrée ouvre la fiche, sans passer par la souris.
+	await ventes.focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/reglages\/natures\?nature=\d+/);
+	await expect(panneau(page).getByLabel('Numéro en recette')).toBeVisible();
+});
+
 test('les propositions se confirment une à une, puis toutes ensemble', async ({ page }) => {
 	await aller(page, '/reglages/natures');
 	await expect(rangee(page, 'Buvette')).toContainText('À numéroter');
@@ -103,6 +117,35 @@ test('les propositions se confirment une à une, puis toutes ensemble', async ({
 	await p.waitFor({ state: 'detached' });
 	await expect(rangee(page, 'Buvette')).toContainText('dépenses 607, recettes 707');
 	await expect(page.getByRole('link', { name: 'Voir les propositions' })).toHaveCount(0);
+});
+
+test('un numéro se déplie jusqu’à l’Opération, et les totaux sont égaux', async ({ page }) => {
+	await aller(page, '/etats');
+	await page
+		.getByRole('navigation', { name: 'États' })
+		.getByRole('link', { name: 'Balance' })
+		.click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Balance des comptes');
+	const total = (nom: string) =>
+		page.locator('.pied > div').filter({ hasText: nom }).locator('dd').innerText();
+	expect(await total('Total des débits')).toBe(await total('Total des crédits'));
+
+	const ventes = page.getByRole('row', { name: /^707 / });
+	await ventes.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(ventes).toHaveAttribute('aria-expanded', 'true');
+	// Deux Natures partagent le 707 : chacune se déplie à son tour.
+	await page
+		.getByRole('row', { name: /^Buvette/ })
+		.first()
+		.click();
+	await page.locator('tr.ligne a.ouvrir').first().click();
+	await expect(panneau(page)).toBeVisible();
+	for (const format of ['pdf', 'xlsx']) {
+		const r = await page.request.get(`/etats/export?etat=balance&format=${format}`);
+		expect(r.status(), format).toBe(200);
+		expect(r.headers()['content-disposition']).toContain(`balance-`);
+	}
 });
 
 test('un Compte accepte 512-1 et garde 5121', async ({ page }) => {
@@ -135,7 +178,8 @@ test('les deux écrans tiennent à 320 px et restent accessibles', async ({ page
 			'/reglages/natures?nature=nouvelle',
 			'/reglages/comptes',
 			'/reglages/comptes?compte=1',
-			'/reglages/natures?numeros=proposes'
+			'/reglages/natures?numeros=proposes',
+			'/etats/balance?ouvert=b512,b707'
 		]) {
 			await aller(page, url);
 			expect(await sansDefilementHorizontal(page), `${url} à ${largeur}`).toBe(true);

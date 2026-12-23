@@ -27,6 +27,23 @@ function chaines(code: string): string {
 		.join('\n');
 }
 
+/** Débit et crédit se disent dans la Balance et son aide, nulle part ailleurs (FR-42). */
+const BALANCE = 'src/routes/(app)/etats/balance/+page.svelte';
+const MOTS_BALANCE = /(?<!\p{L})(?:d[ée]bits?|cr[ée]dits?)(?!\p{L})/giu;
+
+function horsBalance(chemin: string, contenu: string): string {
+	if (chemin === BALANCE) return contenu.replace(MOTS_BALANCE, '');
+	if (chemin !== 'src/lib/aide.ts') return contenu;
+	return contenu
+		.split(/(?=^\t\{$)/m)
+		.map((bloc) =>
+			/id: 'balance'|ancre: 'balance-des-comptes'/.test(bloc)
+				? bloc.replace(MOTS_BALANCE, '')
+				: bloc
+		)
+		.join('');
+}
+
 describe('vocabulaire d’interface (FR-42)', () => {
 	const fichiers = [
 		...sources('src/lib', ['messages.ts', 'aide.ts', 'fonctions.ts']),
@@ -41,7 +58,7 @@ describe('vocabulaire d’interface (FR-42)', () => {
 	});
 
 	it.each(fichiers.map((f) => [f.chemin, f.contenu]))('%s', (chemin, contenu) => {
-		const lignes = sansCode(chemin, contenu)
+		const lignes = sansCode(chemin, horsBalance(chemin, contenu))
 			.split('\n')
 			.filter((l) => INTERDITS.test(l));
 		expect(lignes).toEqual([]);
@@ -56,12 +73,32 @@ describe('vocabulaire d’interface (FR-42)', () => {
 		expect(fautifs).toEqual([]);
 	});
 
+	it('l’exception de la Balance ne vaut que pour ses deux mots, à sa place', () => {
+		expect(INTERDITS.test(horsBalance(BALANCE, '<p>débit et crédit</p>'))).toBe(false);
+		expect(INTERDITS.test(horsBalance(BALANCE, '<p>une écriture</p>'))).toBe(true);
+		expect(INTERDITS.test(horsBalance('src/lib/aide.ts', "\t{\n\t\tid: 'budget',\n'débit'"))).toBe(
+			true
+		);
+	});
+
 	it('repère un mot interdit, y compris dans une chaîne de script', () => {
 		expect(INTERDITS.test(sansCode('a.svelte', '<p>Votre débit</p>'))).toBe(true);
 		expect(INTERDITS.test(sansCode('a.svelte', "<script>const t = 'une écriture';</script>"))).toBe(
 			true
 		);
 		expect(INTERDITS.test(sansCode('a.ts', '// une écriture\nconst x = 1;'))).toBe(false);
+	});
+
+	it('hors Balance, aucun modèle de document n’emploie ces mots', () => {
+		const code = sources('src/lib/domaine/etats', ['documents.ts', 'export-complet.ts'])
+			.map((f) => f.contenu)
+			.join('\n');
+		const balance = code.slice(
+			code.indexOf('export function modeleBalance'),
+			code.indexOf('export function modeleActions')
+		);
+		expect(INTERDITS.test(chaines(balance))).toBe(true);
+		expect(INTERDITS.test(chaines(code.replace(balance, '')))).toBe(false);
 	});
 
 	it('les en-têtes d’export n’emploient aucun mot interdit', () => {

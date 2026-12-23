@@ -9,6 +9,8 @@ const FORMAT_MONTANT = '#,##0.00\\ "€"';
 const FORMAT_SIGNE = '+#,##0.00\\ "€";−#,##0.00\\ "€";0.00\\ "€"';
 const LARGEUR_LIBELLE = 44;
 const LARGEUR_MONTANT = 16;
+/** La colonne la plus à gauche porte un numéro : le libellé la suit. */
+const LARGEURS_NUMEROTEES = [14, LARGEUR_LIBELLE];
 
 type Rangee = Row;
 
@@ -33,10 +35,12 @@ export async function genererXlsx(m: ModeleDocument): Promise<Uint8Array> {
 		[{ value: undefined }]
 	];
 	let colonnes = 1;
+	const numerotee = m.sections.some((s) => s.tableau?.colonnes[0]?.etroite);
 	for (const s of m.sections) {
 		if (m.sections.length > 1) rangees.push([{ value: s.titre, type: String, fontWeight: 'bold' }]);
+		// Une anomalie ou un mode de lecture se dit ici comme au PDF.
+		for (const p of s.phrases) rangees.push([{ value: p, type: String }]);
 		if (s.tableau === null) {
-			for (const p of s.phrases) rangees.push([{ value: p, type: String }]);
 			rangees.push([{ value: undefined }]);
 			continue;
 		}
@@ -56,7 +60,7 @@ export async function genererXlsx(m: ModeleDocument): Promise<Uint8Array> {
 	}
 	const octets = await writeXlsxFile(rangees, {
 		columns: Array.from({ length: colonnes }, (_, i) => ({
-			width: i === 0 ? LARGEUR_LIBELLE : LARGEUR_MONTANT
+			width: (numerotee ? LARGEURS_NUMEROTEES : [LARGEUR_LIBELLE])[i] ?? LARGEUR_MONTANT
 		})),
 		sheet: m.titre.slice(0, 31)
 	}).toBuffer();

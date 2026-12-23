@@ -1,12 +1,13 @@
 /**
  * Modèles des documents : tout y est déjà calculé, le rendu PDF ou XLSX n'additionne rien (AD-18).
- * Aucun modèle n'emploie débit, crédit, écriture ni contrepartie (AD-6).
+ * Débit et crédit ne figurent que dans celui de la Balance (FR-42).
  */
 import { formaterDateLongue, type DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import { centimes, type Centimes } from '../montant.ts';
+import { centimes, formaterMontant, formaterMontantSigne, type Centimes } from '../montant.ts';
 import { messageAnomalie } from './anomalies.ts';
 import type { Noeud } from './arbre.ts';
+import type { Balance, ElementBalance, Soldes } from './balance.ts';
 import type { Comparaison } from './comparaison.ts';
 import { avecEcart, type CarteCompte } from './controle.ts';
 import type {
@@ -35,7 +36,8 @@ export type RangeeDocument = {
 
 export type TableauDocument = {
 	legende: string;
-	colonnes: { libelle: string; montant: boolean }[];
+	/** `etroite` : un numéro, qui laisse la place au libellé. */
+	colonnes: { libelle: string; montant: boolean; etroite?: boolean }[];
 	rangees: RangeeDocument[];
 };
 
@@ -311,6 +313,62 @@ export function modeleTresorerie(
 	return {
 		...entete('État de trésorerie', 'etat-de-tresorerie', e, association),
 		sections: sectionsTresorerie(t)
+	};
+}
+
+/** Chaque compte, puis le détail des éléments quand ils partagent un numéro. */
+export function modeleBalance(b: Balance, e: Exercice, association: string): ModeleDocument {
+	const ligne = (
+		numero: string,
+		libelle: string,
+		s: Soldes,
+		plus: Partial<RangeeDocument> = {}
+	) => ({
+		cellules: [
+			numero,
+			libelle,
+			{ montant: s.debit },
+			{ montant: s.credit },
+			{ montant: s.solde, signe: true }
+		],
+		niveau: 0,
+		...plus
+	});
+	const element = (numero: string, x: ElementBalance) => ligne(numero, x.element.libelle, x);
+	const compte = (c: Balance['comptes'][number]) => {
+		const plusieurs = c.elements.length > 1;
+		return [
+			ligne(c.numero, c.libelle, c, { fort: plusieurs }),
+			...(plusieurs ? c.elements.map((x) => element('', x)) : [])
+		];
+	};
+	return {
+		...entete('Balance des comptes', 'balance', e, association),
+		sections: [
+			{
+				titre: 'Balance des comptes',
+				phrases: [
+					'Débit et crédit comprennent les soldes d’ouverture. Un solde négatif est créditeur.',
+					`Produits ${formaterMontant(b.produits)}, moins charges ${formaterMontant(b.charges)} : résultat de l’Exercice, ${formaterMontantSigne(b.resultat)}.`,
+					...phrasesAnomalies(b.anomalies)
+				],
+				tableau: {
+					legende: 'Balance des comptes',
+					colonnes: [
+						{ libelle: 'Numéro', montant: false, etroite: true },
+						{ libelle: 'Libellé', montant: false },
+						{ libelle: 'Débit', montant: true },
+						{ libelle: 'Crédit', montant: true },
+						{ libelle: 'Solde', montant: true }
+					],
+					rangees: [
+						...b.comptes.flatMap(compte),
+						...b.aNumeroter.map((x) => element('À numéroter', x)),
+						ligne('Total', '', b, { fort: true, total: true })
+					]
+				}
+			}
+		]
 	};
 }
 

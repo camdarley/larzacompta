@@ -9,6 +9,10 @@ export function messageAnomalie(a: Anomalie): string {
 		const n = a.details.lignes;
 		return `${n === 1 ? '1 Ligne n’a' : `${n} Lignes n’ont`} pas de Groupe connu. ${SUITE}`;
 	}
+	if (a.code === 'anomalie_balance') {
+		const n = a.details.operations;
+		return `${n === 1 ? '1 Opération ne s’équilibre' : `${n} Opérations ne s’équilibrent`} pas dans la Balance. ${SUITE}`;
+	}
 	const montant = formaterMontant(centimes(Math.abs(a.details.difference)));
 	return a.code === 'anomalie_equation'
 		? `Le résultat et la variation de trésorerie diffèrent de ${montant} sans explication. ${SUITE}`

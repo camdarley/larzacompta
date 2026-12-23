@@ -4,7 +4,7 @@
 	import Menu from '#lib/ui/Menu.svelte';
 
 	type Props = {
-		/** État exporté, tel qu'affiché : `compte-de-resultat`, `tresorerie`, `actions`, `action`, `budget`. */
+		/** État exporté, tel qu'affiché : `compte-de-resultat`, `tresorerie`, `actions`, `action`, `balance`, `budget`. */
 		etat: string;
 		actionId?: number;
 	};

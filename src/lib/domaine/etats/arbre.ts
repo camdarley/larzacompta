@@ -14,7 +14,7 @@ import {
 	type Totaux
 } from './resultat.ts';
 
-export type TypeRangee = 'groupe' | 'action' | 'nature' | 'ligne' | 'section';
+export type TypeRangee = 'compte' | 'groupe' | 'action' | 'nature' | 'ligne' | 'section';
 
 export type Rangee = Totaux & {
 	cle: string;
@@ -29,6 +29,10 @@ export type Rangee = Totaux & {
 	deplie: boolean;
 	/** Page dédiée : une Action. */
 	actionId?: number;
+	/** Adresse où agir sur la rangée : numéroter une Nature, par exemple. */
+	href?: string;
+	/** Balance seulement. */
+	numero?: string;
 	/** Rien sur l'Exercice regardé : ses montants restent vides, jamais à zéro (FR-34). */
 	absent?: boolean;
 	/** Résultat de chaque Exercice comparé. `null` : absent de cet Exercice. */
@@ -47,6 +51,8 @@ export type Noeud = Totaux & {
 	type: TypeRangee;
 	libelle: string;
 	actionId?: number;
+	href?: string;
+	numero?: string;
 	absent?: boolean;
 	comparaisons?: (Centimes | null)[];
 	ligne?: LigneEtat;
@@ -155,6 +161,8 @@ export function aplatir(
 			depliable: n.enfants.length > 0,
 			deplie,
 			...(n.actionId === undefined ? {} : { actionId: n.actionId }),
+			...(n.href === undefined ? {} : { href: n.href }),
+			...(n.numero === undefined ? {} : { numero: n.numero }),
 			...(n.absent ? { absent: true } : {}),
 			...(n.comparaisons ? { comparaisons: n.comparaisons } : {}),
 			...(n.ligne

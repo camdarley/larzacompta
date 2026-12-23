@@ -303,6 +303,16 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		]
 	},
 	{
+		id: 'balance',
+		titre: 'Balance des comptes',
+		paragraphes: [
+			'La Balance est l’état qu’attend une personne comptable. Elle range tout l’Exercice par numéro : les achats et les ventes, la banque et les caisses, ce qu’on vous doit et ce que vous devez. Le total des débits égale toujours celui des crédits.',
+			'Vous n’avez rien à y saisir : l’outil la déduit de vos Opérations. Dépliez un compte pour voir lesquelles. Un compte s’ouvre avec ce que l’Exercice précédent lui a laissé, et « Report des années précédentes » réunit les résultats passés et les soldes de départ.',
+			'Le solde est le débit moins le crédit. Pour la banque, un solde positif est de l’argent disponible. Pour une recette, le solde est négatif, et c’est normal. Produits moins charges donne le résultat du Compte de résultat.',
+			'« À numéroter » réunit ce qui n’a pas encore de numéro. Le·la trésorier·e ouvre l’élément pour lui en donner un, et il rejoint aussitôt sa place. Un Exercice clôturé sans numéros prend ceux d’aujourd’hui.'
+		]
+	},
+	{
 		id: 'document-ag',
 		titre: 'Document d’AG',
 		paragraphes: [
@@ -371,6 +381,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Nature',
 		ancre: 'nature',
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
+	},
+	{
+		terme: 'Balance des comptes',
+		ancre: 'balance-des-comptes',
+		definition:
+			'État qui donne, pour chaque numéro du plan comptable, les débits, les crédits et le solde de l’Exercice.'
 	},
 	{
 		terme: 'Plan de comptes',
