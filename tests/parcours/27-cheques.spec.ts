@@ -172,7 +172,7 @@ test.describe('Camille dépose les chèques des Agrumes', () => {
 		page
 	}) => {
 		await connecte(page);
-		await page.goto('/cheques');
+		await page.goto('/cheques', { waitUntil: 'networkidle' });
 		await page.locator('#rafale-emetteur').fill('Famille Églantine');
 		await page.locator('#rafale-montant').fill('60');
 		await page.getByRole('button', { name: 'Plusieurs Actions pour ce chèque' }).click();

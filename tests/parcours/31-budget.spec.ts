@@ -174,7 +174,7 @@ test('partir de zéro donne chaque Action, et une prévision s’y ajoute', asyn
 });
 
 test('repartir du réalisé remplit le Prévu, et Entrée descend', async ({ page }) => {
-	await page.goto('/budget');
+	await page.goto('/budget', { waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Repartir du réalisé' }).click();
 	await expect(page.getByText(/prévisions? reprises? de/)).toBeVisible();
 	await expect(page).toHaveURL(/ouvert=tout/);

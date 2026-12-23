@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { axeSansViolation, sansDefilementHorizontal } from './aides.ts';
 import { JETONS_V1, preparerInstanceV1 } from './aides-v1.ts';
 import { demarrerServeur } from './aides-instance.ts';
-import { choisir, depense, enregistrer, montant, panneau } from './aides-operations.ts';
+import { aller, choisir, depense, enregistrer, montant, panneau } from './aides-operations.ts';
 
 /** Story 12.2 : une facture reçue se saisit avant d'être payée. */
 const PORT = 4207;
@@ -38,7 +38,7 @@ const rangeeOp = (page: Page) => page.getByRole('row', { name: new RegExp(LIBELL
 const aPayer = (page: Page) => page.getByRole('region', { name: 'À payer' });
 
 test('« Pas encore réglé » demande le tiers, puis enregistre sans Compte', async ({ page }) => {
-	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle');
 	await expect(panneau(page).getByLabel('Paiement')).toBeVisible();
 	await choisir(page, 'Réglé par', 'Pas encore réglé');
 	await expect(panneau(page).getByLabel('Paiement')).toHaveCount(0);
@@ -57,7 +57,7 @@ test('« Pas encore réglé » demande le tiers, puis enregistre sans Compte', a
 });
 
 test('le filtre « À régler » la retrouve', async ({ page }) => {
-	await page.goto('/operations', { waitUntil: 'networkidle' });
+	await aller(page, '/operations');
 	await page.locator('details.plus summary').click();
 	await page.getByLabel('Règlement').first().selectOption('a_regler');
 	// La Facture validée du jeu fictif attend aussi son règlement.
@@ -69,7 +69,7 @@ test('le filtre « À régler » la retrouve', async ({ page }) => {
 });
 
 test('Créances et Dettes y mène, elle s’y corrige, et la somme suit', async ({ page }) => {
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	const rangee = aPayer(page).getByRole('row', { name: /Autocars fictifs/ });
 	await expect(rangee).toContainText('180,00');
 	await expect(rangee).toContainText('Sans Pièce');
@@ -93,7 +93,7 @@ test('Créances et Dettes y mène, elle s’y corrige, et la somme suit', async 
 
 test('à 320 px, le formulaire tient et reste accessible', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
-	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle');
 	await choisir(page, 'Réglé par', 'Pas encore réglé');
 	await expect(panneau(page).getByLabel('Tiers')).toBeVisible();
 	expect(await sansDefilementHorizontal(page)).toBe(true);
@@ -109,7 +109,7 @@ test('à 320 px, le formulaire tient et reste accessible', async ({ page }) => {
 test('« Enregistrer et continuer » garde le choix, puis Entre Comptes part d’un vrai Compte', async ({
 	page
 }) => {
-	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle');
 	const reglePar = panneau(page).getByRole('combobox', { name: 'Réglé par' });
 	await choisir(page, 'Réglé par', 'Pas encore réglé');
 	await depense(page, { libelle: 'Affiches fictives', montant: '30', nature: 'Fournitures' });
@@ -126,7 +126,7 @@ test('« Enregistrer et continuer » garde le choix, puis Entre Comptes part d�
 test('un remboursement attendu le reste quand on retrouve la dépense d’origine', async ({
 	page
 }) => {
-	await page.goto('/operations?op=nouvelle&intention=remboursement', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle&intention=remboursement');
 	await choisir(page, 'Réglé par', 'Pas encore réglé');
 	const origine = panneau(page).getByRole('combobox', { name: 'Dépense d’origine' });
 	await origine.fill('Cachet artiste');
@@ -141,7 +141,7 @@ test('un remboursement attendu le reste quand on retrouve la dépense d’origin
 });
 
 test('annulée, elle quitte Créances et Dettes', async ({ page }) => {
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	const rangee = aPayer(page).getByRole('row', { name: /Autocars fictifs/ });
 	await rangee.getByRole('link', { name: LIBELLE, exact: true }).click();
 	await panneau(page).getByRole('button', { name: 'Actions de l’Opération' }).click();
@@ -151,7 +151,7 @@ test('annulée, elle quitte Créances et Dettes', async ({ page }) => {
 		.getByRole('button', { name: 'Annuler l’Opération' })
 		.click();
 	await expect(panneau(page).getByText('Cette Opération est annulée')).toBeVisible();
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await expect(rangee).toHaveCount(0);
 });
 
@@ -159,7 +159,7 @@ const carte = (page: Page, libelle: string) =>
 	page.getByRole('row', { name: new RegExp(libelle) }).first();
 
 test('« Ajouter » ouvre une Opération pas encore réglée', async ({ page }) => {
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await page.getByRole('link', { name: 'Ajouter' }).click();
 	await expect(panneau(page).getByRole('combobox', { name: 'Réglé par' })).toHaveValue(
 		'Pas encore réglé'
@@ -172,7 +172,7 @@ test('« Ajouter » ouvre une Opération pas encore réglée', async ({ page }) 
 });
 
 test('régler ne demande ni Nature ni Action, et le reste dû baisse', async ({ page }) => {
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await carte(page, 'Loueur fictif')
 		.getByRole('link', { name: /^Régler/ })
 		.click();
@@ -188,7 +188,7 @@ test('régler ne demande ni Nature ni Action, et le reste dû baisse', async ({ 
 });
 
 test('une nouvelle Dépense règle une somme et en porte une autre', async ({ page }) => {
-	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle');
 	await montant(page).fill('75');
 	await panneau(page).getByRole('button', { name: 'Régler une somme' }).click();
 	await panneau(page).getByRole('combobox', { name: 'Somme à régler' }).click();
@@ -208,22 +208,20 @@ test('une nouvelle Dépense règle une somme et en porte une autre', async ({ pa
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await enregistrer(page).click();
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await expect(page.getByRole('row', { name: /Loueur fictif/ })).toHaveCount(0);
 });
 
 test('une somme perdue s’abandonne : le dialogue dit l’effet, et le toast l’annule', async ({
 	page
 }) => {
-	await page.goto('/operations?op=nouvelle&intention=recette&compte=a-regler', {
-		waitUntil: 'networkidle'
-	});
+	await aller(page, '/operations?op=nouvelle&intention=recette&compte=a-regler');
 	await depense(page, { libelle: 'Stand du marché', montant: '60', nature: 'Fournitures' });
 	await panneau(page).getByLabel('Tiers').fill('Artisan fictif');
 	await enregistrer(page).click();
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
 
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await page.getByRole('button', { name: 'Actions de Artisan fictif' }).click();
 	await page.getByRole('button', { name: 'Abandonner le reste dû' }).click();
 	const dialogue = page.getByRole('dialog', { name: /Abandonner 60,00/ });
@@ -239,7 +237,7 @@ test('une somme perdue s’abandonne : le dialogue dit l’effet, et le toast l�
 test('une somme à rendre est une Dette : elle se rend en partie, puis se garde', async ({
 	page
 }) => {
-	await page.goto('/operations?op=nouvelle', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle');
 	await panneau(page).getByRole('button', { name: 'Autre intention' }).click();
 	await panneau(page).getByRole('button', { name: 'Somme à rendre' }).click();
 	await expect(
@@ -264,7 +262,7 @@ test('une somme à rendre est une Dette : elle se rend en partie, puis se garde'
 	await enregistrer(page).click();
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
 
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	const rangee = page.getByRole('row', { name: /Famille des Iris/ });
 	await expect(rangee).toContainText('60,00');
 	await page.getByRole('button', { name: 'Actions de Famille des Iris' }).click();
@@ -281,7 +279,7 @@ test('une somme à rendre est une Dette : elle se rend en partie, puis se garde'
 });
 
 test('un Chèque reçu règle une Créance', async ({ page }) => {
-	await page.goto('/cheques?cheque=nouveau', { waitUntil: 'networkidle' });
+	await aller(page, '/cheques?cheque=nouveau');
 	await panneau(page).getByRole('button', { name: 'Régler une somme' }).click();
 	await panneau(page).getByRole('combobox', { name: 'Somme à régler' }).click();
 	await panneau(page)
@@ -292,19 +290,19 @@ test('un Chèque reçu règle une Créance', async ({ page }) => {
 	await axeSansViolation(page);
 	await enregistrer(page).click();
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
-	await page.goto('/creances-dettes', { waitUntil: 'networkidle' });
+	await aller(page, '/creances-dettes');
 	await expect(page.getByRole('row', { name: /Artisan fictif/ })).toHaveCount(0);
 });
 
 test('une somme payée d’avance compte dans l’Exercice suivant, au clavier et à 320 px', async ({
 	page
 }) => {
-	await page.goto('/reglages/exercices', { waitUntil: 'networkidle' });
+	await aller(page, '/reglages/exercices');
 	await page.getByRole('button', { name: 'Ouvrir l’Exercice suivant' }).click();
 	await expect(page.getByText('2027-2028').first()).toBeVisible();
 
 	await page.setViewportSize({ width: 320, height: 800 });
-	await page.goto('/operations?op=nouvelle&exercice=2026-2027', { waitUntil: 'networkidle' });
+	await aller(page, '/operations?op=nouvelle&exercice=2026-2027');
 	await depense(page, {
 		libelle: 'Acompte du séjour',
 		montant: '90',
@@ -324,13 +322,13 @@ test('une somme payée d’avance compte dans l’Exercice suivant, au clavier e
 	await enregistrer(page).click();
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
 
-	await page.goto('/etats?exercice=2026-2027', { waitUntil: 'networkidle' });
+	await aller(page, '/etats?exercice=2026-2027');
 	await expect(page.getByRole('heading', { name: 'Sur Exercices suivants' })).toBeVisible();
 	expect(await sansDefilementHorizontal(page)).toBe(true);
 	await axeSansViolation(page);
 
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/etats?exercice=2027-2028', { waitUntil: 'networkidle' });
+	await aller(page, '/etats?exercice=2027-2028');
 	await expect(page.getByRole('heading', { name: 'Sur Exercices suivants' })).toHaveCount(0);
 	const grille = page.getByRole('treegrid').first();
 	await grille.getByRole('row').filter({ hasText: '90,00' }).first().click();

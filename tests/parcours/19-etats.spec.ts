@@ -536,11 +536,13 @@ test('5.7 : un ZIP lisible sans l’outil', async ({ page }) => {
 		'cheques-emis.csv',
 		'cheques-recus.csv',
 		'comptages.csv',
+		'creances-dettes.csv',
 		'factures.csv',
 		'lignes.csv',
 		'operations.csv',
 		'pieces/0001-facture-autocars-fictive.pdf',
 		'pointages.csv',
+		'reglements.csv',
 		'remises.csv',
 		'sessions.csv'
 	]);

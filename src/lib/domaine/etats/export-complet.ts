@@ -3,17 +3,25 @@
  * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
  */
 import { sansLigne } from '../recherche/index.ts';
-import { MOTS_REGLEMENT, reglementDe, sommesLiees } from '../creances/sommes.ts';
+import { montantOperation } from '../operations/lecture.ts';
+import { totalRegle } from '../creances/index.ts';
+import {
+	estNee,
+	totalAbandonne,
+	MOTS_REGLEMENT,
+	reglementDe,
+	sommesLiees
+} from '../creances/sommes.ts';
 import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
 import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
 import { vueEmis, vueRecus, vueRemises } from '../cheques/vues.ts';
 import { LIBELLES_COMPTAGE } from '../caisse/vues.ts';
 import type { Exercice } from '../exercices.ts';
-import type { GrandJournal, OperationJ } from '../journal.ts';
+import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ } from '../journal.ts';
 import { LIBELLES_MODE_PAIEMENT } from '../journal.ts';
 import type { LigneBudget } from '../budget/index.ts';
 import { totalFacture, type Facture } from '../factures/index.ts';
-import { formaterCsv, sommeCentimes } from '../montant.ts';
+import { centimes, formaterCsv, sommeCentimes } from '../montant.ts';
 import { colonneDe, exerciceDuMouvement, groupeDe } from './soldes.ts';
 import type { ParametrageEtats } from './resultat.ts';
 
@@ -50,16 +58,12 @@ export function csvOperations(
 		const attente = reglementDe(op.id, j)?.etat ?? 'reglee';
 		return attente === 'reglee' ? '' : MOTS_REGLEMENT[attente];
 	};
-	const montant = (op: OperationJ) =>
-		op.genre === 'interne'
-			? sommeCentimes(op.cotes.filter((c) => c.montant > 0).map((c) => c.montant))
-			: sommeCentimes(op.lignes.map((l) => l.montant));
 	const rangee = (op: OperationJ) => [
 		String(op.id),
 		op.date,
 		typeOperation(op, j),
 		op.libelle,
-		formaterCsv(montant(op)),
+		formaterCsv(montantOperation(op)),
 		op.cotes.map((c) => nomDe(p.comptes, c.compteId)).join(' | '),
 		op.modePaiement ? LIBELLES_MODE_PAIEMENT[op.modePaiement] : '',
 		op.reference ?? '',
@@ -89,6 +93,23 @@ export function csvOperations(
 	};
 }
 
+/**
+ * L'Exercice dont le résultat porte la Ligne, null si aucun. Rattachée à un Exercice antérieur, elle ne
+ * compte nulle part. À un suivant, elle compte là, avec le paramétrage de cet Exercice.
+ */
+function compteDans(
+	l: LigneJ,
+	op: OperationJ,
+	j: Pick<GrandJournal, 'exercices'>,
+	parExercice: (e: Exercice) => ParametrageEtats
+): Exercice | null {
+	const de = exerciceDuMouvement(j, op);
+	const vise = j.exercices.find((e) => e.id === l.exerciceRattachementId);
+	if (de === undefined || vise === undefined || vise.anneeDebut < de.anneeDebut) return null;
+	const neutre = parExercice(vise).natures.some((n) => n.id === l.natureId && n.neutre);
+	return neutre ? null : vise;
+}
+
 /** Une Opération annulée sort des calculs : ses Lignes restent seulement dans `operations.csv`. */
 export function csvLignes(
 	j: Pick<GrandJournal, 'operations' | 'exercices'>,
@@ -98,9 +119,7 @@ export function csvLignes(
 	const lignes = j.operations.flatMap((op) => {
 		const exercice = exerciceDuMouvement(j, op);
 		const p = exercice ? parExercice(exercice) : courant;
-		const neutres = new Set(p.natures.filter((n) => n.neutre).map((n) => n.id));
 		return op.lignes.map((l) => {
-			const courante = exercice?.id === l.exerciceRattachementId && !neutres.has(l.natureId);
 			return [
 				String(op.id),
 				op.date,
@@ -112,7 +131,7 @@ export function csvLignes(
 				nomDe(p.groupes, groupeDe(l, p) ?? null),
 				exercice?.libelle ?? '',
 				nomDe(j.exercices, l.exerciceRattachementId),
-				courante ? (exercice?.libelle ?? '') : ''
+				compteDans(l, op, j, parExercice)?.libelle ?? ''
 			];
 		});
 	});
@@ -130,6 +149,98 @@ export function csvLignes(
 			'Exercice de rattachement',
 			'Compte dans le résultat de'
 		],
+		lignes
+	};
+}
+
+/** Chaque somme, annulées comprises : d'où elle vient, et ce qu'il en reste. */
+export function csvCreancesDettes(
+	j: Pick<GrandJournal, 'operations' | 'creancesDettes' | 'exercices'>,
+	p: ParametrageEtats,
+	parExercice: (e: Exercice) => ParametrageEtats = () => p
+): TableCsv {
+	/** Vide : elle ne compte dans aucun résultat, ou seulement avec son règlement. */
+	const resultats = (c: CreanceDetteJ) => {
+		const op = estNee(c) ? j.operations.find((o) => o.id === c.operationId) : undefined;
+		const vises = (op?.lignes ?? []).map((l) => compteDans(l, op!, j, parExercice)?.libelle);
+		return [...new Set(vises.filter((x) => x !== undefined))].sort().join(' | ');
+	};
+	return {
+		entetes: [
+			'N° de somme',
+			'Date',
+			'Sens',
+			'Tiers',
+			'Motif',
+			'Montant',
+			'Réglé',
+			'Dont sans paiement',
+			'Reste dû',
+			'État',
+			'Action',
+			'N° de l’Opération d’origine',
+			'N° de Facture',
+			'Compte dans le résultat de',
+			'Note'
+		],
+		lignes: [...j.creancesDettes].sort(parDate).map((c) => {
+			const annulee = c.annuleeLe !== null;
+			const regle = totalRegle(c, j);
+			const reste = annulee ? 0 : c.montant - regle;
+			const etat = annulee
+				? 'Annulée'
+				: reste === 0
+					? 'Soldée'
+					: MOTS_REGLEMENT[regle > 0 ? 'partielle' : 'a_regler'];
+			return [
+				String(c.id),
+				c.date,
+				c.sens === 'creance' ? 'Créance' : 'Dette',
+				c.tiers,
+				c.motif,
+				formaterCsv(c.montant),
+				formaterCsv(regle),
+				formaterCsv(totalAbandonne(c, j)),
+				formaterCsv(centimes(reste)),
+				etat,
+				nomDe(p.actions, c.actionId),
+				estNee(c) ? String(c.operationId) : '',
+				c.factureNumero ?? '',
+				resultats(c),
+				c.note ?? ''
+			];
+		})
+	};
+}
+
+const parDate = (a: { date: string; id: number }, b: { date: string; id: number }) =>
+	a.date.localeCompare(b.date) || a.id - b.id;
+
+const typeReglement = (op: OperationJ) => {
+	if (op.origine === 'cheque_rejete') return 'Rejet d’un chèque';
+	return op.cotes.length > 0 ? 'Paiement' : 'Sans mouvement d’argent';
+};
+
+export function csvReglements(j: Pick<GrandJournal, 'operations' | 'creancesDettes'>): TableCsv {
+	const lignes = [...j.creancesDettes].sort(parDate).flatMap((c) =>
+		c.reglements.flatMap((r) => {
+			const op = j.operations.find((o) => o.id === r.operationId);
+			if (op === undefined) return [];
+			return [
+				[
+					String(c.id),
+					c.tiers,
+					c.motif,
+					op.date,
+					formaterCsv(r.montant),
+					typeReglement(op),
+					String(op.id)
+				]
+			];
+		})
+	);
+	return {
+		entetes: ['N° de somme', 'Tiers', 'Motif', 'Date', 'Montant', 'Type', 'N° d’Opération'],
 		lignes
 	};
 }
@@ -366,6 +477,13 @@ export function lisezMoi(
 		'  La colonne « Fichiers des Pièces » donne le chemin de chaque Pièce dans ce dossier.',
 		'lignes.csv : la répartition de chaque Opération non annulée, une rangée par Ligne.',
 		'  Filtrez « Compte dans le résultat de » sur un Exercice : la somme des montants égale son résultat.',
+		'  Une somme payée d’avance compte dans l’Exercice qui suit. Vide : elle ne compte dans aucun résultat.',
+		'creances-dettes.csv : chaque Créance et chaque Dette, avec l’Opération qui l’a fait naître.',
+		'  Sans « N° de l’Opération d’origine » : reprise d’avant l’outil ou saisie avant la 1.3.0, elle ne',
+		'  peut compter qu’avec son règlement, à lire dans lignes.csv.',
+		'  « Dont sans paiement » : la part abandonnée, gardée ou retirée par un Avoir.',
+		'reglements.csv : chaque règlement d’une Créance ou d’une Dette, avec son Opération.',
+		'  « Sans mouvement d’argent » : un abandon, un Avoir ou une somme gardée.',
 		'pointages.csv : les Opérations et les Lignes de relevé reliées, une rangée par élément.',
 		'comptages.csv : chaque Comptage de caisse, avec son total et ses coupures.',
 		'  « Total seul » dans la colonne « Coupures » : la caisse a été comptée sans leur détail.',

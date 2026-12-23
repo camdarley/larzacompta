@@ -1,6 +1,13 @@
 /** Rattacher une somme payée d'avance à l'Exercice suivant (story 12.7, FR-6, FR-30, FR-31). */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { centimes as c } from '#lib/domaine/montant.ts';
+import {
+	csvCreancesDettes,
+	csvLignes,
+	csvOperations,
+	csvReglements
+} from '#lib/domaine/etats/export-complet.ts';
+import { parametrageCourant, parametrageDe } from '#lib/server/application/etats/index.ts';
 import { depenseSimple, instanceFictive, type InstanceFictive } from './aides/fictive.ts';
 
 function valeur<T>(r: { ok: true; valeur: T } | { ok: false; erreur: { code: string } }): T {
@@ -68,6 +75,89 @@ describe('somme payée d’avance', () => {
 		expect(mots.get(recue)).toBe('Reçu en 2026-2027');
 		expect(mots.get(due)).toBe('Daté en 2026-2027');
 		expect(verifier()).toEqual([]);
+	});
+
+	it('les documents, l’export et le Budget disent la même chose (12.8)', () => {
+		const id = payer();
+		const due = payer({ compteId: null, tiers: 'Autocars fictifs' });
+		const titres = (etatDemande: 'compte-de-resultat' | 'actions' | 'document-ag', a: string) =>
+			valeur(i.app.etats.modele(i.ctx(), etatDemande, e(a))).sections.map((s) => s.titre);
+		for (const t of ['compte-de-resultat', 'actions', 'document-ag'] as const) {
+			expect(titres(t, '2026-2027')).toContain('Sur Exercices suivants');
+			expect(titres(t, '2027-2028')).not.toContain('Sur Exercices suivants');
+			expect(titres(t, '2026-2027')).not.toContain('Sur Exercices antérieurs');
+		}
+		const j = i.app.socle.depots.operations.journal();
+		const p = parametrageCourant(i.app.socle.depots);
+		const t = csvLignes(j, p);
+		const compte = (op: number) => t.lignes.find((l) => l[0] === String(op))?.at(-1);
+		expect(compte(id)).toBe('2027-2028');
+		for (const a of ['2026-2027', '2027-2028']) {
+			const total = t.lignes
+				.filter((l) => l.at(-1) === a)
+				.reduce((n, l) => n + Math.round(Number(l[3]!.replace(',', '.')) * 100), 0);
+			expect(total).toBe(resultat(a).resultat);
+		}
+		const somme = csvCreancesDettes(j, p).lignes.find((l) => l[11] === String(due));
+		expect(somme).toEqual(
+			expect.arrayContaining(['Dette', 'Autocars fictifs', '100,00', 'À régler', '2027-2028'])
+		);
+		const { realise } = valeur(i.app.budget.ecran(i.ctx(), e('2027-2028')));
+		expect(realise).toMatchObject([{ sens: 'depense', montant: 200_00 }]);
+		expect(valeur(i.app.budget.ecran(i.ctx(), e('2026-2027'))).realise).toEqual([]);
+	});
+
+	it('l’export suit la neutralité de l’Exercice visé, comme l’écran', () => {
+		const id = payer();
+		valeur(i.app.exercices.cloturer(i.ctx(), e('2026-2027').id));
+		const natureId = i.nature('Transport');
+		i.base.prepare('UPDATE nature SET neutre = 1 WHERE id = ?').run(natureId);
+		const depots = i.app.socle.depots;
+		const t = csvLignes(depots.operations.journal(), parametrageCourant(depots), (x) =>
+			parametrageDe(depots, x)
+		);
+		expect(resultat('2027-2028').depenses).toBe(0);
+		expect(t.lignes.find((l) => l[0] === String(id))?.at(-1)).toBe('');
+	});
+
+	it('l’export donne le montant d’un paiement, et suit chaque somme jusqu’au bout', () => {
+		const depots = i.app.socle.depots;
+		const p = parametrageCourant(depots);
+		const lire = () => {
+			const j = depots.operations.journal();
+			return { j, sommes: csvCreancesDettes(j, p), reglements: csvReglements(j) };
+		};
+		const colonne = (t: { entetes: string[]; lignes: string[][] }, id: number, nom: string) =>
+			t.lignes.find((l) => l[0] === String(id))?.[t.entetes.indexOf(nom)];
+		const op = payer({ ...DUE, date: '2027-09-10' }, { exerciceRattachementId: null });
+		const { id } = sommeDe(op);
+		const paiement = valeur(
+			i.app.creances.solder(i.ctx(), {
+				parts: [{ creanceId: id, montant: c(30_00) }],
+				saisie: saisie({ date: '2027-09-20', montant: c(30_00), lignes: [] })
+			})
+		).id;
+		expect(colonne(csvOperations(lire().j, p), paiement, 'Montant')).toBe('-30,00');
+		expect(colonne(lire().sommes, id, 'État')).toBe('Réglée en partie');
+		expect(colonne(lire().sommes, id, 'Reste dû')).toBe('70,00');
+		valeur(i.app.creances.abandonner(i.ctx(), id));
+		const fini = lire();
+		expect(colonne(fini.sommes, id, 'État')).toBe('Soldée');
+		expect(colonne(fini.sommes, id, 'Dont sans paiement')).toBe('70,00');
+		expect(colonne(fini.sommes, id, 'Compte dans le résultat de')).toBe('2027-2028');
+		expect(fini.reglements.lignes.map((l) => [l[4], l[5]])).toEqual([
+			['30,00', 'Paiement'],
+			['70,00', 'Sans mouvement d’argent']
+		]);
+
+		const neutre = sommeDe(payer(DUE, { natureId: i.sommeARendre, exerciceRattachementId: null }));
+		expect(colonne(lire().sommes, neutre.id, 'Compte dans le résultat de')).toBe('');
+		const annulee = payer(DUE);
+		const { id: sortie } = sommeDe(annulee);
+		valeur(i.app.operations.annuler(i.ctx(), annulee));
+		expect(colonne(lire().sommes, sortie, 'État')).toBe('Annulée');
+		expect(colonne(lire().sommes, sortie, 'Reste dû')).toBe('0,00');
+		expect(colonne(lire().sommes, sortie, 'Compte dans le résultat de')).toBe('');
 	});
 
 	it('compte par Action dans l’Exercice visé', () => {

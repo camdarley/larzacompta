@@ -315,7 +315,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Exports',
 		paragraphes: [
 			'Le menu Exporter d’un état donne un PDF, ou un fichier XLSX pour un tableur, avec l’Exercice regardé et les chiffres de l’écran.',
-			'L’export complet, dans Réglages, Sauvegardes, emporte toutes vos données dans une archive lisible sans l’outil : les Opérations, les Lignes et les Pointages en CSV, avec les Pièces.'
+			'L’export complet, dans Réglages, Sauvegardes, emporte toutes vos données dans une archive lisible sans l’outil : les Opérations, les Lignes, les Créances et Dettes, leurs règlements et les Pointages en CSV, avec les Pièces.'
 		]
 	},
 	{

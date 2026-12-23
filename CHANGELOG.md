@@ -2,6 +2,23 @@
 
 Ce fichier résume ce que chaque version apporte. Les choix faits en route sont dans [`DECISIONS.md`](DECISIONS.md).
 
+## 1.3.0
+
+Une facture compte à sa date, payée ou non, et chaque année porte ses propres dépenses.
+
+- **Pas encore réglé.** Une dépense ou une recette se saisit avant d'être payée ou encaissée : « Réglé par » propose « Pas encore réglé ». Elle compte dans le résultat à sa date, sans toucher aucun Compte, et porte « À régler ». La régler plus tard, même après la clôture, ne change plus le résultat.
+- **Créances et Dettes.** Une somme se règle depuis sa rangée, une Opération, un relevé ou un Chèque reçu. Si elle ne sera jamais payée, elle s'abandonne depuis sa rangée. Une somme reçue à rendre, comme une caution, se suit comme une Dette.
+- **Factures.** Une Facture compte à sa validation, dans la Nature choisie. Un Avoir la retire à sa propre date.
+- **Exercice suivant.** Une somme payée ou reçue d'avance se rattache à l'Exercice suivant, s'il est ouvert. Elle compte dans le résultat de cet Exercice, et l'Exercice de sa date la montre dans « Sur Exercices suivants ».
+- **Export complet.** `creances-dettes.csv` et `reglements.csv` donnent chaque somme, son origine et ses règlements. `lignes.csv` dit dans quel Exercice compte chaque Ligne.
+- **Correction.** Pour une Opération saisie sur une caisse après le Comptage final, la réponse à « encore dans la caisse ? » était perdue à la création. Elle est désormais enregistrée.
+
+**Pour une association déjà installée :**
+
+- La mise à jour ne change aucun chiffre. Les Exercices clôturés gardent leur état et leur empreinte.
+- Les Créances et Dettes déjà saisies, Factures comprises, gardent l'ancienne règle : seul leur règlement peut compter. Le Tableau de contrôle signale celles d'un Exercice ouvert dans « Sommes à compléter » : leur choisir une Nature fait compter leur reste dû à leur date, sauf si cette Nature est neutre. Rien n'est obligatoire. Une Facture encaissée en partie ne se complète pas.
+- La base gagne deux colonnes, vides pour l'existant. Une copie de la base est faite avant la mise à jour.
+
 ## 1.2.0
 
 Des mots plus justes, une caisse plus rapide à compter, et un compte en banque lisible mois par mois.

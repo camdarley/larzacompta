@@ -1,10 +1,14 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { base } from './aides.ts';
 
 export const panneau = (page: Page) => page.getByRole('dialog').first();
 export const montant = (page: Page) => panneau(page).getByLabel('Montant', { exact: true });
 export const enregistrer = (page: Page) =>
 	panneau(page).getByRole('button', { name: 'Enregistrer', exact: false }).first();
+
+/** WebKit coupe parfois ce chargement quand un panneau vient de se fermer : on recharge. */
+export const aller = (page: Page, url: string) =>
+	expect(() => page.goto(url, { waitUntil: 'networkidle' })).toPass({ timeout: 20_000 });
 
 export async function choisir(page: Page, etiquette: string, texte: string) {
 	const champ = panneau(page).getByRole('combobox', { name: etiquette });
