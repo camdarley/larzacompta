@@ -2,6 +2,7 @@
  * Export complet (FR-35) : des rangées de texte, lisibles sans l'outil.
  * Une Ligne dit à quel résultat elle compte : la somme d'une colonne se refait dans un tableur.
  */
+import { MOTS_REGLEMENT, reglementDe } from '../creances/sommes.ts';
 import { fondDeCaisse, termesRecette, totalComptage, totalSeul } from '../caisse/index.ts';
 import { LIBELLES_ETAT_EMIS, LIBELLES_ETAT_RECU, LIBELLES_ETAT_REMISE } from '../cheques/index.ts';
 import { vueEmis, vueRecus, vueRemises } from '../cheques/vues.ts';
@@ -40,9 +41,14 @@ function typeOperation(op: OperationJ): string {
 }
 
 export function csvOperations(
-	j: Pick<GrandJournal, 'operations' | 'operationsAnnulees'>,
+	j: Pick<GrandJournal, 'operations' | 'operationsAnnulees' | 'creancesDettes'>,
 	p: ParametrageEtats
 ): TableCsv {
+	const etat = (op: OperationJ) => {
+		if (op.annuleeLe) return 'Annulée';
+		const attente = reglementDe(op.id, j)?.etat ?? 'reglee';
+		return attente === 'reglee' ? '' : MOTS_REGLEMENT[attente];
+	};
 	const montant = (op: OperationJ) =>
 		op.genre === 'interne'
 			? sommeCentimes(op.cotes.filter((c) => c.montant > 0).map((c) => c.montant))
@@ -58,7 +64,7 @@ export function csvOperations(
 		op.reference ?? '',
 		op.tiers ?? '',
 		op.note ?? '',
-		op.annuleeLe ? 'Annulée' : '',
+		etat(op),
 		op.pieces.map(cheminPiece).join(' | ')
 	];
 	return {

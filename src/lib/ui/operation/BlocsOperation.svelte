@@ -153,6 +153,20 @@
 	</section>
 {/if}
 
+{#if detail.reglement && !detail.annulee}
+	<section class="bloc" aria-label="Règlement">
+		<h3 class="t-heading">Règlement</h3>
+		{#if detail.reglement.etat === 'reglee'}
+			<p>Réglée en entier.</p>
+		{:else}
+			<p class="attente">
+				<Pastille etat={detail.reglement.etat} />
+				<span>Reste dû <span class="montant">{formaterMontant(detail.reglement.reste)}</span></span>
+			</p>
+		{/if}
+	</section>
+{/if}
+
 {#if detail.soldes.length > 0}
 	<section class="bloc" aria-label="Sommes soldées">
 		<h3 class="t-heading">Solde</h3>
@@ -207,6 +221,13 @@
 {/if}
 
 <style>
+	.attente {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--espace-3);
+	}
+
 	.bloc {
 		display: grid;
 		gap: var(--espace-2);

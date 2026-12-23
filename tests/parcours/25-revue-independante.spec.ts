@@ -87,7 +87,7 @@ test('Tab parcourt tout le panneau Opération, de `n` à Enregistrer', async ({
 	}
 	expect(vus.at(-1)).toMatch(/^Enregistrer/);
 	expect(vus).not.toContain('En savoir plus');
-	for (const champ of ['Compte', 'Libellé', 'Montant']) {
+	for (const champ of ['Réglé par', 'Libellé', 'Montant']) {
 		expect(vus.join(' | ')).toContain(champ);
 	}
 });

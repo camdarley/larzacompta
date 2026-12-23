@@ -410,8 +410,8 @@ export type DepotCreances = {
 			operationId?: number;
 		}
 	): number;
-	/** Une somme née suit la date de son Opération (O7). */
-	redater(id: number, date: DateCivile): void;
+	/** Une somme née suit son Opération : date, tiers, motif, montant (O7, F8). */
+	corriger(id: number, c: EntreeCreance): void;
 	annuler(id: number, le: Instant, par: number): void;
 	retablir(id: number): void;
 	regler(creanceId: number, operationId: number, montant: Centimes): void;

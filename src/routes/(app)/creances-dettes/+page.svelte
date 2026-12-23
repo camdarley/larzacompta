@@ -48,9 +48,9 @@
 		toutes.find((r) => String(r.id) === page.url.searchParams.get('somme')) ?? null
 	);
 	const fermerPieces = () => changerUrl({ somme: null });
-	/** Une Dette inscrite au bilan doit avoir sa facture. Celle d'un Avoir a déjà la sienne. */
-	const sansPiece = (r: RangeeSuivi) =>
-		r.sens === 'dette' && r.factureId === null && r.pieces.length === 0;
+	/** Née d'une Opération, une somme garde ses Pièces et ses corrections dans cette Opération. */
+	const lienPieces = (r: RangeeSuivi) =>
+		urlAvec(r.operationId === null ? { somme: String(r.id) } : { op: String(r.operationId) });
 
 	const saisie = $derived((form?.saisie ?? {}) as Record<string, string>);
 	const erreurs = $derived(form?.erreur?.champs ?? {});
@@ -130,6 +130,10 @@
 							<td>
 								{#if r.factureId !== null && data.peutSaisir}
 									<a href="/factures/{r.factureId}">{r.motif}</a>
+								{:else if r.operationId !== null}
+									<a href={urlAvec({ op: String(r.operationId) })} data-sveltekit-reset="false"
+										>{r.motif}</a
+									>
 								{:else}
 									{r.motif}
 								{/if}
@@ -137,16 +141,16 @@
 							<td class="t-muted">{r.action ?? ''}</td>
 							<td>
 								{#if r.pieces.length > 0}
-									<Bouton variante="discret" href={urlAvec({ somme: String(r.id) })} conserverFocus>
+									<Bouton variante="discret" href={lienPieces(r)} conserverFocus>
 										<Paperclip size={20} strokeWidth={1.75} aria-hidden="true" />
 										{r.pieces.length}
 										<span class="visuellement-cache">Pièces de {r.tiers}, {r.motif}</span>
 									</Bouton>
-								{:else if sansPiece(r)}
+								{:else if r.sansPiece}
 									{#if data.peutSaisir}
 										<a
 											class="lien-pastille"
-											href={urlAvec({ somme: String(r.id) })}
+											href={lienPieces(r)}
 											aria-label="Sans Pièce : joindre la Pièce de {r.tiers}, {r.motif}"
 										>
 											<Pastille etat="a_regarder" texte="Sans Pièce" />
@@ -155,7 +159,7 @@
 										<Pastille etat="a_regarder" texte="Sans Pièce" />
 									{/if}
 								{:else if data.peutSaisir && r.factureId === null}
-									<Bouton variante="discret" href={urlAvec({ somme: String(r.id) })} conserverFocus>
+									<Bouton variante="discret" href={lienPieces(r)} conserverFocus>
 										<Paperclip size={20} strokeWidth={1.75} aria-hidden="true" />
 										<span class="visuellement-cache">Joindre une Pièce à {r.tiers}, {r.motif}</span>
 									</Bouton>
@@ -169,14 +173,25 @@
 							</td>
 							{#if actif}
 								<td class="gestes seulement-ordinateur">
-									<Bouton
-										variante="discret"
-										href={urlAvec({ op: 'nouvelle', solder: String(r.id) })}
-										conserverFocus
-									>
-										Solder
-									</Bouton>
-									{#if !r.geree}
+									{#if r.operationId !== null}
+										<Bouton
+											variante="discret"
+											href={urlAvec({ op: String(r.operationId) })}
+											conserverFocus
+										>
+											Ouvrir
+											<span class="visuellement-cache">{r.tiers}, {r.motif}</span>
+										</Bouton>
+									{:else}
+										<Bouton
+											variante="discret"
+											href={urlAvec({ op: 'nouvelle', solder: String(r.id) })}
+											conserverFocus
+										>
+											Solder
+										</Bouton>
+									{/if}
+									{#if !r.geree && r.operationId === null}
 										<Menu nom="Actions de {r.tiers}" flottant classe="bouton-ligne">
 											{#snippet bouton()}
 												<Ellipsis size={20} strokeWidth={1.75} aria-hidden="true" />

@@ -3,6 +3,7 @@
  * ne touchent jamais ce qui est saisi. Les calculs viennent de `#lib/domaine`.
  */
 import { lireMontant, formaterSaisie, centimes, type Centimes } from '#lib/domaine/montant.ts';
+import { intentionDe, montantOperation } from '#lib/domaine/operations/lecture.ts';
 import { differentiel, type Intention } from '#lib/domaine/operations/formes.ts';
 import { resteARepartir, type PartLigne } from '#lib/domaine/operations/ventilation.ts';
 import type { SommeASolder } from '#lib/domaine/creances/index.ts';
@@ -27,6 +28,9 @@ export type LigneEtat = {
 	rattachementOuvert: boolean;
 	suggestion: string | null;
 };
+
+/** « Pas encore réglé », à la suite des Comptes dans « Réglé par ». Aucun Compte ne porte ce n°. */
+export const PAS_ENCORE_REGLE = 0;
 
 let prochaineCle = 1;
 
@@ -105,6 +109,9 @@ export class Saisie {
 
 	/** Une même saisie garde sa clé, même renvoyée : aucun double enregistrement. */
 	cle = $state(nouvelleCle());
+
+	/** La somme attend son règlement : l'Opération ne touche aucun Compte. */
+	aRegler = $derived(this.compteId === PAS_ENCORE_REGLE);
 
 	total = $derived(lire(this.montant));
 
@@ -287,9 +294,10 @@ export class Saisie {
 			this.actionFactureId = facture?.actionId ?? null;
 			return;
 		}
-		const depense = (cote?.montant ?? 0) < 0;
+		if (cote === undefined) this.compteId = PAS_ENCORE_REGLE;
+		const depense = intentionDe(op) === 'depense';
 		this.choix = depense ? 'depense' : 'recette';
-		this.montant = cote ? texteDe(cote.montant) : '';
+		this.montant = texteDe(montantOperation(op));
 		this.lignes = op.lignes.map((l) =>
 			ligneVide({
 				montant: texteDe(l.montant),

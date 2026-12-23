@@ -1,6 +1,7 @@
 /**
  * Seul module qui écrit dans `creance_dette` et `reglement` (AD-7, AD-12).
- * Une somme saisie ici n'a pas d'Opération d'origine : seule celle qui la solde porte des Lignes.
+ * Une somme ajoutée ici n'a pas d'Opération d'origine : seule celle qui la solde porte des Lignes.
+ * « Pas encore réglé », dans le `panneau` Opération, en fait naître une qui compte tout de suite.
  */
 import {
 	deciderCreance,
@@ -214,7 +215,8 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 			const r = lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
 				const c = j.creancesDettes.find((x) => x.id === id);
-				return c ? sommeASolder(c, j, ctx.aujourdhui) : null;
+				// Son règlement ne porte pas de Ligne : l'écran l'apprend en 12.3.
+				return c && !estNee(c) ? sommeASolder(c, j, ctx.aujourdhui) : null;
 			});
 			if (!r.ok) return r;
 			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);
@@ -224,10 +226,12 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		ouvertes(ctx: Ctx): Resultat<SommeASolder[]> {
 			return lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
-				return j.creancesDettes.flatMap((c) => {
-					const s = sommeASolder(c, j, ctx.aujourdhui);
-					return s ? [s] : [];
-				});
+				return j.creancesDettes
+					.filter((c) => !estNee(c))
+					.flatMap((c) => {
+						const s = sommeASolder(c, j, ctx.aujourdhui);
+						return s ? [s] : [];
+					});
 			});
 		},
 

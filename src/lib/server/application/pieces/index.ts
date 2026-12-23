@@ -17,6 +17,7 @@ import {
 	type PieceVue
 } from '#lib/domaine/pieces/index.ts';
 import { sommeASolder } from '#lib/domaine/creances/index.ts';
+import { estNee } from '#lib/domaine/creances/sommes.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Centimes } from '#lib/domaine/montant.ts';
 import { resumeAnalytique, resumeCompte } from '#lib/domaine/recherche/index.ts';
@@ -75,6 +76,8 @@ export function rattacherPieceSomme(o: Outils, pieceId: number, creanceId: numbe
 	const j = o.depots.operations.journal();
 	const c = j.creancesDettes.find((x) => x.id === creanceId);
 	if (piece === null || c === undefined) return echec('element_introuvable');
+	// Née d'une Opération, elle partage ses Pièces : une seule place, une seule Pièce manquante (F6).
+	if (estNee(c)) return rattacherPiece(o, pieceId, c.operationId as number);
 	if (o.depots.pieces.rattacherSomme(pieceId, creanceId)) {
 		o.noter({
 			evenement: 'piece.rattachee',
@@ -314,14 +317,20 @@ export function creerPieces(socle: Socle, executer: Executer, lire: Lire) {
 			});
 		},
 
-		/** Dettes ouvertes sans Pièce, les plus récentes d'abord. Celle d'un Avoir a la sienne. */
+		/**
+		 * Dettes ouvertes sans Pièce, les plus récentes d'abord. Celle d'un Avoir a la sienne, celle née
+		 * d'une Opération figure déjà parmi les dépenses.
+		 */
 		dettesSansPiece(ctx: Ctx): Resultat<DetteSansPiece[]> {
 			return lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
 				return j.creancesDettes
 					.filter(
 						(c) =>
-							c.sens === 'dette' && (c.factureId ?? null) === null && (c.pieces ?? []).length === 0
+							c.sens === 'dette' &&
+							!estNee(c) &&
+							(c.factureId ?? null) === null &&
+							(c.pieces ?? []).length === 0
 					)
 					.flatMap((c) => {
 						const s = sommeASolder(c, j, ctx.aujourdhui);

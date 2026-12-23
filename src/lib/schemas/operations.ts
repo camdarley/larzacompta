@@ -50,7 +50,8 @@ export const schemaStandard = z.object({
 	forme: z.literal('standard'),
 	...enTete,
 	intention: z.enum(['depense', 'recette']),
-	compteId: identifiant,
+	/** Null : « Pas encore réglé ». Absent, il manque. */
+	compteId: identifiant.nullable(),
 	date,
 	montant,
 	lignes: z.array(ligne).min(1, 'forme_invalide').max(100)

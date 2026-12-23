@@ -122,9 +122,11 @@
 		const dessous = window.innerHeight - r.bottom - 8;
 		const dessus = r.top - 8;
 		const enHaut = dessous < 180 && dessus > dessous;
+		const largeur = Math.max(r.width, 220);
 		position = {
-			left: `${r.left}px`,
-			width: `${Math.max(r.width, 220)}px`,
+			// Plus large que son champ, la liste ne sort pas de l'écran.
+			left: `${Math.max(8, Math.min(r.left, window.innerWidth - largeur - 8))}px`,
+			width: `${largeur}px`,
 			...(enHaut
 				? { bottom: `${window.innerHeight - r.top + 4}px` }
 				: { top: `${r.bottom + 4}px` }),

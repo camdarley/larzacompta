@@ -39,7 +39,8 @@
 		'action',
 		'piece',
 		'anciennes',
-		'internes'
+		'internes',
+		'reglement'
 	] as const;
 
 	const nom = (l: readonly { id: number; libelle: string }[], id: number | undefined) =>
@@ -56,7 +57,8 @@
 			f.action && { nom: 'action', texte: nom(data.actions, f.action) },
 			f.piece && { nom: 'piece', texte: f.piece === 'avec' ? 'Avec Pièce' : 'Sans Pièce' },
 			f.anciennes && { nom: 'anciennes', texte: 'Anciennes, à pointer' },
-			f.internes && { nom: 'internes', texte: 'Mouvements internes' }
+			f.internes && { nom: 'internes', texte: 'Mouvements internes' },
+			f.reglement && { nom: 'reglement', texte: 'À régler' }
 		].filter((c) => !!c)
 	);
 	const filtre = $derived(criteres.length > 0);
@@ -182,6 +184,19 @@
 		onchange={(v) => choisir('piece', v)}
 	>
 		{#snippet terme()}<AideTerme ancre="piece">Pièce</AideTerme>{/snippet}
+	</ChampListe>
+	<ChampListe
+		etiquette="Règlement"
+		id="{prefixe}-reglement"
+		name="reglement"
+		options={[
+			{ valeur: '', libelle: 'Réglées ou non' },
+			{ valeur: 'a_regler', libelle: 'À régler' }
+		]}
+		valeur={f.reglement ?? ''}
+		onchange={(v) => choisir('reglement', v)}
+	>
+		{#snippet terme()}<AideTerme ancre="a-regler">Règlement</AideTerme>{/snippet}
 	</ChampListe>
 {/snippet}
 
@@ -333,6 +348,7 @@
 									<span class="t-caption t-muted">Annulée</span>
 								{:else}
 									{#if o.cloture}<Pastille etat="cloture" />{/if}
+									{#if o.reglement}<Pastille etat={o.reglement} />{/if}
 									{#if o.etat === 'pointe'}<Pastille etat="pointe" />{/if}
 									{#if o.etat === 'partiel'}<Pastille
 											etat="a_pointer"

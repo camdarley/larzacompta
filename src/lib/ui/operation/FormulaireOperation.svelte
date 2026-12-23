@@ -37,7 +37,7 @@
 	import BlocsOperation from './BlocsOperation.svelte';
 	import QuestionPhase from './QuestionPhase.svelte';
 	import ResteARepartir from './ResteARepartir.svelte';
-	import { nouvelleCle, Saisie, type Choix } from './saisie.svelte.ts';
+	import { nouvelleCle, PAS_ENCORE_REGLE, Saisie, type Choix } from './saisie.svelte.ts';
 	import Ventilation from './Ventilation.svelte';
 	import VueOperation from './VueOperation.svelte';
 
@@ -256,6 +256,14 @@
 	const comptes = $derived(
 		options(contexte.comptes, [saisie.compteId, saisie.deId, saisie.versId])
 	);
+	/** La somme naît avec l'Opération : une fois enregistrée, « Réglé par » ne passe plus de l'un à l'autre. */
+	const attendReglement = $derived(detail !== null && detail.reglement !== null);
+	const peutAttendre = $derived(
+		ventilee && ligne === null && solder === null && (estNouvelle || attendReglement)
+	);
+	const reglePar = $derived(
+		peutAttendre ? [...comptes, { id: PAS_ENCORE_REGLE, libelle: 'Pas encore réglé' }] : comptes
+	);
 
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
 	const anterieurs = $derived(
@@ -275,6 +283,11 @@
 
 	function choisir(c: Choix) {
 		saisie.choix = c;
+		// Ces formes déplacent de l'argent : elles demandent un Compte.
+		if (saisie.aRegler && !ventilee) {
+			saisie.compteId = compteParDefaut();
+			saisie.deId ||= saisie.compteId;
+		}
 		modifie = true;
 		alerte = null;
 		erreurs = {};
@@ -372,7 +385,7 @@
 	const enTete = () => ({
 		libelle: saisie.libelle.trim(),
 		reference: saisie.reference || null,
-		modePaiement: (saisie.modePaiement || null) as ModePaiement | null,
+		modePaiement: (saisie.aRegler ? null : saisie.modePaiement || null) as ModePaiement | null,
 		note: saisie.note || null,
 		tiers: saisie.tiers || null,
 		sansPiece: saisie.sansPiece
@@ -435,6 +448,7 @@
 
 		const m = montantPositif(saisie.montant, 'montant');
 
+		if (saisie.aRegler) requis(saisie.tiers.trim(), 'tiers');
 		if (chequeEmis && !somme) {
 			if (detail === null || detail.operation.modePaiement !== 'cheque') {
 				requis(saisie.reference.trim(), 'reference');
@@ -499,7 +513,7 @@
 			forme: 'standard',
 			...enTete(),
 			intention: recetteSens ? 'recette' : 'depense',
-			compteId: saisie.compteId,
+			compteId: saisie.aRegler ? null : saisie.compteId,
 			date: saisie.date,
 			montant: m.valeur,
 			lignes
@@ -636,7 +650,8 @@
 		const r = await demander<DetailOperation>(`/api/operations/${id}`);
 		if (r.type !== 'ok') return;
 		const op = r.valeur.operation;
-		saisie.compteId = op.cotes[0]?.compteId ?? saisie.compteId;
+		// Un remboursement encore attendu le reste, quel que soit le Compte qui a payé.
+		if (!saisie.aRegler) saisie.compteId = op.cotes[0]?.compteId ?? saisie.compteId;
 		saisie.libelle ||= `Remboursement ${op.libelle}`;
 		const [plusGrande] = [...op.lignes].sort((a, b) => Math.abs(b.montant) - Math.abs(a.montant));
 		const [l] = saisie.lignes;
@@ -675,7 +690,7 @@
 	const nomAutre = $derived(
 		libelleAutre === 'Autre' ? 'Autre intention' : `${libelleAutre}, autre intention`
 	);
-	const estCheque = $derived(saisie.modePaiement === 'cheque');
+	const estCheque = $derived(saisie.modePaiement === 'cheque' && !saisie.aRegler);
 	/** Une Dépense par chèque entre au registre. Un chèque reçu, lui, a sa page. */
 	const chequeEmis = $derived(estCheque && !recetteSens);
 
@@ -772,15 +787,19 @@
 
 {#snippet champCompte()}
 	<SelecteurRecherche
-		etiquette="Compte"
+		etiquette={ventilee ? 'Réglé par' : 'Compte'}
 		id="op-compte"
-		options={comptes}
+		options={reglePar}
 		bind:valeur={saisie.compteId}
 		recents={contexte.recents.comptes}
 		erreur={erreurs.compteId}
-		lectureSeule={verrouille || texteSeul}
+		lectureSeule={verrouille || texteSeul || attendReglement}
 	>
-		{#snippet terme()}<AideTerme ancre="compte">Compte</AideTerme>{/snippet}
+		{#snippet terme()}
+			<AideTerme ancre={saisie.aRegler ? 'a-regler' : 'compte'}>
+				{ventilee ? 'Réglé par' : 'Compte'}
+			</AideTerme>
+		{/snippet}
 	</SelecteurRecherche>
 {/snippet}
 
@@ -1118,15 +1137,36 @@
 						autocomplete="off"
 						oninput={surLibelle}
 					/>
+					{#if saisie.aRegler}
+						<p class="note-forme t-caption">
+							Compte {recetteSens ? 'en recette' : 'en dépense'} à cette date. Aucun Compte ne bouge avant
+							le règlement.
+							{#if estNouvelle}Vous la retrouverez dans Créances et Dettes.{/if}
+						</p>
+					{/if}
 					{#if !somme}
 						<div class="deux">
-							<ChampListe
-								etiquette="Paiement"
-								id="op-modePaiement"
-								name="modePaiement"
-								options={modes}
-								bind:valeur={saisie.modePaiement}
-							/>
+							{#if saisie.aRegler}
+								<Champ
+									etiquette="Tiers"
+									id="op-tiers"
+									name="tiers"
+									required
+									bind:valeur={saisie.tiers}
+									erreur={erreurs.tiers}
+									lectureSeule={texteSeul}
+									aide={recetteSens ? 'Qui doit cette somme.' : 'À qui la payer.'}
+									autocomplete="off"
+								/>
+							{:else}
+								<ChampListe
+									etiquette="Paiement"
+									id="op-modePaiement"
+									name="modePaiement"
+									options={modes}
+									bind:valeur={saisie.modePaiement}
+								/>
+							{/if}
 							<Champ
 								etiquette={estCheque ? 'N° de chèque' : 'Référence'}
 								id="op-reference"

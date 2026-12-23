@@ -268,7 +268,7 @@ test.describe('UJ-2 : Sam compte la deuxième caisse de la Kermesse', () => {
 		await panneau.getByRole('combobox', { name: 'Nature de la ligne 1' }).fill('Buvette');
 		await panneau.getByRole('option', { name: 'Buvette', exact: true }).click();
 		await expect(panneau.getByLabel('Paiement')).toHaveValue('especes');
-		await expect(panneau.getByRole('combobox', { name: 'Compte' })).toHaveValue('Caisse 2');
+		await expect(panneau.getByRole('combobox', { name: 'Réglé par' })).toHaveValue('Caisse 2');
 		await panneau.getByRole('button', { name: 'Enregistrer', exact: false }).first().click();
 		await panneau.waitFor({ state: 'detached' });
 

@@ -278,7 +278,10 @@ export function creerExercices(socle: Socle, executer: Executer, lire: Lire) {
 					ecarts: cartes.filter(avecEcart),
 					lignes: lignesNonPointees(j, e),
 					pieces: piecesManquantes(j, neutres, e).length,
-					dettes: e.fin ? dettesSansPiece(j, e.fin, cloture?.clotureLe ?? null) : 0,
+					dettes:
+						e.debut && e.fin
+							? dettesSansPiece(j, { debut: e.debut, fin: e.fin }, cloture?.clotureLe ?? null)
+							: 0,
 					cheques: chequesARemettre(j, e),
 					refus: decision.ok ? null : decision.erreur,
 					cloture: cloture && {

@@ -37,6 +37,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Partez de ce que vous voulez faire : Dépense, Recette, Entre Comptes, ou Autre. Aucun signe à saisir, l’outil sait dans quel sens va l’argent.',
 			'Un montant accepte une addition : 220+180 donne 400,00 €. Dans une Ligne, la touche = insère ce qu’il reste à répartir.',
+			'Une facture reçue mais pas encore payée se saisit tout de suite : dans « Réglé par », choisissez « Pas encore réglé » et indiquez le tiers. Elle compte dans le résultat à sa date, sans toucher aucun Compte, et figure dans Créances et Dettes. Une recette que vous attendez se saisit de la même façon.',
 			'« Enregistrer et continuer » rouvre un formulaire vide, avec la même date et le même Compte : pratique pour une pile de tickets.'
 		]
 	},
@@ -74,6 +75,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Une Opération se corrige tant que son Exercice est ouvert. Son bloc Historique garde chaque modification.',
 			'« Annuler l’Opération » la sort des soldes et des états. Elle reste visible, avec son état, et le Journal en garde la trace.',
+			'Une Opération « À régler » se corrige et s’annule de la même façon, et sa somme la suit dans Créances et Dettes. Dès qu’elle a un règlement, elle garde son montant et sa date, et ne s’annule plus.',
 			'Une Opération pointée garde son montant et son Compte. Son libellé et sa note restent modifiables.',
 			'Dans un Exercice clôturé, rien ne change plus. Pour corriger, créez une nouvelle Opération dans un Exercice ouvert.'
 		]
@@ -83,6 +85,7 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Ce que disent les pastilles',
 		paragraphes: [
 			'Pointé : l’Opération est reliée à une ligne de votre relevé. À pointer : pas encore.',
+			'À régler : la somme compte dans le résultat, mais n’est pas encore payée ou encaissée. Cela ne dit rien du Pointage. Le filtre « Règlement » les réunit.',
 			'Clôturé : l’Exercice de l’Opération est clôturé, elle ne change plus. « Sur 2025-2026 » : une Ligne est rattachée à cet Exercice antérieur.',
 			'Suggestion : l’outil propose une Nature et une Action d’après une Opération semblable. Tab accepte, taper remplace.'
 		]
@@ -131,7 +134,8 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Créances et Dettes',
 		paragraphes: [
 			'Une Créance est une somme que l’on doit à l’association, une Dette une somme que l’association doit. Un remboursement de bénévole en attente se saisit comme une Dette.',
-			'Une somme en attente ne compte ni en recette, ni en dépense : seule l’Opération qui la solde touche le résultat et la trésorerie.',
+			'Une somme saisie dans une Opération « Pas encore réglé » compte dans le résultat à sa date, avec sa Nature et son Action. « Ouvrir » mène à cette Opération, où elle se corrige et reçoit sa Pièce.',
+			'Une somme ajoutée depuis cette page, ou reprise à l’assistant, ne compte ni en recette, ni en dépense tant qu’elle attend : seule l’Opération qui la solde touche le résultat et la trésorerie.',
 			'« Solder » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, et une même Opération peut solder plusieurs sommes.',
 			'Si l’Opération qui solde une somme est annulée, le reste dû remonte.',
 			'Une somme de l’an passé, reprise à l’assistant, se rattache à son Exercice d’origine au moment du paiement : elle ne compte pas dans le résultat de l’Exercice en cours.'
@@ -446,6 +450,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Bordereau',
 		ancre: 'bordereau',
 		definition: 'Liste des Chèques reçus d’une Remise, à déposer au guichet avec le paquet.'
+	},
+	{
+		terme: 'À régler',
+		ancre: 'a-regler',
+		definition:
+			'État d’une Opération sans mouvement de trésorerie, qui attend son règlement. Distinct de « à pointer ».'
 	},
 	{
 		terme: 'Créance, Dette',

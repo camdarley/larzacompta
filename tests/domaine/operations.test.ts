@@ -364,7 +364,7 @@ describe('lecture', () => {
 		expect(montantOperation(depense)).toBe(-1000);
 		expect(intentionDe(depense)).toBe('depense');
 		expect(intentionDe(operationJ({ montant: 500 }))).toBe('recette');
-		expect(montantOperation({ genre: 'compensee', cotes: [] })).toBe(0);
+		expect(montantOperation({ genre: 'compensee', cotes: [], lignes: [] })).toBe(0);
 		const interne = operationJ({ genre: 'interne', montant: -1000, lignes: [] });
 		expect(montantOperation(interne)).toBe(1000);
 	});

@@ -206,7 +206,22 @@ export type RangeeSuivi = {
 	geree: boolean;
 	/** La facture reçue, la notification. Une Dette sans Pièce se signale (bilan). */
 	pieces: PieceJ[];
+	/** Une Dette que rien ne justifie, et dont on attend la Pièce. */
+	sansPiece: boolean;
+	/** Née d'une Opération : la rangée y mène, et ses Pièces sont celles de l'Opération. */
+	operationId: number | null;
 };
+
+/** Les Pièces d'une somme née d'une Opération sont celles de l'Opération. */
+const piecesDe = (c: CreanceDetteJ, operations: ReadonlyMap<number, OperationJ>) =>
+	(estNee(c) ? operations.get(c.operationId as number)?.pieces : c.pieces) ?? [];
+
+/** Une Dette sans justificatif, hors Avoir, et sauf « Pas besoin de Pièce ». */
+const attendSaPiece = (c: CreanceDetteJ, operations: ReadonlyMap<number, OperationJ>) =>
+	c.sens === 'dette' &&
+	(c.factureId ?? null) === null &&
+	piecesDe(c, operations).length === 0 &&
+	!(estNee(c) && operations.get(c.operationId as number)?.sansPiece);
 
 export type BlocSuivi = { rangees: RangeeSuivi[]; total: Centimes };
 export type SuiviCreances = { aRecevoir: BlocSuivi; aPayer: BlocSuivi; date: DateCivile };
@@ -218,6 +233,7 @@ export function suivi(
 	d: DateCivile,
 	figeLe: Instant | null = null
 ): SuiviCreances {
+	const operations = nonAnnulees(j);
 	const rangees = j.creancesDettes.flatMap((c): RangeeSuivi[] => {
 		const reste = c.date <= d ? resteDu(c, j, d, figeLe) : centimes(0);
 		if (reste === 0) return [];
@@ -234,7 +250,9 @@ export function suivi(
 				note: c.note,
 				factureId: c.factureId ?? null,
 				geree: geeParSaFacture(c),
-				pieces: c.pieces ?? []
+				pieces: piecesDe(c, operations),
+				sansPiece: attendSaPiece(c, operations),
+				operationId: c.operationId ?? null
 			}
 		];
 	});
@@ -313,18 +331,19 @@ export function sommesSoldees(
 
 /**
  * Dette due à la fin de l'Exercice, sans Pièce : le bilan l'inscrit, rien ne la justifie. Celle
- * d'un Avoir a le sien.
+ * d'un Avoir a le sien. Née d'une Opération de cet Exercice, elle compte déjà dans ses Pièces
+ * manquantes (F6) ; née avant, elle ne se signale plus qu'ici.
  */
 export function dettesSansPiece(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
-	d: DateCivile,
+	{ debut, fin: d }: { debut: DateCivile; fin: DateCivile },
 	figeLe: Instant | null = null
 ): number {
+	const operations = nonAnnulees(j);
 	return j.creancesDettes.filter(
 		(c) =>
-			c.sens === 'dette' &&
-			(c.factureId ?? null) === null &&
-			(c.pieces ?? []).length === 0 &&
+			attendSaPiece(c, operations) &&
+			(!estNee(c) || c.date < debut) &&
 			c.date <= d &&
 			resteDu(c, j, d, figeLe) > 0
 	).length;

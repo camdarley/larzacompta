@@ -4,6 +4,7 @@
  */
 import type { SessionDeSaisie } from '../caisse/saisie.ts';
 import type { SoldeDeSomme } from '../creances/index.ts';
+import type { EtatReglement } from '../creances/sommes.ts';
 import type { DateCivile, Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { LigneReleveJ, OperationJ } from '../journal.ts';
@@ -37,6 +38,8 @@ export type RangeeOperation = {
 	pieces: number;
 	/** Pointé si un Côté l'est, À pointer pour une banque ou un livret. */
 	etat: EtatPointage | null;
+	/** « À régler », « Réglée en partie ». Null une fois réglée, ou sans somme. */
+	reglement: Exclude<EtatReglement, 'reglee'> | null;
 	rattachements: string[];
 	ligneTrouvee: string | null;
 };
@@ -93,5 +96,7 @@ export type DetailOperation = {
 	estDepense: boolean;
 	/** Créances et Dettes que cette Opération solde. */
 	soldes: SoldeDeSomme[];
+	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */
+	reglement: { etat: EtatReglement; reste: Centimes } | null;
 	historique: EntreeHistorique[];
 };

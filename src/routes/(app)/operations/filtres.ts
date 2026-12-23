@@ -26,7 +26,8 @@ export function filtresDepuisUrl(url: URL, exercice: Exercice | null) {
 		action: id('action'),
 		piece: piece === 'avec' || piece === 'sans' ? (piece as 'avec' | 'sans') : undefined,
 		anciennes: q.get('anciennes') === '1' ? ('1' as const) : undefined,
-		internes: q.get('internes') === '1' ? ('1' as const) : undefined
+		internes: q.get('internes') === '1' ? ('1' as const) : undefined,
+		reglement: q.get('reglement') === 'a_regler' ? ('a_regler' as const) : undefined
 	};
 	const recherche: FiltresRecherche = {
 		texte: lus.texte || undefined,
@@ -39,7 +40,8 @@ export function filtresDepuisUrl(url: URL, exercice: Exercice | null) {
 		natureId: lus.nature,
 		actionId: lus.action,
 		piece: lus.piece,
-		internes: lus.internes !== undefined
+		internes: lus.internes !== undefined,
+		aRegler: lus.reglement !== undefined
 	};
 	return { url: lus, recherche };
 }

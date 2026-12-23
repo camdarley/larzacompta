@@ -30,6 +30,37 @@ export const SANS_SOMME: SommesLiees = {
 	presentes: false
 };
 
+/** Somme qu'une Opération fait naître, avant ou après son écriture. */
+export type Naissance = { sens: CreanceDetteJ['sens']; montant: Centimes };
+
+/** Les sommes liées, avec la naissance que dit la saisie plutôt que celle déjà en base. */
+export const avecNaissance = (s: SommesLiees, n: Naissance | null): SommesLiees =>
+	n === null ? s : { ...s, naissance: signer(n.sens, n.montant), presentes: true };
+
+export type EtatReglement = 'a_regler' | 'partielle' | 'reglee';
+
+export const MOTS_REGLEMENT = { a_regler: 'À régler', partielle: 'Réglée en partie' } as const;
+
+/** « À régler » se déduit de la somme que l'Opération a fait naître (AD-12). Null : sans somme. */
+export function reglementDe(
+	operationId: number,
+	j: Journal
+): { etat: EtatReglement; reste: Centimes } | null {
+	const c = j.creancesDettes.find((x) => x.operationId === operationId);
+	if (c === undefined || c.annuleeLe !== null) return null;
+	const regle = totalRegle(c, j);
+	const reste = centimes(c.montant - regle);
+	return { etat: reste === 0 ? 'reglee' : regle === 0 ? 'a_regler' : 'partielle', reste };
+}
+
+/** Opérations dont la somme attend encore tout ou partie de son règlement. */
+export const operationsARegler = (j: Journal): ReadonlySet<number> =>
+	new Set(
+		j.creancesDettes
+			.filter((c) => estNee(c) && c.annuleeLe === null && totalRegle(c, j) < c.montant)
+			.map((c) => c.operationId as number)
+	);
+
 /** Règlements pas encore écrits : seules les sommes nées dans l'outil entrent dans l'équilibre. */
 export function sommesDesParts(
 	parts: readonly PartReglement[],
@@ -66,6 +97,18 @@ const abandons = (c: CreanceDetteJ, j: Journal) =>
 			o.cotes.length === 0 &&
 			c.reglements.some((r) => r.operationId === o.id)
 	);
+
+/** Une somme déjà réglée, même en partie, garde son montant et son sens. */
+export function controlerMontantDeLaSomme(
+	c: CreanceDetteJ,
+	n: Naissance,
+	j: Journal
+): Resultat<true> {
+	const change = c.sens !== n.sens || c.montant !== n.montant;
+	return change && totalRegle(c, j) > 0
+		? echec('somme_reglee', { champ: 'montant' })
+		: succes(true);
+}
 
 /** F8, F9 : corriger une Opération garde justes la somme qu'elle fait naître et celles qu'elle règle. */
 export function controlerDateDesSommes(
