@@ -1,7 +1,8 @@
 /** Recherche FR-11 et `palette` : des fonctions pures sur le grand journal (AD-4). */
+import { estARendre, operationsARegler, type FormeLue } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { GrandJournal, LigneJ, OperationJ } from '../journal.ts';
-import { formaterMontant, lireMontant, type Centimes } from '../montant.ts';
+import { centimes, formaterMontant, lireMontant, type Centimes } from '../montant.ts';
 import { montantOperation } from '../operations/lecture.ts';
 import { normaliser } from '../operations/suggestions.ts';
 import type { Action, Compte, Nature } from '../parametrage.ts';
@@ -17,6 +18,8 @@ export type FiltresRecherche = {
 	piece?: 'avec' | 'sans';
 	/** Mouvements internes seuls : `?internes=1`. */
 	internes?: boolean;
+	/** Sommes nées d'une Opération, pas encore réglées en entier. */
+	aRegler?: boolean;
 	/** Liste déjà calculée : les Opérations anciennes de la tuile `À faire`. */
 	ids?: readonly number[];
 };
@@ -79,15 +82,18 @@ function retenir(op: OperationJ, f: FiltresRecherche, annulee: boolean): Trouvee
 
 /** Les plus récentes d'abord. Une Opération annulée reste trouvable, avec son état (O8). */
 export function rechercher(
-	j: Pick<GrandJournal, 'operations' | 'operationsAnnulees'>,
+	j: Pick<GrandJournal, 'operations' | 'operationsAnnulees' | 'creancesDettes'>,
 	f: FiltresRecherche
 ): Trouvee[] {
 	const trouvees: Trouvee[] = [];
+	const dues = f.aRegler ? operationsARegler(j) : null;
 	for (const op of j.operations) {
+		if (dues !== null && !dues.has(op.id)) continue;
 		const t = retenir(op, f, false);
 		if (t) trouvees.push(t);
 	}
-	for (const op of j.operationsAnnulees) {
+	// Annulée, une somme n'attend plus rien.
+	for (const op of dues === null ? j.operationsAnnulees : []) {
 		const t = retenir(op, f, true);
 		if (t) trouvees.push(t);
 	}
@@ -122,9 +128,21 @@ function resumer(
 	return seul === undefined ? '' : (noms.find((n) => n.id === seul)?.libelle ?? '');
 }
 
+/** Une Opération sans Ligne déplace de l'argent, ou règle une somme qui compte déjà. */
+export function sansLigne(op: FormeLue, naissance: Centimes) {
+	if (op.genre === 'interne') return 'Mouvement interne';
+	if (estARendre(op, naissance)) return 'Somme à rendre';
+	return op.origine === 'cheque_rejete' ? 'Chèque rejeté' : 'Règlement';
+}
+
 /** Résumé d'une rangée : « Transport », « 3 Actions », « Sans Action ». */
-export function resumeAnalytique(op: Pick<OperationJ, 'genre' | 'lignes'>, n: Noms) {
-	if (op.genre === 'interne') return { natures: 'Mouvement interne', actions: '' };
+export function resumeAnalytique(
+	op: Pick<OperationJ, 'genre' | 'origine' | 'cotes' | 'lignes'>,
+	n: Noms,
+	/** Ce que l'Opération a fait naître : une somme reçue à rendre n'a pas de Ligne pour le dire. */
+	naissance: Centimes = centimes(0)
+) {
+	if (op.lignes.length === 0) return { natures: sansLigne(op, naissance), actions: '' };
 	const actions = distincts(op.lignes.map((l) => l.actionId));
 	const avecAction = actions.filter((a): a is number => a !== null);
 	return {
@@ -158,17 +176,14 @@ const LIMITE_PALETTE = 8;
 
 /** Une frappe de montant comme `250` cherche aussi dans les Lignes. */
 export function chercherPalette(
-	j: Pick<GrandJournal, 'operations'>,
+	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
 	actions: readonly Pick<Action, 'id' | 'libelle' | 'actif'>[],
 	texte: string
 ): ResultatsPalette {
 	const net = normaliser(texte);
 	if (net === '') return { operations: [], actions: [] };
 	return {
-		operations: rechercher({ operations: j.operations, operationsAnnulees: [] }, { texte }).slice(
-			0,
-			LIMITE_PALETTE
-		),
+		operations: rechercher({ ...j, operationsAnnulees: [] }, { texte }).slice(0, LIMITE_PALETTE),
 		actions: actions
 			.filter((a) => a.actif && normaliser(a.libelle).includes(net))
 			.slice(0, LIMITE_PALETTE)

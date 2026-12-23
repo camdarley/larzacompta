@@ -8,6 +8,7 @@
 	import type { LigneASaisir } from '#lib/domaine/releve/vues.ts';
 	import { urlAvec } from '#lib/ui/url.ts';
 	import FormulaireOperation from './FormulaireOperation.svelte';
+	import { COMPTE_A_REGLER } from './saisie.svelte.ts';
 
 	export type DonneesPanneau = {
 		contexte: ContexteSaisie;
@@ -87,6 +88,7 @@
 			intention={q.get('intention')}
 			preselection={{
 				compteId: Number(q.get('compte')) || null,
+				aRegler: q.get('compte') === COMPTE_A_REGLER,
 				mode: q.get('mode') as ModePaiement | null,
 				deId: Number(q.get('de')) || null,
 				versId: Number(q.get('vers')) || null

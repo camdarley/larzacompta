@@ -119,16 +119,42 @@ function sectionsResultat(
 			}
 		}
 	];
-	if (cr.anterieurs.groupes.length > 0) sections.push(sectionAnterieurs(cr.anterieurs, detail));
-	return sections;
+	return [...sections, ...sectionsHors(cr, detail)];
 }
 
-function sectionAnterieurs(b: CompteDeResultat['anterieurs'], detail: boolean): SectionDocument {
+/** Les blocs hors résultat : ils n'apparaissent que s'ils ont des Lignes. */
+function sectionsHors(
+	r: Pick<CompteDeResultat, 'anterieurs' | 'suivants'>,
+	detail: boolean
+): SectionDocument[] {
+	const blocs = [
+		[
+			'Sur Exercices antérieurs',
+			'Ces sommes bougent la trésorerie de l’Exercice, sans compter dans son résultat.',
+			r.anterieurs
+		],
+		[
+			'Sur Exercices suivants',
+			'Payées ou reçues d’avance, ces sommes comptent dans l’Exercice visé.',
+			r.suivants
+		]
+	] as const;
+	return blocs.flatMap(([titre, phrase, bloc]) =>
+		bloc.groupes.length > 0 ? [sectionHors(titre, phrase, bloc, detail)] : []
+	);
+}
+
+function sectionHors(
+	titre: string,
+	phrase: string,
+	b: CompteDeResultat['anterieurs'],
+	detail: boolean
+): SectionDocument {
 	return {
-		titre: 'Sur Exercices antérieurs',
-		phrases: ['Ces sommes bougent la trésorerie de l’Exercice, sans compter dans son résultat.'],
+		titre,
+		phrases: [phrase],
 		tableau: {
-			legende: 'Sur Exercices antérieurs',
+			legende: titre,
 			colonnes: COLONNES_RESULTAT,
 			rangees: [...rangeesGroupes(b.groupes, detail), rangeeTotal('Total hors résultat', b)]
 		}
@@ -313,8 +339,10 @@ export function modeleActions(
 			}
 		}
 	];
-	if (r.anterieurs.groupes.length > 0) sections.push(sectionAnterieurs(r.anterieurs, true));
-	return { ...entete('Résultat par Action', 'actions', e, association), sections };
+	return {
+		...entete('Résultat par Action', 'actions', e, association),
+		sections: [...sections, ...sectionsHors(r, true)]
+	};
 }
 
 export function modeleAction(a: NoeudAction, e: Exercice, association: string): ModeleDocument {

@@ -30,7 +30,7 @@ const ECRANS: [string, string][] = [
 	['operation-nouvelle', '/operations?op=nouvelle'],
 	['aide', '/aide'],
 	['creances', '/creances-dettes'],
-	['creance-ajout', '/creances-dettes?ajout=dette'],
+	['creance-ajout', '/creances-dettes?ajout=reprise'],
 	['pieces-manquantes', '/pieces'],
 	['pieces-toutes', '/pieces/toutes'],
 	['pieces-photo', '/pieces/photo'],

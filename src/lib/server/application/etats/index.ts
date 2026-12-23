@@ -5,7 +5,11 @@
 import { recettesARevoir } from '#lib/domaine/caisse/saisie.ts';
 import { formaterDateLongue } from '#lib/domaine/dates.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
-import type { GrandJournal } from '#lib/domaine/journal.ts';
+import type { CreanceDetteJ, GrandJournal } from '#lib/domaine/journal.ts';
+import { sommeCentimes } from '#lib/domaine/montant.ts';
+import { totalRegle } from '#lib/domaine/creances/index.ts';
+import { sommesACompleter } from '#lib/domaine/creances/completer.ts';
+import { estNee } from '#lib/domaine/creances/sommes.ts';
 import { messageAnomalie } from '#lib/domaine/etats/anomalies.ts';
 import {
 	bilan,
@@ -45,7 +49,9 @@ import {
 	csvComptages,
 	csvLignes,
 	csvOperations,
+	csvCreancesDettes,
 	csvPointages,
+	csvReglements,
 	csvRemises,
 	csvSessions,
 	lisezMoi,
@@ -62,7 +68,7 @@ import {
 import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
 import { serialiserCloture } from '#lib/domaine/etats/cloture.ts';
 import { verifierJournal, type Violation } from '#lib/domaine/etats/verification.ts';
-import { controlerSuite, totalFacture } from '#lib/domaine/factures/index.ts';
+import { controlerSuite, totalFacture, type Facture } from '#lib/domaine/factures/index.ts';
 import { piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { chequesAbsents } from '#lib/domaine/releve/cheques.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
@@ -88,11 +94,31 @@ export function parametrageDe(
 		: parametrageCourant(depots);
 }
 
+/** F5 : l'Avoir retire toute la recette, éteint la Créance et doit exactement l'argent encaissé. */
+function violationsAvoir(j: GrandJournal, creance: CreanceDetteJ, avoir: Facture): Violation[] {
+	const dette = j.creancesDettes.find((d) => d.factureId === avoir.id && d.annuleeLe === null);
+	const reprise = j.operations.find(
+		(o) =>
+			o.cotes.length === 0 &&
+			o.reference === avoir.numero &&
+			(o.id === dette?.operationId || creance.reglements.some((r) => r.operationId === o.id))
+	);
+	const retire = sommeCentimes(reprise?.lignes.map((l) => l.montant) ?? []);
+	const eteint = creance.reglements.find((r) => r.operationId === reprise?.id)?.montant ?? 0;
+	const juste =
+		retire === -creance.montant &&
+		totalRegle(creance, j) === creance.montant &&
+		(dette?.montant ?? 0) === creance.montant - eteint;
+	return juste
+		? []
+		: [{ invariant: 'F5', message: `L'Avoir ${avoir.numero} ne reprend pas toute sa Facture.` }];
+}
+
 /** F3, F5, F7 : la suite sans trou, le PDF conservé, la Créance de chaque Facture validée. */
 function violationsFactures(
 	depots: Pick<Depots, 'factures'>,
 	fichiers: Socle['fichiers'],
-	j: Pick<GrandJournal, 'creancesDettes'>
+	j: GrandJournal
 ): Violation[] {
 	const factures = depots.factures.lister();
 	const suite = controlerSuite(factures, depots.factures.compteurs());
@@ -107,6 +133,10 @@ function violationsFactures(
 			const creance = j.creancesDettes.find((c) => c.factureId === f.id && c.sens === 'creance');
 			if (f.type === 'facture' && creance?.montant !== totalFacture(f.lignes)) {
 				v.push({ invariant: 'F3', message: `La Créance de ${f.numero} ne suit pas sa Facture.` });
+			}
+			if (creance && estNee(creance)) {
+				const avoir = factures.find((x) => x.avoirDeId === f.id);
+				if (avoir) v.push(...violationsAvoir(j, creance, avoir));
 			}
 			return v;
 		})
@@ -148,6 +178,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 		const caisses = cartes.filter((c) => c.compte.type === 'caisse');
 		const absents = chequesAbsents(j, e.fin as string).length;
 		const recettes = recettesARevoir(j).length;
+		const incompletes = sommesACompleter(j, e);
 		const taches = cloture
 			? []
 			: [
@@ -163,7 +194,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					...(caisses.length > 0
 						? [{ id: 'sessions' as const, compteur: sessionsNonCloturees(j, e) }]
 						: []),
-					...(recettes > 0 ? [{ id: 'recettes' as const, compteur: recettes }] : [])
+					...(recettes > 0 ? [{ id: 'recettes' as const, compteur: recettes }] : []),
+					...(incompletes > 0 ? [{ id: 'a_completer' as const, compteur: incompletes }] : [])
 				];
 		const anomalies = anomaliesEquation(equationDeControle(j, e, p));
 		const { lignes, constats } = j.relevesDemesures;
@@ -409,6 +441,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					'LISEZMOI.txt': lisezMoi(nomApe(), formaterDateLongue(ctx.aujourdhui), j.exercices),
 					'operations.csv': csv(csvOperations(j, p)),
 					'lignes.csv': csv(csvLignes(j, p, parExercice)),
+					'creances-dettes.csv': csv(csvCreancesDettes(j, p, parExercice)),
+					'reglements.csv': csv(csvReglements(j)),
 					'pointages.csv': csv(csvPointages(j, p)),
 					'comptages.csv': csv(csvComptages(j, p)),
 					'sessions.csv': csv(csvSessions(j, p)),

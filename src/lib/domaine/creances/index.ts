@@ -1,13 +1,16 @@
 /**
- * Créances et Dettes (AD-12, F1, F2). Comptabilité de trésorerie : une Créance ou une Dette ne
- * produit aucune Ligne. Le reste dû se calcule à la date demandée, rien n'est stocké (AD-4).
+ * Créances et Dettes (AD-12, F1, F2). Née dans l'outil, une somme compte par les Lignes de son
+ * Opération d'origine : voir `sommes.ts`. Sans origine, seul son règlement porte des Lignes.
+ * Le reste dû se calcule à la date demandée, rien n'est stocké (AD-4).
  */
+import type { Completion } from './completer.ts';
 import { ajouterJours, instantVersDate, type DateCivile, type Instant } from '../dates.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
 import { anneeExerciceDe, type Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, OperationJ, PieceJ } from '../journal.ts';
 import { centimes, type Centimes } from '../montant.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
+import { estNee } from './sommes.ts';
 
 export type Sens = CreanceDetteJ['sens'];
 
@@ -22,6 +25,7 @@ function somme(valeurs: readonly number[]): Centimes {
 /**
  * F2 : montant − règlements d'Opérations non annulées datées au plus tard `d`.
  * Annulée, elle vaut 0 à partir de sa date d'annulation seulement : un état passé ne bouge pas.
+ * Née dans l'outil, elle vit avec son Opération : annulée, elle n'a jamais compté, à aucune date.
  * `figeLe` : clôture de l'Exercice lu. Une annulation venue après ne le touche plus (FR-3).
  */
 export function resteDu(
@@ -30,9 +34,13 @@ export function resteDu(
 	d: DateCivile,
 	figeLe: Instant | null = null
 ): Centimes {
-	const annulee = c.annuleeLe !== null && (figeLe === null || c.annuleeLe <= figeLe);
-	if (annulee && instantVersDate(c.annuleeLe as Instant) <= d) return centimes(0);
 	const operations = nonAnnulees(j);
+	if (estNee(c)) {
+		if (!operations.has(c.operationId as number)) return centimes(0);
+	} else {
+		const annulee = c.annuleeLe !== null && (figeLe === null || c.annuleeLe <= figeLe);
+		if (annulee && instantVersDate(c.annuleeLe as Instant) <= d) return centimes(0);
+	}
 	const regle = c.reglements.filter((r) => {
 		const op = operations.get(r.operationId);
 		return op !== undefined && op.date <= d;
@@ -101,11 +109,13 @@ export type PartReglement = { creanceId: number; montant: Centimes };
 
 /**
  * Une Opération solde une ou plusieurs sommes (F1). Une Créance s'encaisse, une Dette se paie.
- * Plusieurs parts ne dépassent pas ce que l'Opération déplace.
+ * Plusieurs parts ne dépassent pas ce que l'Opération déplace. F9 : jamais avant la somme, pour celles
+ * nées dans l'outil. Les anciennes restent comme elles ont été saisies.
  */
 export function deciderReglements(
 	parts: readonly PartReglement[],
 	montantOperation: Centimes,
+	date: DateCivile,
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>
 ): Resultat<true> {
 	if (parts.length === 0) return echec('element_introuvable');
@@ -114,6 +124,7 @@ export function deciderReglements(
 		if (c === undefined) return echec('element_introuvable');
 		if (c.annuleeLe !== null) return echec('creance_annulee');
 		if ((c.sens === 'creance') !== montantOperation > 0) return echec('reglement_sens');
+		if (estNee(c) && date < c.date) return echec('reglement_anterieur', { champ: 'date' });
 		const memeSomme = parts.filter((p) => p.creanceId === part.creanceId);
 		const demande = somme(memeSomme.map((p) => p.montant));
 		if (totalRegle(c, j) + demande > c.montant) return echec('reglement_excessif');
@@ -196,6 +207,38 @@ export type RangeeSuivi = {
 	geree: boolean;
 	/** La facture reçue, la notification. Une Dette sans Pièce se signale (bilan). */
 	pieces: PieceJ[];
+	/** Une Dette que rien ne justifie, et dont on attend la Pièce. */
+	sansPiece: boolean;
+	/** Née d'une Opération : la rangée y mène, et ses Pièces sont celles de l'Opération. */
+	operationId: number | null;
+	/** Ce que ferait l'abandon. Null : elle ne s'abandonne pas. */
+	abandon: EffetAbandon | null;
+	/** Saisie avant la 1.3.0 : il lui manque sa Nature. Null : rien à compléter. */
+	completion: Completion | null;
+};
+
+/** Les Pièces d'une somme née d'une Opération sont celles de l'Opération. */
+const piecesDe = (c: CreanceDetteJ, operations: ReadonlyMap<number, OperationJ>) =>
+	(estNee(c) ? operations.get(c.operationId as number)?.pieces : c.pieces) ?? [];
+
+/** Une Dette sans justificatif, hors Avoir, et sauf « Pas besoin de Pièce ». */
+const attendSaPiece = (c: CreanceDetteJ, operations: ReadonlyMap<number, OperationJ>) =>
+	c.sens === 'dette' &&
+	(c.factureId ?? null) === null &&
+	piecesDe(c, operations).length === 0 &&
+	// Une somme reçue à rendre n'est pas une dépense : aucune facture ne la justifie.
+	(!estNee(c) || attendUnePiece(operations.get(c.operationId as number)));
+
+const attendUnePiece = (op: OperationJ | undefined) =>
+	op !== undefined && !op.sansPiece && op.lignes.some((l) => l.montant < 0);
+
+/** L'abandon se date d'aujourd'hui : il porte sur le reste d'aujourd'hui, pas de la date regardée. */
+export type EffetExercice = { exercice: string; effet: Centimes };
+export type EffetAbandon = {
+	reste: Centimes;
+	/** Vide : l'abandon ne change aucun résultat. */
+	effets: EffetExercice[];
+	demandeNature: boolean;
 };
 
 export type BlocSuivi = { rangees: RangeeSuivi[]; total: Centimes };
@@ -206,8 +249,11 @@ export function suivi(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
 	actions: readonly { id: number; libelle: string }[],
 	d: DateCivile,
-	figeLe: Instant | null = null
+	figeLe: Instant | null = null,
+	abandonDe: (c: CreanceDetteJ) => EffetAbandon | null = () => null,
+	completionDe: (c: CreanceDetteJ) => Completion | null = () => null
 ): SuiviCreances {
+	const operations = nonAnnulees(j);
 	const rangees = j.creancesDettes.flatMap((c): RangeeSuivi[] => {
 		const reste = c.date <= d ? resteDu(c, j, d, figeLe) : centimes(0);
 		if (reste === 0) return [];
@@ -224,7 +270,11 @@ export function suivi(
 				note: c.note,
 				factureId: c.factureId ?? null,
 				geree: geeParSaFacture(c),
-				pieces: c.pieces ?? []
+				pieces: piecesDe(c, operations),
+				sansPiece: attendSaPiece(c, operations),
+				operationId: c.operationId ?? null,
+				abandon: abandonDe(c),
+				completion: completionDe(c)
 			}
 		];
 	});
@@ -238,6 +288,8 @@ export function suivi(
 /** Ce que le `panneau` reprend pour solder une somme : rien à ressaisir. */
 export type SommeASolder = {
 	id: number;
+	/** Née dans l'outil : elle compte déjà, son règlement ne demande ni Nature, ni Action. */
+	nee: boolean;
 	sens: Sens;
 	tiers: string;
 	motif: string;
@@ -259,9 +311,11 @@ export function sommeASolder(
 	if (c.annuleeLe !== null) return null;
 	const reste = centimes(c.montant - totalRegle(c, j));
 	if (reste <= 0) return null;
-	const propose = rattachementPropose(j.exercices, c, aujourdhui);
+	// Née dans l'outil, elle compte déjà à sa date : son règlement n'a rien à rattacher.
+	const propose = estNee(c) ? null : rattachementPropose(j.exercices, c, aujourdhui);
 	return {
 		id: c.id,
+		nee: estNee(c),
 		sens: c.sens,
 		tiers: c.tiers,
 		motif: c.motif,
@@ -276,6 +330,7 @@ export function sommeASolder(
 
 export type SoldeDeSomme = {
 	creanceId: number;
+	nee: boolean;
 	sens: Sens;
 	tiers: string;
 	motif: string;
@@ -292,6 +347,7 @@ export function sommesSoldees(
 			.filter((r) => r.operationId === op.id)
 			.map((r) => ({
 				creanceId: c.id,
+				nee: estNee(c),
 				sens: c.sens,
 				tiers: c.tiers,
 				motif: c.motif,
@@ -302,18 +358,19 @@ export function sommesSoldees(
 
 /**
  * Dette due à la fin de l'Exercice, sans Pièce : le bilan l'inscrit, rien ne la justifie. Celle
- * d'un Avoir a le sien.
+ * d'un Avoir a le sien. Née d'une Opération de cet Exercice, elle compte déjà dans ses Pièces
+ * manquantes (F6) ; née avant, elle ne se signale plus qu'ici.
  */
 export function dettesSansPiece(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
-	d: DateCivile,
+	{ debut, fin: d }: { debut: DateCivile; fin: DateCivile },
 	figeLe: Instant | null = null
 ): number {
+	const operations = nonAnnulees(j);
 	return j.creancesDettes.filter(
 		(c) =>
-			c.sens === 'dette' &&
-			(c.factureId ?? null) === null &&
-			(c.pieces ?? []).length === 0 &&
+			attendSaPiece(c, operations) &&
+			(!estNee(c) || c.date < debut) &&
 			c.date <= d &&
 			resteDu(c, j, d, figeLe) > 0
 	).length;

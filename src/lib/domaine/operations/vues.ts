@@ -4,6 +4,7 @@
  */
 import type { SessionDeSaisie } from '../caisse/saisie.ts';
 import type { SoldeDeSomme } from '../creances/index.ts';
+import type { EtatReglement } from '../creances/sommes.ts';
 import type { DateCivile, Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { LigneReleveJ, OperationJ } from '../journal.ts';
@@ -37,6 +38,8 @@ export type RangeeOperation = {
 	pieces: number;
 	/** Pointé si un Côté l'est, À pointer pour une banque ou un livret. */
 	etat: EtatPointage | null;
+	/** « À régler », « Réglée en partie ». Null une fois réglée, ou sans somme. */
+	reglement: Exclude<EtatReglement, 'reglee'> | null;
 	rattachements: string[];
 	ligneTrouvee: string | null;
 };
@@ -91,7 +94,19 @@ export type DetailOperation = {
 	pieces: PieceVue[];
 	/** La case « Pas besoin de Pièce » ne concerne qu'une dépense (FR-27). */
 	estDepense: boolean;
-	/** Créances et Dettes que cette Opération solde. */
+	/** Créances et Dettes que cette Opération règle. */
 	soldes: SoldeDeSomme[];
+	/** Elle retire du résultat une somme perdue : elle ne se corrige pas, elle s'annule. */
+	abandon: boolean;
+	/** Une somme à rendre qu'on a gardée : elle se lit comme un abandon, et compte en recette. */
+	gardee: boolean;
+	/** Somme reçue à rendre, suivie comme une Dette (FR-8). */
+	aRendre: boolean;
+	/** La Créance ou la Dette qu'elle a fait naître : elle se règle depuis ici. */
+	sommeNee: number | null;
+	/** La Facture ou l'Avoir dont elle porte la recette, ou la reprise. */
+	document: { id: number; numero: string; type: 'facture' | 'avoir'; fige: boolean } | null;
+	/** Saisie « Pas encore réglé » : où en est la somme qu'elle a fait naître. */
+	reglement: { etat: EtatReglement; reste: Centimes } | null;
 	historique: EntreeHistorique[];
 };

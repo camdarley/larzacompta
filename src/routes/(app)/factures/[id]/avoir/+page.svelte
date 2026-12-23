@@ -79,8 +79,9 @@
 			<p>Rien n’a été encaissé : la Créance s’éteint, et aucune Dette ne s’ouvre.</p>
 		{/if}
 		<p class="t-muted">
-			Daté du {formaterDateLongue(plan.date)}, il prend le prochain numéro de la suite. Le résultat
-			ne bouge pas : un Avoir ne produit aucune Ligne.
+			Daté du {formaterDateLongue(plan.date)}, il prend le prochain numéro de la suite. {plan.compte
+				? `La recette sort du résultat à cette date : il baisse de ${formaterMontant(plan.total)}.`
+				: 'Cette facture date d’avant la version 1.3.0 : sa recette compte à l’encaissement, le résultat ne bouge donc pas aujourd’hui.'}
 		</p>
 		<div class="actions">
 			<Bouton onclick={() => (confirmer = true)}>Créer l’Avoir…</Bouton>

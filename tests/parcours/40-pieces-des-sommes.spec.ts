@@ -46,7 +46,7 @@ const zoneDepot = (page: Page) => panneau(page).locator('input[type=file]').firs
 const aPayer = (page: Page) => page.getByRole('region', { name: 'À payer' });
 
 async function ajouterDette(page: Page, tiers: string, motif: string, fichier?: string) {
-	await expect(() => page.goto('/creances-dettes?ajout=dette')).toPass();
+	await expect(() => page.goto('/creances-dettes?ajout=reprise')).toPass();
 	await panneau(page).getByLabel('Sens').selectOption('dette');
 	await panneau(page).getByLabel('Tiers').fill(tiers);
 	await panneau(page).getByLabel('Motif').fill(motif);
@@ -59,6 +59,15 @@ async function ajouterDette(page: Page, tiers: string, motif: string, fichier?: 
 	await page.getByRole('dialog').waitFor({ state: 'detached' });
 }
 
+test('4.4 : la saisie se contrôle, et la saisie reste à l’écran', async ({ page }) => {
+	await page.goto('/creances-dettes?ajout=reprise', { waitUntil: 'networkidle' });
+	await panneau(page).getByLabel('Tiers').fill('Sans montant');
+	await panneau(page).getByLabel('Motif').fill('Oubli');
+	await panneau(page).getByRole('button', { name: 'Enregistrer' }).click();
+	await expect(panneau(page).getByText('Ce champ est à remplir.').first()).toBeVisible();
+	await expect(panneau(page).getByLabel('Tiers')).toHaveValue('Sans montant');
+});
+
 test('la facture se joint à la Dette, puis au paiement qui la solde', async ({ page }) => {
 	await ajouterDette(page, 'Autocars fictifs', 'Transport du Cross', 'facture-cross.pdf');
 	const rangee = aPayer(page).getByRole('row', { name: /Autocars fictifs/ });
@@ -66,10 +75,10 @@ test('la facture se joint à la Dette, puis au paiement qui la solde', async ({ 
 	await expect(rangee).not.toContainText('Sans Pièce');
 	await axeSansViolation(page);
 
-	await rangee.getByRole('link', { name: 'Solder' }).click();
+	await rangee.getByRole('link', { name: /^Régler/ }).click();
 	await expect(panneau(page).getByText('facture-cross.pdf', { exact: true })).toBeVisible();
 	await expect(
-		panneau(page).getByText('Pièce de la somme soldée, jointe avec l’Opération')
+		panneau(page).getByText('Pièce de la somme réglée, jointe avec l’Opération')
 	).toBeVisible();
 	await expect(panneau(page).getByText('Pas besoin de Pièce')).toHaveCount(0);
 	await choisir(page, 'Nature de la ligne 1', 'Fournitures');

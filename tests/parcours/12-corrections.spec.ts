@@ -94,7 +94,7 @@ test('2.5 : un Côté pointé verrouille montant et Compte, le reste se corrige'
 	await page.goto(`/operations?op=${id}`);
 	await expect(panneau(page).getByText('Cette Opération est pointée')).toBeVisible();
 	await expect(montant(page)).toHaveAttribute('readonly', '');
-	await expect(panneau(page).getByRole('combobox', { name: 'Compte' })).toHaveAttribute(
+	await expect(panneau(page).getByRole('combobox', { name: 'Réglé par' })).toHaveAttribute(
 		'readonly',
 		''
 	);

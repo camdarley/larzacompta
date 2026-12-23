@@ -74,3 +74,15 @@ export function instancePrete() {
 		}
 	};
 }
+
+/** Une Facture telle que la 1.2.0 la laissait : une Créance, sans Opération d'origine. */
+export function factureDAvant(i: Pick<ReturnType<typeof instancePrete>, 'base'>, id: number) {
+	const operation = i.base
+		.prepare('SELECT operation_id FROM creance_dette WHERE facture_id = ?')
+		.pluck()
+		.get(id);
+	i.base.prepare('UPDATE creance_dette SET operation_id = NULL WHERE facture_id = ?').run(id);
+	i.base
+		.prepare('UPDATE operation SET annulee_le = cree_le, annulee_par = cree_par WHERE id = ?')
+		.run(operation);
+}

@@ -19,6 +19,7 @@ type FactureBrute = {
 	tiers_adresse: string;
 	date_emission: string | null;
 	action_id: number | null;
+	nature_id: number | null;
 	identite_figee_json: string | null;
 	fichier_sha256: string | null;
 	valide_le: string | null;
@@ -49,6 +50,7 @@ const versFacture = (f: FactureBrute, lignes: LigneFacture[]): Facture => ({
 	tiersAdresse: f.tiers_adresse,
 	dateEmission: f.date_emission,
 	actionId: f.action_id,
+	natureId: f.nature_id,
 	identite:
 		f.identite_figee_json === null ? null : (JSON.parse(f.identite_figee_json) as IdentiteFacture),
 	fichierSha256: f.fichier_sha256,
@@ -69,12 +71,12 @@ export function creerDepotFactures(base: Base): DepotFactures {
 			'SELECT facture_id, designation, quantite, prix_unitaire_centimes FROM facture_ligne WHERE facture_id = ? ORDER BY ordre'
 		),
 		creer: base.prepare(`
-			INSERT INTO facture (type, tiers_nom, tiers_adresse, date_emission, action_id, cree_le)
-			VALUES ('facture', @tiersNom, @tiersAdresse, @dateEmission, @actionId, @creeLe)
+			INSERT INTO facture (type, tiers_nom, tiers_adresse, date_emission, action_id, nature_id, cree_le)
+			VALUES ('facture', @tiersNom, @tiersAdresse, @dateEmission, @actionId, @natureId, @creeLe)
 		`),
 		modifier: base.prepare(`
 			UPDATE facture SET tiers_nom = @tiersNom, tiers_adresse = @tiersAdresse,
-				date_emission = @dateEmission, action_id = @actionId
+				date_emission = @dateEmission, action_id = @actionId, nature_id = @natureId
 			WHERE id = @id
 		`),
 		supprimer: base.prepare('DELETE FROM facture WHERE id = ?'),
@@ -96,8 +98,10 @@ export function creerDepotFactures(base: Base): DepotFactures {
 			WHERE id = @id
 		`),
 		creerAvoir: base.prepare(`
-			INSERT INTO facture (type, avoir_de_id, tiers_nom, tiers_adresse, date_emission, action_id, cree_le)
-			VALUES ('avoir', @factureId, @tiersNom, @tiersAdresse, @dateEmission, @actionId, @valideLe)
+			INSERT INTO facture (type, avoir_de_id, tiers_nom, tiers_adresse, date_emission, action_id, nature_id,
+				cree_le)
+			VALUES ('avoir', @factureId, @tiersNom, @tiersAdresse, @dateEmission, @actionId, @natureId,
+				@valideLe)
 		`),
 		fichiers: base.prepare('SELECT fichier_sha256 FROM facture WHERE fichier_sha256 IS NOT NULL')
 	};

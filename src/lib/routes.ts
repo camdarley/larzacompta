@@ -98,6 +98,8 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/api/pieces/[id]/detacher': 'saisir',
 	'/api/pieces/[id]/supprimer': 'saisir',
 	'/api/creances/solder': 'saisir',
+	'/api/creances/[id]/abandonner': 'saisir',
+	'/api/creances/[id]/completer': 'saisir',
 	'/api/creances/[id]/annuler': 'saisir',
 	'/api/creances/[id]/retablir': 'saisir',
 	'/api/factures': 'saisir',

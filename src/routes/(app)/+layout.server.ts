@@ -51,7 +51,7 @@ export function load({ locals, url }) {
 					modele: lireDetail(url.searchParams.get('depuis') ?? url.searchParams.get('rendre')),
 					ligne: lireLigne(url.searchParams.get('releve')),
 					solder: lireSomme(url.searchParams.get('solder')),
-					sommes: lireSommes(parametre === 'nouvelle' && url.searchParams.has('solder')),
+					sommes: lireSommes(parametre === 'nouvelle'),
 					introuvable: parametre !== 'nouvelle' && detail === null
 				};
 

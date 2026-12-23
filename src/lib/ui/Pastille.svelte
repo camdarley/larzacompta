@@ -3,7 +3,10 @@
 		Check,
 		Circle,
 		CircleAlert,
+		CircleDashed,
 		CornerUpLeft,
+		CornerUpRight,
+		Hourglass,
 		Lock,
 		Pencil,
 		Sparkles,
@@ -19,6 +22,10 @@
 		| 'cloture'
 		| 'brouillon'
 		| 'rattachee'
+		| 'avance'
+		| 'a_regler'
+		| 'partielle'
+		| 'a_completer'
 		| 'ouvert';
 
 	let { etat, texte }: { etat: EtatPastille; texte?: string } = $props();
@@ -32,7 +39,11 @@
 		suggestion: { mot: 'Suggestion', icone: Sparkles, ton: 'violet' },
 		cloture: { mot: 'Clôturé', icone: Lock, ton: 'creux' },
 		brouillon: { mot: 'Brouillon', icone: Pencil, ton: 'creux' },
-		rattachee: { mot: 'Sur Exercice antérieur', icone: CornerUpLeft, ton: 'creux' },
+		rattachee: { mot: 'Sur autre Exercice', icone: CornerUpLeft, ton: 'creux' },
+		avance: { mot: 'Payé d’avance', icone: CornerUpRight, ton: 'creux' },
+		a_regler: { mot: 'À régler', icone: Hourglass, ton: 'creux' },
+		partielle: { mot: 'Réglée en partie', icone: CircleDashed, ton: 'creux' },
+		a_completer: { mot: 'À compléter', icone: CircleAlert, ton: 'ambre' },
 		ouvert: { mot: 'Ouvert', icone: Circle, ton: 'vert' }
 	} as const;
 

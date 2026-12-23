@@ -37,6 +37,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Partez de ce que vous voulez faire : Dépense, Recette, Entre Comptes, ou Autre. Aucun signe à saisir, l’outil sait dans quel sens va l’argent.',
 			'Un montant accepte une addition : 220+180 donne 400,00 €. Dans une Ligne, la touche = insère ce qu’il reste à répartir.',
+			'Une facture reçue mais pas encore payée se saisit tout de suite : dans « Réglé par », choisissez « Pas encore réglé » et indiquez le tiers. Elle compte dans le résultat à sa date, sans toucher aucun Compte, et figure dans Créances et Dettes. Une recette que vous attendez se saisit de la même façon.',
 			'« Enregistrer et continuer » rouvre un formulaire vide, avec la même date et le même Compte : pratique pour une pile de tickets.'
 		]
 	},
@@ -46,7 +47,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Une facture peut concerner plusieurs Actions : répartissez-la en Lignes. Tant que la somme des Lignes n’égale pas le montant, le reste s’affiche et rien ne s’enregistre.',
 			'Une Ligne de sens contraire réduit une dépense : c’est le cas d’un avoir sur une facture. Une Ligne sans Action est permise : le fonctionnement courant n’en a pas besoin.',
-			'Une Ligne peut se rattacher à un Exercice antérieur, par exemple un paiement tardif. Elle compte dans l’Exercice où l’argent a bougé, dans un bloc à part.'
+			'Une Ligne peut se rattacher à un autre Exercice. Un paiement tardif se rattache à un Exercice antérieur : il reste hors du résultat de l’année. Une somme payée ou reçue d’avance se rattache à l’Exercice suivant, s’il est ouvert : elle compte dans le résultat de cet Exercice.'
 		]
 	},
 	{
@@ -55,7 +56,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Entre Comptes : un virement vers le livret ou un dépôt d’espèces. L’argent change de place, sans recette ni dépense. Chaque côté a sa date.',
 			'Remboursement d’un fournisseur : retrouvez la dépense d’origine, indiquez le montant reçu. La dépense de l’Action diminue d’autant.',
-			'Somme à rendre : un trop-perçu reçu puis rendu. Le résultat ne bouge pas. « Rendre cette somme » prépare la sortie et relie les deux Opérations.',
+			'Somme à rendre : un trop-perçu ou une caution, reçu puis rendu. Le résultat ne bouge pas. Elle figure dans Créances et Dettes, à payer, jusqu’à ce que vous l’ayez rendue avec « Régler », en une ou plusieurs fois.',
 			'Opération compensée : le fournisseur a encaissé des ventes pour vous, et ne facture que la différence. L’Action voit la facture et les ventes, le Compte seulement le différentiel.',
 			'Paiement en plusieurs fois : reliez les Opérations avec « Relier à une autre Opération ». Chacune affiche le total. L’outil ne calcule et ne déclare aucune cotisation.'
 		]
@@ -74,6 +75,7 @@ export const ARTICLES: readonly Article[] = [
 		paragraphes: [
 			'Une Opération se corrige tant que son Exercice est ouvert. Son bloc Historique garde chaque modification.',
 			'« Annuler l’Opération » la sort des soldes et des états. Elle reste visible, avec son état, et le Journal en garde la trace.',
+			'Une Opération « À régler » se corrige et s’annule de la même façon, et sa somme la suit dans Créances et Dettes. Dès qu’elle a un règlement, elle garde son montant et sa date, et ne s’annule plus.',
 			'Une Opération pointée garde son montant et son Compte. Son libellé et sa note restent modifiables.',
 			'Dans un Exercice clôturé, rien ne change plus. Pour corriger, créez une nouvelle Opération dans un Exercice ouvert.'
 		]
@@ -83,7 +85,8 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Ce que disent les pastilles',
 		paragraphes: [
 			'Pointé : l’Opération est reliée à une ligne de votre relevé. À pointer : pas encore.',
-			'Clôturé : l’Exercice de l’Opération est clôturé, elle ne change plus. « Sur 2025-2026 » : une Ligne est rattachée à cet Exercice antérieur.',
+			'À régler : la somme compte dans le résultat, mais n’est pas encore payée ou encaissée. Cela ne dit rien du Pointage. Le filtre « Règlement » les réunit.',
+			'Clôturé : l’Exercice de l’Opération est clôturé, elle ne change plus. « Sur 2025-2026 » : une Ligne est rattachée à cet autre Exercice. « Payé en 2026-2027 » ou « Reçu en 2026-2027 » : la somme compte ici, mais l’argent a bougé cette année-là. « Daté en 2026-2027 » : elle n’est pas encore réglée.',
 			'Suggestion : l’outil propose une Nature et une Action d’après une Opération semblable. Tab accepte, taper remplace.'
 		]
 	},
@@ -131,9 +134,12 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Créances et Dettes',
 		paragraphes: [
 			'Une Créance est une somme que l’on doit à l’association, une Dette une somme que l’association doit. Un remboursement de bénévole en attente se saisit comme une Dette.',
-			'Une somme en attente ne compte ni en recette, ni en dépense : seule l’Opération qui la solde touche le résultat et la trésorerie.',
-			'« Solder » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, et une même Opération peut solder plusieurs sommes.',
-			'Si l’Opération qui solde une somme est annulée, le reste dû remonte.',
+			'« Ajouter » ouvre une Opération « Pas encore réglé » : elle compte dans le résultat à sa date, avec sa Nature et son Action. Son motif mène à cette Opération, où elle se corrige et reçoit sa Pièce.',
+			'Une somme d’avant l’outil, reprise à l’assistant ou ajoutée depuis le menu de cette page, ne compte ni en recette, ni en dépense tant qu’elle attend. Son règlement demande une Nature et se rattache à son Exercice d’origine.',
+			'« Régler » ouvre une Opération préremplie. Un paiement partiel laisse le reste dû visible, une même Opération peut régler plusieurs sommes, et le surplus se répartit comme une autre dépense. Une nouvelle Opération ou un Chèque reçu proposent aussi « Régler une somme ».',
+			'Une somme déjà comptée ne redemande ni Nature, ni Action à son règlement : elle ne compte pas deux fois.',
+			'Une somme qui ne sera jamais payée s’abandonne : le reste dû sort du résultat de l’Exercice ouvert, ou de l’Exercice suivant si elle y comptait d’avance. Un Exercice clôturé ne bouge pas.',
+			'Si l’Opération qui règle une somme est annulée, ou si son chèque est rejeté, elle est de nouveau due.',
 			'Une somme de l’an passé, reprise à l’assistant, se rattache à son Exercice d’origine au moment du paiement : elle ne compte pas dans le résultat de l’Exercice en cours.'
 		]
 	},
@@ -234,9 +240,9 @@ export const ARTICLES: readonly Article[] = [
 		titre: 'Factures émises',
 		paragraphes: [
 			'Une facture se prépare en brouillon : le formulaire à gauche, le PDF à droite. Un brouillon ne porte aucun numéro, ne compte nulle part et se supprime librement.',
-			'Valider donne le numéro suivant, chronologique et sans trou, puis fige la facture et son PDF. La Créance apparaît dans Créances et Dettes. La recette, elle, ne compte qu’à l’encaissement.',
-			'Quand le relevé montre le paiement, le Pointage signale la Créance. « Créer et solder » écrit l’Opération et la solde d’un seul geste.',
-			'Une facture validée ne se modifie plus. Pour l’annuler, créez un Avoir : il prend le numéro suivant, éteint ce qui reste dû, et ouvre une Dette si l’association a déjà encaissé quelque chose.',
+			'Valider donne le numéro suivant, chronologique et sans trou, puis fige la facture et son PDF. La recette compte dans le résultat à la date d’émission, dans la Nature choisie, et la Créance apparaît dans Créances et Dettes. L’encaissement règle la Créance, sans compter la recette une seconde fois.',
+			'Quand le relevé montre le paiement, le Pointage signale la Créance. « Créer et régler » écrit l’Opération et la règle d’un seul geste.',
+			'Une facture validée ne se modifie plus. Pour l’annuler, créez un Avoir : il prend le numéro suivant, retire la recette du résultat à sa propre date, éteint ce qui reste dû, et ouvre une Dette si l’association a déjà encaissé quelque chose.',
 			'Les mentions imprimées en bas se règlent dans Réglages, Association. Vérifiez-les selon la situation de votre association.'
 		]
 	},
@@ -266,7 +272,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		paragraphes: [
 			'L’écran Actions range vos activités par Groupe. Dépliez un Groupe, une Action, une Nature, puis ouvrez une Ligne : vous arrivez à l’Opération, à sa Pièce et à son mouvement bancaire.',
 			'Les Lignes sans Action sont réunies à part, par Nature. Le pied de page se raccorde au résultat de l’Exercice : c’est la preuve que rien n’a été oublié.',
-			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un Exercice antérieur forment un bloc séparé, sous le pied.'
+			'Les sommes neutres n’apparaissent pas ici, et les Lignes rattachées à un autre Exercice forment des blocs séparés, sous le pied.'
 		]
 	},
 	{
@@ -274,7 +280,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Compte de résultat',
 		paragraphes: [
 			'Il dit ce que l’Exercice a rapporté et coûté, Groupe par Groupe, dans l’ordre choisi dans Réglages, Groupes des états. Une dépense remboursée vient en moins des Dépenses, pas en Recettes.',
-			'Une Ligne compte toujours dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année.',
+			'Une Ligne compte dans l’Exercice de sa date. Rattachée à un Exercice antérieur, elle rejoint le bloc « Sur Exercices antérieurs » et sort du résultat de l’année. Rattachée à l’Exercice suivant, elle rejoint « Sur Exercices suivants », et compte dans le résultat de l’Exercice suivant.',
 			'Comparer à ajoute une colonne de résultat par Exercice choisi, sur ordinateur. Une Action absente d’une année y reste vide : elle n’a rien coûté ni rapporté, elle n’existait pas. Un Exercice clôturé se compare avec le paramétrage de sa clôture. Les exports portent les mêmes colonnes.'
 		]
 	},
@@ -309,7 +315,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 		titre: 'Exports',
 		paragraphes: [
 			'Le menu Exporter d’un état donne un PDF, ou un fichier XLSX pour un tableur, avec l’Exercice regardé et les chiffres de l’écran.',
-			'L’export complet, dans Réglages, Sauvegardes, emporte toutes vos données dans une archive lisible sans l’outil : les Opérations, les Lignes et les Pointages en CSV, avec les Pièces.'
+			'L’export complet, dans Réglages, Sauvegardes, emporte toutes vos données dans une archive lisible sans l’outil : les Opérations, les Lignes, les Créances et Dettes, leurs règlements et les Pointages en CSV, avec les Pièces.'
 		]
 	},
 	{
@@ -446,6 +452,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Bordereau',
 		ancre: 'bordereau',
 		definition: 'Liste des Chèques reçus d’une Remise, à déposer au guichet avec le paquet.'
+	},
+	{
+		terme: 'À régler',
+		ancre: 'a-regler',
+		definition:
+			'État d’une Opération sans mouvement de trésorerie, qui attend son règlement. Distinct de « à pointer ».'
 	},
 	{
 		terme: 'Créance, Dette',

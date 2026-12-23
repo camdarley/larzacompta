@@ -24,6 +24,7 @@ import {
 	formeCompensee,
 	formeInterne,
 	formeStandard,
+	naissanceDe,
 	type Intention,
 	type SaisieCompensee,
 	type SaisieInterne,
@@ -51,8 +52,33 @@ import {
 	sessionsDeSaisie,
 	type PhasesChoisies
 } from '#lib/domaine/caisse/saisie.ts';
-import { controlerCorrection, sommesSoldees } from '#lib/domaine/creances/index.ts';
+import {
+	controlerCorrection,
+	sommesSoldees,
+	type PartReglement
+} from '#lib/domaine/creances/index.ts';
+import {
+	abandonsDe,
+	avecNaissance,
+	MOTS_REGLEMENT,
+	reglementDe,
+	SANS_SOMME,
+	sommesDesParts,
+	estARendre,
+	estNee,
+	sommesLiees,
+	type Naissance,
+	type SommesLiees
+} from '#lib/domaine/creances/sommes.ts';
+import {
+	estAbandon,
+	lignesDOrigine,
+	natureARendre,
+	resteSansNature,
+	sommesDOrigine
+} from '#lib/domaine/creances/abandon.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
+import type { Depots } from '../ports.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import {
@@ -61,12 +87,19 @@ import {
 	type ModePaiement,
 	type OperationJ
 } from '#lib/domaine/journal.ts';
-import { comptesTenus, type Action, type Compte, type Nature } from '#lib/domaine/parametrage.ts';
+import {
+	comptesTenus,
+	natureCourante,
+	type Action,
+	type Compte,
+	type Nature
+} from '#lib/domaine/parametrage.ts';
 import {
 	chercherPalette,
 	phraseLigneTrouvee,
 	rechercher,
 	resumeAnalytique,
+	sansLigne,
 	resumeCompte,
 	type FiltresRecherche,
 	type Trouvee
@@ -76,6 +109,7 @@ import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { inscrireChequeEmis, retirerChequeEmis, suivreChequeEmis } from '../cheques/registre.ts';
 import { rattacherPieces } from '../pieces/index.ts';
+import { annulerSomme, faireNaitre, suivreSomme } from '../creances/origine.ts';
 import { reajusterEcartOuverture } from '../caisses/ecart.ts';
 import type {
 	ContexteSaisie,
@@ -98,10 +132,16 @@ export type OptionsEcriture = {
 	phases?: PhasesChoisies;
 	/** Reprise d'une Opération existante : une Nature devenue inactive y reste permise (O11). */
 	existant?: ExistantLignes;
+	/** Sommes que l'Opération règle, déjà décidées (F1) : elles entrent dans l'équilibre (O1). */
+	parts?: readonly PartReglement[];
+	/** Somme qu'elle fait naître : écrite avec elle, elle entre dans l'équilibre (O1, F8). */
+	naissance?: Naissance | null;
+	/** Son nom au Journal, quand sa forme ne le dit pas. */
+	nom?: string;
 };
 
 export type EntreeCreation = EntreeOperation &
-	OptionsEcriture & {
+	Pick<OptionsEcriture, 'cle' | 'phases'> & {
 		/** Rendre une somme reçue : relie les deux Opérations (FR-8). */
 		rendDe?: number;
 		/** Pièces déposées pendant la saisie : rattachées avec l'Opération, dans sa transaction. */
@@ -112,7 +152,21 @@ export type EntreeModification = {
 	id: number;
 	version: number;
 	saisie: EntreeOperation;
-} & OptionsEcriture;
+} & Pick<OptionsEcriture, 'cle' | 'phases'>;
+
+const neeDe = (j: Pick<GrandJournal, 'creancesDettes'>, operationId: number) =>
+	j.creancesDettes.some((c) => c.operationId === operationId);
+
+/** Une somme à rendre finalement gardée : sa réception n'avait pas de Ligne. */
+const gardee = (op: OperationJ, j: GrandJournal, aRendre: number | undefined) =>
+	op.cotes.length === 0 &&
+	j.creancesDettes.some(
+		(c) =>
+			estNee(c) &&
+			c.reglements.some((r) => r.operationId === op.id) &&
+			c.sens === 'dette' &&
+			resteSansNature(c, lignesDOrigine(c, j), aRendre)
+	);
 
 export function versBrouillon(e: EntreeOperation): Brouillon {
 	if (e.forme === 'interne') return formeInterne(e);
@@ -134,21 +188,32 @@ function referencesSaisie(o: Pick<Outils, 'depots'>): ReferencesSaisie {
 const coteIdsPointes = (o: Pick<Outils, 'depots'>, op: OperationJ) =>
 	cotesPointes({ pointages: o.depots.operations.journal().pointages }, op);
 
-function nomDeForme(b: Pick<Brouillon, 'genre' | 'origine' | 'cotes'>) {
+function nomDeForme(
+	b: Pick<Brouillon, 'genre' | 'origine' | 'cotes' | 'lignes'>,
+	sommes: SommesLiees = SANS_SOMME
+) {
 	if (b.origine === 'ecart_caisse') return 'l’Écart de caisse';
 	if (b.origine === 'recette_especes') return 'la Recette d’espèces';
 	if (b.origine === 'cheque_recu') return 'le Chèque reçu';
 	if (b.origine === 'cheque_rejete') return 'le rejet de chèque';
 	if (b.origine === 'remise') return 'la Remise';
 	if (b.genre === 'interne') return 'le Mouvement interne';
+	if (estARendre(b, sommes.naissance)) return 'la Somme à rendre';
 	if (b.genre === 'compensee') return 'l’Opération compensée';
-	return (b.cotes[0]?.montant ?? 0) < 0 ? 'la Dépense' : 'la Recette';
+	if (estAbandon(b, sommes.regle !== 0, sommes.naissance !== 0)) return 'l’abandon';
+	return intentionDe(b) === 'depense' ? 'la Dépense' : 'la Recette';
 }
 
-function montantDeForme(b: Brouillon): Centimes {
-	const premier = b.cotes[0]?.montant ?? 0;
-	return centimes(Math.abs(premier));
-}
+const montantDeForme = (b: Brouillon) => centimes(Math.abs(montantOperation(b)));
+
+/** « Pas encore réglé » n'existe que pour une Dépense ou une Recette. */
+const naissanceDeSaisie = (e: EntreeOperation) => (e.forme === 'standard' ? naissanceDe(e) : null);
+
+/** Une somme à rendre est entrée sur un Compte, entière : rien n'y compte au résultat. */
+export const formeARendre = (e: EntreeOperation) =>
+	e.forme !== 'standard' ||
+	!e.aRendre ||
+	(e.compteId !== null && e.intention === 'recette' && e.lignes.length === 0);
 
 /**
  * Écrit une Opération validée, avec son entrée de Journal.
@@ -159,7 +224,13 @@ export function ecrireOperation(
 	brouillon: Brouillon,
 	options: OptionsEcriture = {}
 ): Resultat<{ id: number }> {
-	const decision = validerOperation(brouillon, referencesSaisie(o), options.existant);
+	const { parts = [], naissance = null } = options;
+	const reglees =
+		parts.length === 0
+			? SANS_SOMME
+			: sommesDesParts(parts, o.depots.operations.journal().creancesDettes);
+	const sommes = avecNaissance(reglees, naissance);
+	const decision = validerOperation(brouillon, referencesSaisie(o), options.existant, sommes);
 	if (!decision.ok) return decision;
 	// Une Recette ou un Écart naissent d'un calcul : aucun schéma ne les a bornés.
 	if (decision.valeur.cotes.some((c) => Math.abs(c.montant) > MONTANT_MAX)) {
@@ -176,9 +247,13 @@ export function ecrireOperation(
 		evenement: 'operation.creee',
 		entiteType: 'operation',
 		entiteId: id,
-		resume: `a enregistré ${nomDeForme(brouillon)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
+		resume: `a enregistré ${options.nom ?? nomDeForme(brouillon, sommes)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
 		apres: { ...decision.valeur, cle: options.cle }
 	});
+	if (naissance !== null) {
+		const nee = faireNaitre(o, id, decision.valeur, naissance);
+		if (!nee.ok) return nee;
+	}
 	// Q6 : le registre s'écrit dans la transaction de l'Opération.
 	const registre = inscrireChequeEmis(o, id, decision.valeur);
 	if (!registre.ok) return registre;
@@ -187,7 +262,9 @@ export function ecrireOperation(
 	return ecart.ok ? succes({ id }) : ecart;
 }
 
-function existantDe(op: OperationJ): ExistantLignes {
+export function existantDe(op: {
+	lignes: readonly Pick<OperationJ['lignes'][number], 'natureId' | 'actionId'>[];
+}): ExistantLignes {
 	return {
 		natureIds: op.lignes.map((l) => l.natureId),
 		actionIds: op.lignes.flatMap((l) => (l.actionId === null ? [] : [l.actionId]))
@@ -259,6 +336,83 @@ function repriseParAvoir(o: Outils, j: GrandJournal, operationId: number): boole
 	);
 }
 
+/**
+ * L'Opération d'une Facture ou d'un Avoir, reconnue à la somme qu'elle fait naître ou qu'elle éteint
+ * sans Compte (AD-12). Un reste dû abandonné n'est pas un Avoir : il s'annule comme un autre.
+ */
+function documentDe(depots: Pick<Depots, 'factures'>, j: GrandJournal, op: OperationJ) {
+	if (op.genre !== 'standard' || op.origine !== 'saisie' || op.cotes.length > 0) return null;
+	const liee = j.creancesDettes.find(
+		(c) =>
+			(c.factureId ?? null) !== null &&
+			(c.operationId === op.id || c.reglements.some((r) => r.operationId === op.id))
+	);
+	if (liee === undefined) return null;
+	const factures = depots.factures.lister();
+	const f = factures.find((x) =>
+		liee.operationId === op.id
+			? x.id === liee.factureId
+			: x.avoirDeId === liee.factureId && x.numero === op.reference
+	);
+	if (f?.numero == null) return null;
+	const annulee = factures.some((x) => x.avoirDeId === f.id);
+	// L'Avoir d'une ancienne Facture, complété après coup : sa Nature a été choisie, elle se corrige.
+	const complete =
+		f.type === 'avoir' &&
+		!j.creancesDettes.some((c) => c.factureId === f.avoirDeId && c.sens === 'creance' && estNee(c));
+	const fige = f.type === 'avoir' ? !complete : annulee;
+	return { id: f.id, numero: f.numero, type: f.type, fige };
+}
+
+/** Le document est figé : sa recette ne change que de Nature, d'Action ou de note. */
+function protegerDocument(
+	o: Outils,
+	j: GrandJournal,
+	avant: OperationJ,
+	apres?: BrouillonValide
+): Resultat<true> {
+	const document = documentDe(o.depots, j, avant);
+	if (document === null) return succes(true);
+	if (document.fige) return echec('operation_d_avoir');
+	const annee = exerciceDeDate(j.exercices, avant.date)?.id;
+	const natures = o.depots.parametrage.natures();
+	const portees = avant.lignes.map((l) => l.natureId);
+	const compte = (natureId: number) =>
+		portees.includes(natureId) || natures.some((n) => n.id === natureId && natureCourante(n));
+	const intacte =
+		apres !== undefined &&
+		apres.date === avant.date &&
+		apres.tiers === avant.tiers &&
+		apres.libelle === avant.libelle &&
+		apres.reference === avant.reference &&
+		montantOperation(apres) === montantOperation(avant) &&
+		// Toute la recette, dans l'Exercice de l'émission : c'est elle que l'Avoir retirerait.
+		apres.lignes.every(
+			(l) =>
+				l.montant !== 0 &&
+				l.montant > 0 === (document.type === 'facture') &&
+				l.estReduction === (document.type === 'avoir') &&
+				l.exerciceRattachementId === annee &&
+				compte(l.natureId)
+		);
+	if (intacte) return succes(true);
+	return echec(document.type === 'avoir' ? 'operation_d_avoir_complete' : 'operation_de_facture');
+}
+
+/** Un Avoir a déjà compté cet encaissement comme une Dette : il ne bouge plus. */
+function encaissementRepris(o: Outils, j: GrandJournal, op: OperationJ): boolean {
+	if (op.cotes.length === 0) return false;
+	const reglees = j.creancesDettes.flatMap((c) =>
+		estNee(c) && c.sens === 'creance' && c.reglements.some((r) => r.operationId === op.id)
+			? sommesDOrigine(c, j).map((s) => s.factureId ?? 0)
+			: []
+	);
+	return (
+		reglees.some((id) => id > 0) &&
+		o.depots.factures.lister().some((f) => f.avoirDeId !== null && reglees.includes(f.avoirDeId))
+	);
+}
+
 /** FR-8 : une correction ne fait pas sortir plus que ce qui a été reçu. */
 function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
 	if (op.liaisonId === null) return null;
@@ -274,15 +428,46 @@ function renduExcessif(j: GrandJournal, op: OperationJ, nouveau: Centimes) {
 }
 
 function modifierOperation(o: Outils, e: EntreeModification): Resultat<{ id: number }> {
-	return ecrireModification(o, e, versBrouillon(e.saisie));
+	if (!formeARendre(e.saisie)) return echec('forme_invalide');
+	const j = o.depots.operations.journal();
+	const avant = j.operations.find((x) => x.id === e.id);
+	const lu = versBrouillon(e.saisie);
+	// Un Avoir retire une recette : la saisie, elle, dirait une dépense.
+	const avoir = avant !== undefined && documentDe(o.depots, j, avant)?.type === 'avoir';
+	const brouillon = avoir
+		? { ...lu, lignes: lu.lignes.map((l) => ({ ...l, estReduction: true })) }
+		: lu;
+	return ecrireModification(o, e, brouillon, {
+		rattachementsDits: true,
+		naissance: naissanceDeSaisie(e.saisie)
+	});
 }
 
-/** La modification, avec sa saisie déjà mise en forme. `parSonModule` : voir O9. */
+/**
+ * La modification, avec sa saisie déjà mise en forme. `parSonModule` : voir O9.
+ * `naissance` : la somme que dit la saisie. Absente, l'appelant ne touche pas aux sommes.
+ */
+/** Ce que l'Opération compte dans chaque Exercice, comparable d'une version à l'autre. */
+function parExercice(
+	lignes: readonly { exerciceRattachementId: number | null; montant: Centimes }[]
+) {
+	const totaux = new Map<number | null, number>();
+	for (const l of lignes) {
+		const id = l.exerciceRattachementId;
+		totaux.set(id, (totaux.get(id) ?? 0) + l.montant);
+	}
+	return JSON.stringify([...totaux].sort(([a], [b]) => (a ?? 0) - (b ?? 0)));
+}
+
 export function ecrireModification(
 	o: Outils,
 	e: Omit<EntreeModification, 'saisie'>,
 	brouillon: Brouillon,
-	options: { parSonModule?: boolean } = {}
+	options: {
+		parSonModule?: boolean;
+		rattachementsDits?: boolean;
+		naissance?: Naissance | null;
+	} = {}
 ): Resultat<{ id: number }> {
 	const depot = o.depots.operations;
 	const avant = depot.parId(e.id);
@@ -293,26 +478,52 @@ export function ecrireModification(
 		versionLue: e.version,
 		coteIdsPointes: coteIdsPointes(o, avant),
 		exercices: references.exercices,
-		parSonModule: options.parSonModule
+		parSonModule: options.parSonModule,
+		rattachementsDits: options.rattachementsDits
 	});
 	if (!decision.ok) return decision;
 
-	const validation = validerOperation(decision.valeur, references, existantDe(avant));
+	const j = depot.journal();
+	const { naissance } = options;
+	const nait = avant.origine === 'saisie' && reglementDe(e.id, j) !== null;
+	const autreForme = nait && (avant.cotes.length === 0) !== (brouillon.cotes.length === 0);
+	// La somme naît et s'annule avec l'Opération : elle n'apparaît ni ne disparaît en la corrigeant.
+	if (naissance !== undefined && ((naissance !== null) !== nait || autreForme))
+		return echec('forme_invalide');
+	const sommes = avecNaissance(sommesLiees(e.id, j.creancesDettes), naissance ?? null);
+	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
 	if (!validation.ok) return validation;
 
-	const j = depot.journal();
+	// L'abandon a retiré la somme là où elle comptait : la déplacer ferait monter une année pour rien.
+	const nee = j.creancesDettes.find((c) => estNee(c) && c.operationId === e.id);
+	if (
+		nee !== undefined &&
+		abandonsDe(nee, j).length > 0 &&
+		parExercice(avant.lignes) !== parExercice(validation.valeur.lignes)
+	) {
+		return echec('somme_abandonnee');
+	}
+
+	const document = protegerDocument(o, j, avant, validation.valeur);
+	if (!document.ok) return document;
 	if (coteFigeParSession(j, avant, validation.valeur.cotes)) return echec('session_cloturee');
-	const nouveau = sommeCentimes(validation.valeur.cotes.map((c) => c.montant));
+	const nouveau = montantOperation(validation.valeur);
 	if (nouveau !== montantOperation(avant)) {
+		if (encaissementRepris(o, j, avant)) return echec('encaissement_repris_par_avoir');
 		if (repriseParAvoir(o, j, e.id)) return echec('reglement_repris_par_avoir');
 		const rendu = renduExcessif(j, avant, nouveau);
 		if (rendu !== null) return rendu;
 	}
 
 	// Une Opération qui solde une somme doit encore la couvrir, dans le même sens (F1).
-	const montant = validation.valeur.cotes[0]?.montant ?? centimes(0);
-	const parts = controlerCorrection(e.id, montant, j);
-	if (!parts.ok) return parts;
+	// Sans Côté, elle ne fait que naître ou abandonner une somme : O1 a déjà tout contrôlé.
+	const montant = validation.valeur.cotes[0]?.montant;
+	if (montant !== undefined || !sommes.presentes) {
+		const parts = controlerCorrection(e.id, montant ?? centimes(0), j);
+		if (!parts.ok) return parts;
+	}
+	const suivie = suivreSomme(o, e.id, validation.valeur, naissance ?? null);
+	if (!suivie.ok) return suivie;
 
 	const apres = {
 		...validation.valeur,
@@ -325,7 +536,7 @@ export function ecrireModification(
 		evenement: 'operation.modifiee',
 		entiteType: 'operation',
 		entiteId: e.id,
-		resume: `a modifié ${nomDeForme(validation.valeur)} « ${validation.valeur.libelle} ».`,
+		resume: `a modifié ${nomDeForme(validation.valeur, sommes)} « ${validation.valeur.libelle} ».`,
 		avant: brouillonDe(avant),
 		apres: { ...validation.valeur, cle: e.cle }
 	});
@@ -354,7 +565,13 @@ export function annulerOperation(
 	});
 	if (!decision.ok) return decision;
 	if (coteFigeParSession(depot.journal(), op, [])) return echec('session_cloturee');
-	if (repriseParAvoir(o, depot.journal(), id)) return echec('reglement_repris_par_avoir');
+	const j = depot.journal();
+	const document = protegerDocument(o, j, op);
+	if (!document.ok) return document;
+	if (encaissementRepris(o, j, op)) return echec('encaissement_repris_par_avoir');
+	if (repriseParAvoir(o, j, id)) return echec('reglement_repris_par_avoir');
+	const somme = annulerSomme(o, id);
+	if (!somme.ok) return somme;
 	depot.annuler(id, o.ctx.maintenant, (o.ctx.acces as NonNullable<Ctx['acces']>).id);
 	o.noter({
 		evenement: 'operation.annulee',
@@ -367,6 +584,12 @@ export function annulerOperation(
 	if (op.origine === 'ecart_caisse') return succes({ id });
 	const ecart = reajusterEcartOuverture(o, op.cotes, op.creeLe);
 	return ecart.ok ? succes({ id }) : ecart;
+}
+
+/** Ce qu'il reste à dire d'une somme : une fois réglée, plus rien. */
+function enAttente(j: GrandJournal, op: OperationJ): RangeeOperation['reglement'] {
+	const etat = reglementDe(op.id, j)?.etat ?? 'reglee';
+	return etat === 'reglee' ? null : etat;
 }
 
 type Noms = { comptes: Compte[]; natures: Nature[]; actions: Action[] };
@@ -389,12 +612,13 @@ function rangee(
 		reference: op.reference,
 		genre: op.genre,
 		compte: resumeCompte(op, noms),
-		...resumeAnalytique(op, noms),
+		...resumeAnalytique(op, noms, sommesLiees(op.id, j.creancesDettes).naissance),
 		montant: montantOperation(op),
 		annulee: t.annulee,
 		cloture: exerciceFigeant(op, j.exercices) !== undefined,
 		pieces: op.pieces.length,
 		etat: etatPointage(j, op, compteId),
+		reglement: enAttente(j, op),
 		rattachements: [...rattaches].flatMap((id) => {
 			const e = j.exercices.find((x) => x.id === id);
 			return e ? [e.libelle] : [];
@@ -426,8 +650,12 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 	const casCreation: CasUsage<EntreeCreation, { id: number }> = {
 		droit: 'saisir',
 		faire(o, e) {
+			if (!formeARendre(e)) return echec('forme_invalide');
 			const brouillon = versBrouillon(e);
-			const cree = ecrireOperation(o, brouillon, { cle: e.cle, phases: e.phases });
+			const naissance = naissanceDeSaisie(e);
+			// Rendre une somme, c'est la faire sortir d'un Compte.
+			if (naissance !== null && e.rendDe !== undefined) return echec('forme_invalide');
+			const cree = ecrireOperation(o, brouillon, { cle: e.cle, phases: e.phases, naissance });
 			if (!cree.ok) return cree;
 			const pieces = rattacherPieces(o, e.pieces ?? [], cree.valeur.id);
 			if (!pieces.ok) return pieces;
@@ -437,6 +665,8 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 			const depot = o.depots.operations;
 			const recue = depot.parId(e.rendDe);
 			if (recue === null) return echec('element_introuvable');
+			// Suivie comme une Dette, elle se rend en réglant cette Dette : sinon, elle partirait deux fois.
+			if (neeDe(depot.journal(), recue.id)) return echec('forme_invalide');
 			const rendu = sommeCentimes(brouillon.cotes.map((c) => c.montant));
 			const reste = resteARendre(depot.journal(), recue);
 			if (Math.abs(rendu) > reste) {
@@ -612,6 +842,12 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					'État'
 				];
 				const lignes = rechercher(j, filtres).flatMap(({ operation: op, annulee }) => {
+					const attente = enAttente(j, op);
+					const etat = annulee
+						? 'Annulée'
+						: attente !== null
+							? MOTS_REGLEMENT[attente]
+							: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer'];
 					const commun = {
 						total: formaterCsv(montantOperation(op)),
 						fin: [
@@ -620,9 +856,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 							op.tiers ?? '',
 							op.note ?? '',
 							String(op.pieces.length),
-							annulee
-								? 'Annulée'
-								: MOTS_POINTAGE[etatPointage(j, op, filtres.compteId) ?? 'a_pointer']
+							etat
 						]
 					};
 					const compte = resumeCompte(op, n);
@@ -632,7 +866,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 								op.date,
 								op.libelle,
 								compte,
-								'Mouvement interne',
+								sansLigne(op, sommesLiees(op.id, j.creancesDettes).naissance),
 								'',
 								'',
 								'',
@@ -744,6 +978,16 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
 					),
 					soldes: sommesSoldees(operation, j),
+					aRendre: estARendre(operation, sommesLiees(operation.id, j.creancesDettes).naissance),
+					sommeNee: j.creancesDettes.find((c) => c.operationId === operation.id)?.id ?? null,
+					document: documentDe(depots, j, operation),
+					gardee: gardee(operation, j, natureARendre(natures)),
+					abandon: estAbandon(
+						operation,
+						sommesSoldees(operation, j).length > 0,
+						reglementDe(operation.id, j) !== null
+					),
+					reglement: reglementDe(operation.id, j),
 					historique: depots.journal.parEntite('operation', id)
 				};
 				return detail;
@@ -773,12 +1017,21 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 			return lire(ctx, 'saisir', () => {
 				const j = depots.operations.journal();
 				const n = noms();
+				// Chercher la dépense d'origine, c'est chercher sa Nature : ni règlement, ni abandon.
+				const porteUneNature = (op: OperationJ) => {
+					const { regle, naissance } = sommesLiees(op.id, j.creancesDettes);
+					return (
+						op.lignes.length > 0 &&
+						!estAbandon(op, regle !== 0, naissance !== 0) &&
+						documentDe(depots, j, op) === null
+					);
+				};
 				return rechercher({ ...j, operationsAnnulees: [] }, { texte })
 					.filter(
 						(t) =>
 							t.operation.id !== sauf &&
 							t.operation.genre !== 'interne' &&
-							(sens === null || intentionDe(t.operation) === sens)
+							(sens === null || (intentionDe(t.operation) === sens && porteUneNature(t.operation)))
 					)
 					.slice(0, 8)
 					.map((t) => rangee(j, n, t, undefined));

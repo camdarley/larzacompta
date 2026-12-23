@@ -13,6 +13,10 @@ export function load({ locals, url }) {
 	return {
 		vue: exiger(app.cheques.recus(ctx)),
 		saisie: saisir ? exiger(app.operations.contexteSaisie(ctx)) : null,
+		sommes:
+			saisir && parametre !== null
+				? exiger(app.creances.ouvertes(ctx)).filter((s) => s.nee && s.sens === 'creance')
+				: [],
 		fiche: fiche?.ok ? fiche.valeur : null
 	};
 }

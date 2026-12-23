@@ -262,11 +262,16 @@ describe('validerOperation', () => {
 				}
 			]
 		};
-		const r = validerOperation(
-			{ ...base, lignes: [{ ...base.lignes[0]!, exerciceRattachementId: 4 }] },
-			suivant
-		);
-		expect(code(r)).toBe('rattachement_invalide');
+		const versSuivant = (statut: 'ouvert' | 'cloture') =>
+			validerOperation(
+				{ ...base, lignes: [{ ...base.lignes[0]!, exerciceRattachementId: 4 }] },
+				{
+					...suivant,
+					exercices: suivant.exercices.map((e) => (e.id === 4 ? { ...e, statut } : e))
+				}
+			);
+		expect(versSuivant('ouvert').ok).toBe(true);
+		expect(code(versSuivant('cloture'))).toBe('rattachement_invalide');
 	});
 
 	it('O11 : une Nature ou Action inactive est refusée sur une nouvelle Ligne', () => {
@@ -364,7 +369,7 @@ describe('lecture', () => {
 		expect(montantOperation(depense)).toBe(-1000);
 		expect(intentionDe(depense)).toBe('depense');
 		expect(intentionDe(operationJ({ montant: 500 }))).toBe('recette');
-		expect(montantOperation({ genre: 'compensee', cotes: [] })).toBe(0);
+		expect(montantOperation({ genre: 'compensee', cotes: [], lignes: [] })).toBe(0);
 		const interne = operationJ({ genre: 'interne', montant: -1000, lignes: [] });
 		expect(montantOperation(interne)).toBe(1000);
 	});

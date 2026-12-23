@@ -85,7 +85,7 @@ const MESSAGES = {
 	date_hors_exercice:
 		'Cette date ne tombe dans aucun Exercice ouvert. Choisissez une date dans un Exercice ouvert, ou ouvrez l’Exercice suivant dans Réglages.',
 	rattachement_invalide:
-		'Une Ligne se rattache à son Exercice ou à un Exercice antérieur. Choisissez-en un autre.',
+		'Une Ligne se rattache à son Exercice, à un Exercice antérieur ou à l’Exercice suivant s’il est ouvert. Choisissez-en un autre.',
 	reference_inactive: 'Cette Nature ou cette Action est désactivée. Choisissez-en une autre.',
 	operation_geree_ailleurs:
 		'Cette Opération vient d’une autre page. Ici, seuls le libellé, la note et les Pièces se modifient.',
@@ -131,20 +131,40 @@ const MESSAGES = {
 	numero_cheque_requis: 'Indiquez le n° du chèque : il entre au registre des Chèques émis.',
 	reglement_excessif: 'Ce règlement dépasse le reste dû. Corrigez le montant.',
 	reglement_sens:
-		'Une somme à recevoir se solde par une Recette, une somme à payer par une Dépense.',
+		'Une somme à recevoir se règle par une Recette, une somme à payer par une Dépense.',
 	reglement_depasse_operation:
-		'Les sommes soldées dépassent le montant de l’Opération. Corrigez un montant.',
-	creance_annulee: 'Cette somme a été annulée : elle ne se solde plus.',
+		'Les sommes réglées dépassent le montant de l’Opération. Corrigez un montant.',
+	reglement_anterieur: 'Ce règlement est daté avant la somme qu’il règle. Vérifiez la date.',
+	somme_reglee: 'Cette somme a déjà un règlement. Annulez-le d’abord, ou abandonnez le reste.',
+	completion_invalide:
+		'Il n’y a rien à compléter sur cette somme. Rechargez la page pour voir son état.',
+	abandon_invalide:
+		'Il ne reste rien à abandonner sur cette somme. Rechargez la page pour voir son état.',
+	somme_abandonnee: 'Le reste de cette somme a été abandonné. Annulez d’abord cet abandon.',
+	creance_annulee: 'Cette somme a été annulée : elle ne se règle plus.',
 	dernier_tresorier: 'Il faut garder au moins un Accès trésorier·e actif.',
 	facture_date_anterieure:
 		'Cette date précède celle de la dernière Facture émise. La numérotation doit rester chronologique.',
 	facture_date_future:
 		'Une Facture se date au plus tard d’aujourd’hui : une date à venir bloquerait les numéros suivants.',
 	facture_incomplete: 'Indiquez le tiers et la date avant de valider.',
+	facture_sans_nature: 'Choisissez la Nature de cette recette avant de valider.',
+	facture_abandonnee:
+		'Le reste dû de cette Facture est abandonné. Annulez l’abandon avant de créer un Avoir.',
+	facture_cheque_rejete:
+		'Le chèque qui réglait cette Facture a été rejeté : sa Créance porte le nom du rejet. Encaissez-la, ou abandonnez-la depuis Créances et Dettes : la recette sort alors du résultat, comme avec un Avoir.',
 	facture_sans_montant: 'Ajoutez au moins une ligne avec un montant avant de valider.',
 	facture_validee:
 		'Cette Facture est validée : elle ne se modifie plus. Pour l’annuler, créez un Avoir.',
 	facture_deja_annulee: 'Cette Facture est déjà annulée par un Avoir.',
+	operation_de_facture:
+		'Cette Opération suit sa Facture : seules sa Nature, son Action et sa note se corrigent ici. Pour l’annuler, créez un Avoir depuis la Facture.',
+	operation_d_avoir_complete:
+		'Cette Opération suit son Avoir : seules sa Nature, son Action et sa note se corrigent ici.',
+	operation_d_avoir:
+		'Un Avoir annule cette Facture : cette Opération ne se corrige ni ne s’annule plus.',
+	encaissement_repris_par_avoir:
+		'Cet encaissement a été repris par un Avoir, qui en doit le montant. Il ne se corrige plus : réglez la Dette de l’Avoir.',
 	creance_de_facture:
 		'Cette Créance vient d’une Facture : elle s’annule par un Avoir, depuis la Facture.',
 	piece_utilisee: 'Cette Pièce justifie une Opération : elle ne peut pas être supprimée.',
@@ -208,6 +228,10 @@ export type CodeMessage = keyof typeof MESSAGES;
 export const TEXTES = {
 	enregistre: 'Enregistré.',
 	exercice_cloture_bandeau: 'Exercice clôturé, lecture seule',
+	garde_lecture:
+		'Cette Opération garde une somme à rendre. Elle ne se modifie pas : annulez-la pour que la somme soit de nouveau à rendre.',
+	abandon_lecture:
+		'Cette Opération abandonne une somme. Elle ne se modifie pas : annulez-la pour que la somme soit de nouveau due.',
 	aucun_exercice_ouvert:
 		'Aucun Exercice n’est ouvert : une Opération ne pourrait pas s’enregistrer.',
 	exercice_cloture_pieces:

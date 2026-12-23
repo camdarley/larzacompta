@@ -273,7 +273,10 @@ export function deciderRejet(
 	return succes({ compteId, date: retenue.valeur.date, operation });
 }
 
-/** Q5 : Lignes opposées à l'origine, rangées en réduction de recette (`est_reduction`). */
+/**
+ * Q5 : Lignes opposées à l'origine, rangées en réduction de recette (`est_reduction`). La part qui
+ * réglait une somme n'a pas de Ligne : l'appelant la fait renaître en Créance.
+ */
 export function brouillonRejet(c: ChequeRecuJ, d: RejetDecide): Brouillon {
 	const lignes = d.operation.lignes.map((l) => ({
 		montant: centimes(-l.montant),
@@ -297,7 +300,7 @@ export function brouillonRejet(c: ChequeRecuJ, d: RejetDecide): Brouillon {
 			{
 				compteId: d.compteId,
 				date: d.date,
-				montant: sommeCentimes(lignes.map((l) => l.montant))
+				montant: centimes(0 - (entree(d.operation)?.montant ?? 0))
 			}
 		],
 		lignes

@@ -20,6 +20,7 @@
 	<EditionFacture
 		facture={null}
 		actions={data.actions}
+		natures={data.natures}
 		tiers={data.tiers}
 		mentions={data.mentions}
 		dateParDefaut={data.dateParDefaut}

@@ -4,6 +4,7 @@
  */
 import { violationsCaisses } from '../caisse/verification.ts';
 import { violationsCheques } from '../cheques/verification.ts';
+import { sommesLiees, violationsSommes, type SommesLiees } from '../creances/sommes.ts';
 import { ajouterJours, type DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { GrandJournal, OperationJ } from '../journal.ts';
@@ -16,11 +17,15 @@ export type Violation = { invariant: string; message: string; exercice?: string 
 
 const somme = (l: readonly { montant: Centimes }[]) => sommeCentimes(l.map((x) => x.montant));
 
-function formeOperation(op: OperationJ): string | null {
+function formeOperation(op: OperationJ, sommes: SommesLiees): string | null {
 	const nom = `Opération ${op.id}`;
 	if (op.genre === 'standard') {
-		if (op.cotes.length !== 1 || op.lignes.length === 0) return `O2 ${nom} : forme invalide.`;
-		return op.cotes[0]?.date === op.date ? null : `O2 ${nom} : date du Côté différente.`;
+		const [cote] = op.cotes;
+		const incomplete = (cote === undefined || op.lignes.length === 0) && !sommes.presentes;
+		if (op.cotes.length > 1 || incomplete) return `O2 ${nom} : forme invalide.`;
+		return cote === undefined || cote.date === op.date
+			? null
+			: `O2 ${nom} : date du Côté différente.`;
 	}
 	if (op.genre === 'interne') {
 		const [a, b] = op.cotes;
@@ -49,10 +54,12 @@ function violationsOperation(j: GrandJournal, op: OperationJ): Violation[] {
 	const exercice = exerciceDeDate(j.exercices, op.date);
 	const nom = `Opération ${op.id}`;
 
-	if (op.genre !== 'interne' && somme(op.cotes) !== somme(op.lignes)) {
+	const sommes = sommesLiees(op.id, j.creancesDettes);
+	const attendu = somme(op.lignes) + sommes.regle - sommes.naissance;
+	if ((op.genre !== 'interne' || sommes.presentes) && somme(op.cotes) !== attendu) {
 		ajouter('O1', `${nom} : Côtés et Lignes ne s'équilibrent pas.`, exercice?.libelle);
 	}
-	const forme = formeOperation(op);
+	const forme = formeOperation(op, sommes);
 	if (forme) ajouter(forme.slice(0, 2), forme.slice(3), exercice?.libelle);
 
 	const dates = [op.date, ...op.cotes.map((c) => c.date)];
@@ -66,7 +73,10 @@ function violationsOperation(j: GrandJournal, op: OperationJ): Violation[] {
 	}
 	for (const l of op.lignes) {
 		const cible = j.exercices.find((e) => e.id === l.exerciceRattachementId);
-		if (exercice && (cible === undefined || cible.anneeDebut > exercice.anneeDebut)) {
+		if (
+			exercice && // Ouvert au moment de la saisie, l'Exercice suivant a pu être clôturé depuis.
+			(cible === undefined || (cible.anneeDebut > exercice.anneeDebut && cible.statut === 'repere'))
+		) {
 			ajouter('O6', `${nom} : rattachement invalide.`, exercice.libelle);
 		}
 	}
@@ -164,12 +174,13 @@ function violationsReleve(j: GrandJournal): Violation[] {
 }
 
 function violationsCreances(j: GrandJournal): Violation[] {
-	return j.creancesDettes.flatMap((c) => {
+	const excessifs = j.creancesDettes.flatMap((c) => {
 		const actifs = c.reglements.filter((r) => j.operations.some((o) => o.id === r.operationId));
 		return somme(actifs) > c.montant
 			? [{ invariant: 'F1', message: `Les règlements dépassent la somme ${c.id}.` }]
 			: [];
 	});
+	return [...excessifs, ...violationsSommes(j)];
 }
 
 export function verifierJournal(

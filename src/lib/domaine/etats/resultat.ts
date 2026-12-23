@@ -2,9 +2,11 @@
  * Compte de résultat, résultat par Action et équation de contrôle (SCHEMA-DONNEES §8, AD-4 à AD-6).
  * Une équation qui échoue renvoie une anomalie à afficher, jamais un chiffre silencieusement faux.
  */
-import type { DateCivile, Instant } from '../dates.ts';
+import { resteDu } from '../creances/index.ts';
+import { estNee } from '../creances/sommes.ts';
+import { ajouterJours, type DateCivile, type Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import type { GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
+import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import type { Action, Compte, Groupe, Nature } from '../parametrage.ts';
 import { colonneDe, exerciceDuMouvement, groupeDe, soldeCompte, soldeDepart } from './soldes.ts';
@@ -30,6 +32,8 @@ export type LigneEtat = {
 	estReduction: boolean;
 	exerciceRattachementId: number;
 	pieces: PieceJ[];
+	/** Comptée ici, mais datée d'un Exercice précédent : « Payé en 2026-2027 ». */
+	avance?: string;
 };
 
 export type NoeudNature = Totaux & { natureId: number; libelle: string; lignes: LigneEtat[] };
@@ -54,6 +58,8 @@ export type CompteDeResultat = Totaux & {
 	groupes: NoeudGroupe[];
 	/** Lignes rattachées à un Exercice antérieur : hors résultat, jamais mêlées au bloc courant. */
 	anterieurs: BlocAnterieur;
+	/** Payées ou reçues d'avance : hors résultat ici, elles comptent dans l'Exercice visé. */
+	suivants: BlocAnterieur;
 	/** Natures neutres de l'Exercice : hors des deux blocs, reprises par l'explication. */
 	neutres: Centimes;
 	anomalies: Anomalie[];
@@ -65,6 +71,7 @@ export type ResultatParAction = Totaux & {
 	sansAction: NoeudNature[];
 	sansActionTotaux: Totaux;
 	anterieurs: BlocAnterieur;
+	suivants: BlocAnterieur;
 	anomalies: Anomalie[];
 };
 
@@ -161,7 +168,17 @@ function arbre(
 	return { groupes, orphelines: orphelines.length };
 }
 
-/** Lignes dont `exerciceDuMouvement` est `e`, Natures neutres à part. */
+/** L'argent n'a pas toujours bougé : une facture reçue d'avance peut rester à régler. */
+function motAvance(l: LigneRangee, op: OperationJ, de: Exercice): LigneRangee {
+	const mouvement = sommeCentimes(op.cotes.map((c) => c.montant)) || l.montant;
+	const paye = mouvement < 0 ? 'Payé' : 'Reçu';
+	return { ...l, avance: `${op.cotes.length > 0 ? paye : 'Daté'} en ${de.libelle}` };
+}
+
+/**
+ * Lignes dont `exerciceDuMouvement` est `e`, Natures neutres à part. `avances` : celles d'un Exercice
+ * précédent rattachées à `e`, qui ne comptent que là.
+ */
 function lignesDe(
 	j: Pick<GrandJournal, 'operations' | 'exercices'>,
 	e: Exercice,
@@ -171,10 +188,23 @@ function lignesDe(
 	const toutes = j.operations
 		.filter((op) => exerciceDuMouvement(j, op)?.id === e.id)
 		.flatMap((op) => op.lignes.map((l) => vueLigne(l, op)));
+	const avances = j.operations.flatMap((op) => {
+		const de = op.lignes.some((l) => l.exerciceRattachementId === e.id)
+			? exerciceDuMouvement(j, op)
+			: undefined;
+		if (de === undefined || de.anneeDebut >= e.anneeDebut) return [];
+		return op.lignes
+			.filter((l) => l.exerciceRattachementId === e.id && !neutres.has(l.natureId))
+			.map((l) => motAvance(vueLigne(l, op), op, de));
+	});
+	const apres = new Set(j.exercices.filter((x) => x.anneeDebut > e.anneeDebut).map((x) => x.id));
+	const hors = toutes.filter((l) => !neutres.has(l.natureId) && l.exerciceRattachementId !== e.id);
 	return {
+		avances,
 		neutres: toutes.filter((l) => neutres.has(l.natureId)),
 		courantes: toutes.filter((l) => !neutres.has(l.natureId) && l.exerciceRattachementId === e.id),
-		anterieures: toutes.filter((l) => !neutres.has(l.natureId) && l.exerciceRattachementId !== e.id)
+		anterieures: hors.filter((l) => !apres.has(l.exerciceRattachementId)),
+		suivantes: hors.filter((l) => apres.has(l.exerciceRattachementId))
 	};
 }
 
@@ -185,15 +215,18 @@ export function compteDeResultat(
 	e: Exercice,
 	p: ParametrageEtats
 ): CompteDeResultat {
-	const { neutres, courantes, anterieures } = lignesDe(j, e, p);
-	const courant = arbre(courantes, p, true);
+	const { neutres, courantes, avances, anterieures, suivantes } = lignesDe(j, e, p);
+	const comptees = [...avances, ...courantes];
+	const courant = arbre(comptees, p, true);
 	const anterieur = arbre(anterieures, p, false);
-	const orphelines = courant.orphelines + anterieur.orphelines;
+	const suivant = arbre(suivantes, p, false);
+	const orphelines = courant.orphelines + anterieur.orphelines + suivant.orphelines;
 	return {
 		exerciceId: e.id,
-		...totauxDe(courantes),
+		...totauxDe(comptees),
 		groupes: courant.groupes,
 		anterieurs: { ...totauxDe(anterieures), groupes: anterieur.groupes },
+		suivants: { ...totauxDe(suivantes), groupes: suivant.groupes },
 		neutres: sommeCentimes(neutres.map((l) => l.montant)),
 		anomalies: orphelines > 0 ? [{ code: 'anomalie_groupe', details: { lignes: orphelines } }] : []
 	};
@@ -220,6 +253,7 @@ export function resultatParAction(
 		sansAction,
 		sansActionTotaux,
 		anterieurs: cr.anterieurs,
+		suivants: cr.suivants,
 		anomalies: [
 			...cr.anomalies,
 			...(difference === 0
@@ -247,16 +281,22 @@ function transitDe(j: JournalEtat, e: Exercice): Centimes {
 
 export type Explication = {
 	resultat: Centimes;
+	/** Comptées ici, mais payées dans un Exercice précédent : la trésorerie ne les voit pas. */
+	avances: Centimes;
 	anterieures: Centimes;
+	suivantes: Centimes;
 	neutres: Centimes;
 	transit: Centimes;
-	/** Somme des quatre termes, à comparer à la variation lue sur les Comptes. */
+	/** Sommes nées dans l'outil : ce que l'Exercice a compté sans que l'argent ait bougé. */
+	hausseCreances: Centimes;
+	hausseDettes: Centimes;
+	/** Somme signée des termes, à comparer à la variation lue sur les Comptes. */
 	attendu: Centimes;
 	variation: Centimes;
 	difference: Centimes;
 };
 
-type JournalTresorerie = JournalEtat & Pick<GrandJournal, 'ancres' | 'comptes'>;
+type JournalTresorerie = JournalEtat & Pick<GrandJournal, 'ancres' | 'comptes' | 'creancesDettes'>;
 
 /** Soldes réellement portés par les Comptes : un écart avec les Lignes devient visible. */
 function variationDe(j: JournalTresorerie, e: Exercice): Centimes {
@@ -266,23 +306,48 @@ function variationDe(j: JournalTresorerie, e: Exercice): Centimes {
 	);
 }
 
+/** Hausse, sur l'Exercice, du reste dû des sommes nées dans l'outil. */
+function hausseDe(j: JournalTresorerie, e: Exercice, sens: CreanceDetteJ['sens']): Centimes {
+	const nees = j.creancesDettes.filter((c) => c.sens === sens && estNee(c));
+	// Lues à chaque état : seules les Opérations liées à ces sommes sont parcourues.
+	const liees = new Set(
+		nees.flatMap((c) => [c.operationId, ...c.reglements.map((r) => r.operationId)])
+	);
+	const operations = j.operations.filter((o) => liees.has(o.id));
+	const reste = (d: DateCivile) =>
+		sommeCentimes(nees.filter((c) => c.date <= d).map((c) => resteDu(c, { operations }, d)));
+	const veille = ajouterJours(e.debut as DateCivile, -1);
+	return centimes(reste(e.fin as DateCivile) - reste(veille));
+}
+
 /** Équation de contrôle du §8, vérifiée à chaque état. */
 export function equationDeControle(
 	j: JournalTresorerie,
 	e: Exercice,
 	p: ParametrageEtats
 ): Explication {
-	const { neutres, courantes, anterieures } = lignesDe(j, e, p);
+	const { neutres, courantes, avances, anterieures, suivantes } = lignesDe(j, e, p);
 	const somme = (l: readonly { montant: Centimes }[]) => sommeCentimes(l.map((x) => x.montant));
 	const termes = {
-		resultat: somme(courantes),
+		resultat: somme([...courantes, ...avances]),
+		avances: centimes(0 - somme(avances)),
 		anterieures: somme(anterieures),
+		suivantes: somme(suivantes),
 		neutres: somme(neutres),
 		transit: transitDe(j, e)
 	};
-	const attendu = sommeCentimes(Object.values(termes));
+	const hausseCreances = hausseDe(j, e, 'creance');
+	const hausseDettes = hausseDe(j, e, 'dette');
+	const attendu = centimes(sommeCentimes(Object.values(termes)) - hausseCreances + hausseDettes);
 	const variation = variationDe(j, e);
-	return { ...termes, attendu, variation, difference: centimes(variation - attendu) };
+	return {
+		...termes,
+		hausseCreances,
+		hausseDettes,
+		attendu,
+		variation,
+		difference: centimes(variation - attendu)
+	};
 }
 
 export function anomaliesEquation(explication: Explication): Anomalie[] {

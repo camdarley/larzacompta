@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { dateValide } from '#lib/domaine/dates.ts';
 import { MONTANT_MAX, centimes } from '#lib/domaine/montant.ts';
+import { partsReglement } from './creances.ts';
 import { cleSaisie } from './operations.ts';
 
 const montant = z
@@ -41,10 +42,15 @@ const chequeRecu = {
 	numero: texteLibre(40),
 	date,
 	montant,
-	lignes: z.array(ligne).min(1, 'forme_invalide').max(100)
+	/** Vide quand le chèque ne fait que régler une somme : O1 le contrôle. */
+	lignes: z.array(ligne).max(100)
 };
 
-export const schemaChequeRecu = z.object({ ...chequeRecu, cle: cleSaisie });
+export const schemaChequeRecu = z.object({
+	...chequeRecu,
+	cle: cleSaisie,
+	parts: partsReglement.optional()
+});
 
 export const schemaModificationCheque = z.object({
 	...chequeRecu,

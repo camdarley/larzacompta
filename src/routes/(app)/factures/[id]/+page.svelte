@@ -4,6 +4,7 @@
 	import { formaterDateLongue } from '#lib/domaine/dates.ts';
 	import { LIBELLES_ETAT, montantLigne } from '#lib/domaine/factures/index.ts';
 	import { formaterMontant } from '#lib/domaine/montant.ts';
+	import { message } from '#lib/messages.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import EnTete from '#lib/ui/EnTete.svelte';
@@ -17,6 +18,15 @@
 	const v = $derived(data.vue);
 	const f = $derived(v.facture);
 	const avoir = $derived(v.etat === 'avoir');
+	/** Ce qui rend un Avoir impossible, et l'Opération qui l'explique. */
+	const blocage = $derived.by(() => {
+		const e = v.encaissement;
+		if (e === null || e.bloquePar === null) return null;
+		return {
+			operationId: e.bloquePar,
+			texte: message(e.abandonne > 0 ? 'facture_abandonnee' : 'facture_cheque_rejete')
+		};
+	});
 	const titre = $derived(
 		f.numero === null
 			? `Brouillon pour ${f.tiersNom}`
@@ -36,6 +46,7 @@
 			<EditionFacture
 				facture={f}
 				actions={data.actions}
+				natures={data.natures}
 				tiers={data.tiers}
 				mentions={data.mentions}
 				dateParDefaut={data.dateParDefaut}
@@ -57,7 +68,7 @@
 					<Download size={20} strokeWidth={1.75} aria-hidden="true" />
 					Télécharger
 				</Bouton>
-				{#if v.etat === 'validee'}
+				{#if v.etat === 'validee' && blocage === null}
 					<span class="seulement-ordinateur">
 						<Bouton variante="secondaire" href="/factures/{f.id}/avoir">
 							<FileX2 size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -81,6 +92,11 @@
 						>l’Avoir n° {v.avoir.numero}</a
 					>.
 				</Bandeau>
+			{:else if blocage}
+				<Bandeau ton="regarder">
+					{blocage.texte}
+					<a href="/operations?op={blocage.operationId}">Voir l’Opération</a>
+				</Bandeau>
 			{:else if v.origine}
 				<Bandeau ton="fige">
 					Cet Avoir annule <a href="/factures/{v.origine.id}">la facture n° {v.origine.numero}</a>.
@@ -96,6 +112,20 @@
 					<dt class="t-label">Action</dt>
 					<dd>{v.action ?? 'Sans Action'}</dd>
 				</div>
+				{#if v.nature}
+					<div>
+						<dt class="t-label">Nature</dt>
+						<dd>{v.nature}</dd>
+					</div>
+				{/if}
+				{#if v.operationId !== null}
+					<div>
+						<dt class="t-label">{avoir ? 'Recette reprise' : 'Recette'}</dt>
+						<dd>
+							<a href="/operations?op={v.operationId}">Voir l’Opération</a>
+						</dd>
+					</div>
+				{/if}
 				{#if f.tiersAdresse}
 					<div>
 						<dt class="t-label">Adresse</dt>

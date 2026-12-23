@@ -50,10 +50,14 @@ export const schemaStandard = z.object({
 	forme: z.literal('standard'),
 	...enTete,
 	intention: z.enum(['depense', 'recette']),
-	compteId: identifiant,
+	/** Null : « Pas encore réglé ». Absent, il manque. */
+	compteId: identifiant.nullable(),
+	/** Somme à rendre : reçue sur un Compte, sans Ligne, elle fait naître une Dette (FR-8). */
+	aRendre: z.boolean().default(false),
 	date,
 	montant,
-	lignes: z.array(ligne).min(1, 'forme_invalide').max(100)
+	/** Vide pour un règlement, qui ne compte pas deux fois : O1 et O2 le contrôlent. */
+	lignes: z.array(ligne).max(100)
 });
 
 export const schemaInterne = z.object({

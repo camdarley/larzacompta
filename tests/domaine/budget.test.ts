@@ -63,6 +63,7 @@ const cr = {
 		}
 	],
 	anterieurs: { recettes: c(0), depenses: c(0), resultat: c(0), groupes: [] },
+	suivants: { recettes: c(0), depenses: c(0), resultat: c(0), groupes: [] },
 	neutres: c(0),
 	anomalies: []
 } satisfies CompteDeResultat;

@@ -38,6 +38,7 @@ export type Rangee = Totaux & {
 		date: DateCivile;
 		pieces: PieceJ[];
 		exerciceRattachementId: number;
+		avance?: string;
 	};
 };
 
@@ -104,15 +105,18 @@ export function noeudGroupe(g: NoeudGroupe): Noeud {
 	};
 }
 
-/** Bloc « Sur Exercices antérieurs » : ses clés ne se mêlent pas à celles du tableau principal. */
-export function noeudAnterieur(g: NoeudGroupe): Noeud {
+/** Blocs hors résultat : leurs clés ne se mêlent pas à celles du tableau principal. */
+function noeudHors(g: NoeudGroupe, prefixe: string): Noeud {
 	const prefixer = (n: Noeud): Noeud => ({
 		...n,
-		cle: `x-${n.cle}`,
+		cle: `${prefixe}-${n.cle}`,
 		enfants: n.enfants.map(prefixer)
 	});
 	return prefixer(noeudGroupe(g));
 }
+
+export const noeudAnterieur = (g: NoeudGroupe) => noeudHors(g, 'x');
+export const noeudSuivant = (g: NoeudGroupe) => noeudHors(g, 'y');
 
 /** « Sans Action », à part, par Nature (écran Actions). */
 export function noeudSansAction(natures: readonly NoeudNature[], t: Totaux): Noeud {
@@ -159,7 +163,8 @@ export function aplatir(
 							operationId: n.ligne.operationId,
 							date: n.ligne.date,
 							pieces: n.ligne.pieces,
-							exerciceRattachementId: n.ligne.exerciceRattachementId
+							exerciceRattachementId: n.ligne.exerciceRattachementId,
+							...(n.ligne.avance ? { avance: n.ligne.avance } : {})
 						}
 					}
 				: {})

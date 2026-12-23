@@ -19,8 +19,10 @@ import { demarrerServeur } from './aides-instance.ts';
 import { panneau } from './aides-operations.ts';
 import { ecransV1, JETONS_V1, preparerInstanceV1, type InstanceV1 } from './aides-v1.ts';
 
-const PORT_ETATS = 4194;
-const PORT_V1 = 4195;
+/** Deux moitiés du fichier peuvent tourner en même temps, chacune sur ses ports. */
+const DECALAGE = Number(process.env.DECALAGE_PORTS ?? 0);
+const PORT_ETATS = 4194 + DECALAGE;
+const PORT_V1 = 4195 + DECALAGE;
 const ETATS = `http://localhost:${PORT_ETATS}`;
 const V1 = `http://localhost:${PORT_V1}`;
 const entetes = { 'x-forwarded-proto': 'http' };

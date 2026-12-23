@@ -240,7 +240,7 @@ describe('export complet', () => {
 		};
 		const compensee = { ...operationJ({ id: 4 }), genre: 'compensee' as const };
 		const t = csvOperations(
-			{ operations: [op, interne, compensee], operationsAnnulees: [annulee] },
+			{ operations: [op, interne, compensee], operationsAnnulees: [annulee], creancesDettes: [] },
 			P
 		);
 		expect(t.lignes.map((l) => l[2])).toEqual([
@@ -252,6 +252,21 @@ describe('export complet', () => {
 		expect(t.lignes[0]?.at(-1)).toBe('pieces/0003-ticket.pdf');
 		expect(t.lignes[1]?.[4]).toBe('5,00');
 		expect(t.lignes[2]?.[10]).toBe('Annulée');
+		const due = {
+			id: 1,
+			sens: 'dette' as const,
+			tiers: 'Autocars fictifs',
+			motif: 'Sortie fictive',
+			montant: centimes(10_00),
+			date: op.date,
+			actionId: null,
+			note: null,
+			annuleeLe: null,
+			reglements: [],
+			operationId: op.id
+		};
+		const u = csvOperations({ operations: [op], operationsAnnulees: [], creancesDettes: [due] }, P);
+		expect(u.lignes[0]?.[10]).toBe('À régler');
 	});
 
 	it('dit à quel résultat compte chaque Ligne', () => {
@@ -405,7 +420,10 @@ describe('vérification', () => {
 		const rattachee = avec(operationJ({ date: '2025-10-05' }), {
 			exerciceRattachementId: E2026.id
 		});
-		expect(codes(journal({ ancres: [], operations: [rattachee] }))).toContain('O6');
+		// Payée d'avance pour un Exercice qui suit : permis.
+		expect(codes(journal({ ancres: [], operations: [rattachee] }))).toEqual([]);
+		const perdue = avec(operationJ({}), { exerciceRattachementId: 9999 });
+		expect(codes(journal({ ancres: [], operations: [perdue] }))).toContain('O6');
 	});
 
 	it('nomme l’Exercice touché par une équation fausse', () => {

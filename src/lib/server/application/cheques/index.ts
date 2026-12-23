@@ -24,16 +24,20 @@ import {
 	vueRemises,
 	type FicheChequeRecu
 } from '#lib/domaine/cheques/vues.ts';
+import { deciderReglements, totalRegle, type PartReglement } from '#lib/domaine/creances/index.ts';
+import { estNee, sommesLiees } from '#lib/domaine/creances/sommes.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { ModeleDocument } from '#lib/domaine/etats/documents.ts';
 import { exerciceDeDate } from '#lib/domaine/etats/soldes.ts';
 import type { GrandJournal } from '#lib/domaine/journal.ts';
-import { sommeCentimes } from '#lib/domaine/montant.ts';
+import { centimes, sommeCentimes } from '#lib/domaine/montant.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
+import { reglerSommes } from '../creances/index.ts';
 import { annulerOperation, ecrireModification, ecrireOperation } from '../operations/index.ts';
+import { actionUnique } from '../creances/origine.ts';
 
-export type EntreeChequeRecu = SaisieChequeRecu & { cle?: string };
+export type EntreeChequeRecu = SaisieChequeRecu & { cle?: string; parts?: PartReglement[] };
 export type EntreeModificationCheque = SaisieChequeRecu & { id: number; version: number };
 export type EntreeRemise = DemandeRemise;
 export type EntreeRejet = { id: number; date: DateCivile };
@@ -59,8 +63,20 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 		faire(o, e) {
 			const compte = compteCheques(o.depots.operations.journal());
 			if (compte === undefined) return echec('element_introuvable');
-			const cree = ecrireOperation(o, brouillonChequeRecu(e, compte.id), { cle: e.cle });
+			const parts = e.parts ?? [];
+			if (parts.length > 0) {
+				const j = o.depots.operations.journal();
+				// Son rejet fait renaître la somme : seules celles nées dans l'outil le permettent.
+				const { creancesDettes } = j;
+				const connue = (id: number) => creancesDettes.some((c) => c.id === id && estNee(c));
+				if (!parts.every((p) => connue(p.creanceId))) return echec('element_introuvable');
+				const decision = deciderReglements(parts, e.montant, e.date, j);
+				if (!decision.ok) return decision;
+			}
+			const cree = ecrireOperation(o, brouillonChequeRecu(e, compte.id), { cle: e.cle, parts });
 			if (!cree.ok) return cree;
+			const regle = reglerSommes(o, parts, cree.valeur.id);
+			if (!regle.ok) return regle;
 			const id = o.depots.cheques.creerRecu({
 				operationId: cree.valeur.id,
 				emetteur: e.emetteur,
@@ -84,7 +100,7 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 				o,
 				{ id: cheque.operationId, version: e.version },
 				brouillonChequeRecu(e, compte.id),
-				{ parSonModule: true }
+				{ parSonModule: true, rattachementsDits: true }
 			);
 			if (!fait.ok) return fait;
 			o.depots.cheques.modifierRecu(e.id, {
@@ -152,6 +168,22 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
+	/**
+	 * Un Avoir devait rendre l'argent de ce chèque, qui n'est jamais arrivé : le rejet éteint d'abord
+	 * cette Dette. Déjà rendue, l'argent manque vraiment, et la Créance renaît.
+	 */
+	function dettesDAvoir(o: Outils, j: GrandJournal, operationId: number, date: DateCivile) {
+		const factures = o.depots.factures.lister();
+		return j.creancesDettes.flatMap((c) => {
+			const part = c.reglements.find((r) => r.operationId === operationId)?.montant ?? 0;
+			const avoir = factures.find((f) => f.avoirDeId !== null && f.avoirDeId === c.factureId);
+			const dette = j.creancesDettes.find((d) => estNee(d) && d.factureId === avoir?.id);
+			if (part === 0 || avoir === undefined || dette === undefined || dette.date > date) return [];
+			const montant = centimes(Math.min(part, dette.montant - totalRegle(dette, j)));
+			return montant > 0 ? [{ creanceId: dette.id, montant }] : [];
+		});
+	}
+
 	const casRejet: CasUsage<EntreeRejet, { id: number }> = {
 		droit: 'saisir',
 		faire(o, e) {
@@ -161,7 +193,17 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 			const decision = deciderRejet(j, j.exercices, cheque, e.date);
 			if (!decision.ok) return decision;
 			const { operation } = decision.valeur;
+			const reglee = sommesLiees(operation.id, j.creancesDettes).regle;
+			const actions = j.creancesDettes
+				.filter((c) => c.reglements.some((r) => r.operationId === operation.id))
+				.map((c) => c.actionId);
+			const parts = dettesDAvoir(o, j, operation.id, decision.valeur.date);
+			const du = centimes(reglee - parts.reduce((t, p) => t + p.montant, 0));
 			const cree = ecrireOperation(o, brouillonRejet(cheque, decision.valeur), {
+				parts,
+				// Ce que le chèque avait réglé est de nouveau dû.
+				naissance:
+					du > 0 ? { sens: 'creance', montant: du, actionId: actionUnique(actions) } : null,
 				// La Nature ou l'Action de l'origine a pu être désactivée depuis (O11).
 				existant: {
 					natureIds: operation.lignes.map((l) => l.natureId),
@@ -169,6 +211,7 @@ export function creerCheques(socle: Socle, executer: Executer, lire: Lire) {
 				}
 			});
 			if (!cree.ok) return cree;
+			for (const p of parts) o.depots.creances.regler(p.creanceId, cree.valeur.id, p.montant);
 			o.depots.cheques.definirRejet(e.id, cree.valeur.id);
 			return succes({ id: cree.valeur.id });
 		}

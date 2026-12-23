@@ -2,6 +2,7 @@
  * Propositions de Pointage (AD-8) : la fonction lit, explique et n'écrit jamais.
  * Une proposition présélectionnée reste une proposition : seule une action explicite pointe.
  */
+import { estNee } from '../creances/sommes.ts';
 import { joursEntre, type DateCivile } from '../dates.ts';
 import { accordCheques, chequesDeRemise, montantRecu } from '../cheques/index.ts';
 import { totalRegle } from '../creances/index.ts';
@@ -177,13 +178,15 @@ export type SommeSignalee = {
  */
 export function sommesSignalees(
 	j: Pick<GrandJournal, 'operations' | 'creancesDettes'>,
-	ligne: Pick<LigneReleveJ, 'montant' | 'libelle'>
+	ligne: Pick<LigneReleveJ, 'date' | 'montant' | 'libelle'>
 ): SommeSignalee[] {
 	const sens = ligne.montant > 0 ? 'creance' : 'dette';
 	const montant = Math.abs(ligne.montant);
 	return j.creancesDettes
 		.flatMap((c) => {
 			if (c.sens !== sens || c.annuleeLe !== null) return [];
+			// F9 : son règlement ne peut pas dater d'avant elle.
+			if (estNee(c) && c.date > ligne.date) return [];
 			const reste = centimes(c.montant - totalRegle(c, j));
 			if (reste <= 0) return [];
 			const numero = c.factureNumero ?? null;

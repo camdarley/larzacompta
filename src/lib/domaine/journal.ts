@@ -179,6 +179,8 @@ export type CreanceDetteJ = {
 	note: string | null;
 	annuleeLe: Instant | null;
 	reglements: ReglementJ[];
+	/** Opération qui l'a fait naître et porte ses Lignes. Absente : ancien régime (AD-12). */
+	operationId?: number | null;
 	/** Née d'une Facture ou d'un Avoir (AD-12). Elle n'entre pas dans l'empreinte de clôture. */
 	factureId?: number | null;
 	factureNumero?: string | null;

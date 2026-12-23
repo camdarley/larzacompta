@@ -8,6 +8,7 @@ import type { GrandJournal } from '../journal.ts';
 import { centimes, type Centimes } from '../montant.ts';
 import type { Compte } from '../parametrage.ts';
 import { resumeAnalytique, resumeCompte, type Noms } from '../recherche/index.ts';
+import { sommesLiees } from '../creances/sommes.ts';
 import { soldeDepart } from './soldes.ts';
 
 export type CompteBanque = Pick<Compte, 'id' | 'libelle' | 'type' | 'actif'>;
@@ -82,7 +83,7 @@ function constatsDe(j: Pick<GrandJournal, 'constats'>, compteId: number, e: Exer
  * un relevé. Un mois sans Opération s'affiche aussi : son solde se compare au relevé.
  */
 export function compteParMois(
-	j: Pick<GrandJournal, 'ancres' | 'operations' | 'constats' | 'exercices'>,
+	j: Pick<GrandJournal, 'ancres' | 'operations' | 'constats' | 'exercices' | 'creancesDettes'>,
 	compteId: number,
 	e: Exercice,
 	aujourdhui: DateCivile,
@@ -121,7 +122,11 @@ export function compteParMois(
 		const mouvements: MouvementCompte[] = [];
 		for (let x = cotes[rang]; x !== undefined && x.cote.date <= au; x = cotes[++rang]) {
 			solde = centimes(solde + x.cote.montant);
-			const resume = resumeAnalytique(x.operation, noms);
+			const resume = resumeAnalytique(
+				x.operation,
+				noms,
+				sommesLiees(x.operation.id, j.creancesDettes).naissance
+			);
 			mouvements.push({
 				coteId: x.cote.id,
 				operationId: x.operation.id,

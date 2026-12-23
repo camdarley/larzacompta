@@ -18,8 +18,10 @@
 		actions: readonly OptionRecherche[];
 		recentsNatures: readonly number[];
 		recentsActions: readonly number[];
-		/** Exercices d'`annee_debut` inférieure, repères et clôturés compris (O6). */
-		anterieurs: readonly { id: number; libelle: string }[];
+		/** Les autres Exercices permis (O6). Null : la Ligne ne quitte pas le sien. */
+		rattachables: readonly { id: number; libelle: string }[] | null;
+		/** Ce qu'il faut faire d'abord pour viser l'Exercice suivant. */
+		aideSuivant: string | undefined;
 		erreurs: Record<string, string>;
 		creerNature: (texte: string) => Promise<number | null>;
 		creerAction: (texte: string) => Promise<number | null>;
@@ -34,13 +36,17 @@
 		actions,
 		recentsNatures,
 		recentsActions,
-		anterieurs,
+		rattachables,
+		aideSuivant,
 		erreurs,
 		creerNature,
 		creerAction,
 		ligneDeRecette,
 		etiquettes = []
 	}: Props = $props();
+
+	/** La date a pu changer : rattachée à son propre Exercice, la Ligne n'a rien à dire. */
+	const rattache = (id: number | null) => rattachables?.find((e) => e.id === id);
 
 	const totalPositif = $derived(centimes(Math.abs(saisie.total ?? 0)));
 
@@ -61,6 +67,8 @@
 		copie.contraire = l.contraire;
 		copie.natureId = l.natureId;
 		copie.actionId = l.actionId;
+		copie.rattachementId = l.rattachementId;
+		copie.rattachementOuvert = l.rattachementOuvert;
 		copie.note = l.note;
 		copie.noteOuverte = l.noteOuverte;
 		focusMontant(copie);
@@ -69,22 +77,27 @@
 	function supprimer(i: number) {
 		const [retiree] = saisie.lignes.splice(i, 1);
 		if (retiree === undefined) return;
-		if (saisie.lignes.length === 0) saisie.ajouterLigne();
+		// Un règlement se passe de Ligne ; toute autre Opération en garde une.
+		if (saisie.lignes.length === 0 && saisie.regle === 0) saisie.ajouterLigne();
 		afficherToast('Ligne supprimée.', {
 			libelle: 'Annuler',
 			faire: () => saisie.lignes.splice(i, 0, retiree)
 		});
 	}
 
-	const resteDe = (i: number) => montantPourSolder(totalPositif, saisie.parts, i);
+	/** Ce qui règle une somme compte déjà : il ne se répartit pas. */
+	const aRepartir = $derived(centimes(Math.max(0, totalPositif - saisie.regle)));
+	const resteDe = (i: number) => montantPourSolder(aRepartir, saisie.parts, i);
 	const libelleSens = $derived(ligneDeRecette ? 'Ligne de dépense' : 'Ligne de recette');
 </script>
 
-<div class="entetes t-label t-muted">
-	<span>Montant</span>
-	<span><AideTerme ancre="nature">Nature</AideTerme></span>
-	<span><AideTerme ancre="action">Action</AideTerme></span>
-</div>
+{#if saisie.lignes.length > 0}
+	<div class="entetes t-label t-muted">
+		<span>Montant</span>
+		<span><AideTerme ancre="nature">Nature</AideTerme></span>
+		<span><AideTerme ancre="action">Action</AideTerme></span>
+	</div>
+{/if}
 
 <ul class="ventilation">
 	{#each saisie.lignes as l, i (l.cle)}
@@ -153,9 +166,9 @@
 								aria-hidden="true"
 							/>{/snippet}
 						<button type="button" onclick={() => (l.noteOuverte = true)}>Ajouter une note</button>
-						{#if anterieurs.length > 0}
+						{#if rattachables !== null}
 							<button type="button" onclick={() => (l.rattachementOuvert = true)}>
-								Rattacher à un Exercice antérieur
+								Rattacher à un autre Exercice
 							</button>
 						{/if}
 						<button
@@ -180,23 +193,20 @@
 				</p>
 			{/if}
 
-			{#if l.contraire || l.reduction || l.rattachementId !== null}
+			{#if l.contraire || l.reduction || rattache(l.rattachementId)}
 				<p class="marques">
 					{#if (l.contraire && !ligneDeRecette) || l.reduction}
 						<span class="t-caption t-muted">réduit la dépense</span>
 					{:else if l.contraire}
 						<span class="t-caption t-muted">Ligne de dépense</span>
 					{/if}
-					{#if l.rattachementId !== null}
-						<Pastille
-							etat="rattachee"
-							texte="Sur {anterieurs.find((e) => e.id === l.rattachementId)?.libelle ?? ''}"
-						/>
+					{#if rattache(l.rattachementId)}
+						<Pastille etat="rattachee" texte="Sur {rattache(l.rattachementId)?.libelle}" />
 					{/if}
 				</p>
 			{/if}
 
-			{#if l.rattachementOuvert}
+			{#if l.rattachementOuvert && rattachables !== null}
 				<div class="complement">
 					<CornerUpLeft size={16} strokeWidth={1.75} aria-hidden="true" />
 					<ChampListe
@@ -204,11 +214,12 @@
 						name="ligne-{l.cle}-rattachement"
 						options={[
 							{ valeur: '', libelle: 'L’Exercice de l’Opération' },
-							...anterieurs.map((e) => ({ valeur: String(e.id), libelle: e.libelle }))
+							...rattachables.map((e) => ({ valeur: String(e.id), libelle: e.libelle }))
 						]}
-						valeur={l.rattachementId === null ? '' : String(l.rattachementId)}
+						valeur={rattache(l.rattachementId) ? String(l.rattachementId) : ''}
 						onchange={(v) => (l.rattachementId = v === '' ? null : Number(v))}
 						erreur={erreurs[`lignes.${i}.rattachement`]}
+						aide={aideSuivant}
 					/>
 				</div>
 			{/if}

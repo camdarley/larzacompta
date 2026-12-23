@@ -172,7 +172,7 @@ test.describe('Camille dépose les chèques des Agrumes', () => {
 		page
 	}) => {
 		await connecte(page);
-		await page.goto('/cheques');
+		await page.goto('/cheques', { waitUntil: 'networkidle' });
 		await page.locator('#rafale-emetteur').fill('Famille Églantine');
 		await page.locator('#rafale-montant').fill('60');
 		await page.getByRole('button', { name: 'Plusieurs Actions pour ce chèque' }).click();
@@ -381,7 +381,7 @@ test.describe('Camille dépose les chèques des Agrumes', () => {
 
 	test('une formule annulée reste au registre', async ({ page }) => {
 		await connecte(page);
-		await page.goto('/cheques/emis');
+		await page.goto('/cheques/emis', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Annuler une formule' }).click();
 		await page.getByLabel('N° du chèque').fill('5000200');
 		await page.getByRole('dialog').getByRole('button', { name: 'Annuler la formule' }).click();

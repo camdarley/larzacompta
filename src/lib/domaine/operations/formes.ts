@@ -1,6 +1,7 @@
 /** Formes d'Opération (SCHEMA-DONNEES §7) : d'une intention, sans signe à saisir, à un brouillon. */
 import { centimes, type Centimes } from '../montant.ts';
 import type { DateCivile } from '../dates.ts';
+import type { Naissance } from '../creances/sommes.ts';
 import type { ModePaiement } from '../journal.ts';
 import type { Brouillon, LigneSaisie } from './validation.ts';
 
@@ -30,7 +31,10 @@ export type LigneVentilee = {
 
 export type SaisieStandard = EnTeteSaisie & {
 	intention: Intention;
-	compteId: number;
+	/** Null : pas encore réglé. L'Opération fait alors naître une Créance ou une Dette. */
+	compteId: number | null;
+	/** Reçue sur un Compte, à rendre : elle fait naître une Dette, sans aucune Ligne (FR-8). */
+	aRendre?: boolean;
 	date: DateCivile;
 	montant: Centimes;
 	lignes: LigneVentilee[];
@@ -56,6 +60,18 @@ export function ligneDeSaisie(l: LigneVentilee, intention: Intention): LigneSais
 	};
 }
 
+/**
+ * Ce qu'une saisie « Pas encore réglé » fait naître : une dépense se doit, une recette s'attend. Une
+ * somme reçue à rendre se doit aussi, alors qu'elle est déjà sur un Compte.
+ */
+export function naissanceDe(
+	s: Pick<SaisieStandard, 'compteId' | 'intention' | 'montant' | 'aRendre'>
+): Naissance | null {
+	if (s.aRendre) return { sens: 'dette', montant: s.montant };
+	if (s.compteId !== null) return null;
+	return { sens: s.intention === 'depense' ? 'dette' : 'creance', montant: s.montant };
+}
+
 export function formeStandard(s: SaisieStandard): Brouillon {
 	return {
 		genre: 'standard',
@@ -63,18 +79,22 @@ export function formeStandard(s: SaisieStandard): Brouillon {
 		date: s.date,
 		libelle: s.libelle,
 		reference: s.reference,
-		modePaiement: s.modePaiement,
+		// Pas encore réglée, elle n'a pas de mode de paiement : il viendra avec le règlement.
+		modePaiement: s.compteId === null ? null : s.modePaiement,
 		note: s.note,
 		tiers: s.tiers,
 		// Un versement SumUp porte des frais, mais ce n'est pas une dépense à justifier (FR-24).
 		sansPiece: (s.sansPiece ?? false) || (s.modePaiement === 'sumup' && s.intention === 'recette'),
-		cotes: [
-			{
-				compteId: s.compteId,
-				date: s.date,
-				montant: s.intention === 'depense' ? opposer(s.montant) : s.montant
-			}
-		],
+		cotes:
+			s.compteId === null
+				? []
+				: [
+						{
+							compteId: s.compteId,
+							date: s.date,
+							montant: s.intention === 'depense' ? opposer(s.montant) : s.montant
+						}
+					],
 		lignes: s.lignes.map((l) => ligneDeSaisie(l, s.intention))
 	};
 }

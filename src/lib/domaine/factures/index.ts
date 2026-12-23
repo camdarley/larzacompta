@@ -1,11 +1,14 @@
 /**
- * Factures émises (AD-12, F3 à F5). Une Facture ou un Avoir ne produit aucune Ligne : seule
- * l'Opération d'encaissement touche résultat et trésorerie. Le total se calcule, rien n'est stocké.
+ * Factures émises (AD-12, F3 à F5). Valider une Facture enregistre sa recette et sa Créance ; un
+ * Avoir les reprend. L'encaissement ne compte pas une seconde fois. Le total se calcule toujours.
  */
 import { formaterDateLongue, type DateCivile, type Instant } from '../dates.ts';
+import { lignesOpposees } from '../creances/abandon.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
 import type { Exercice } from '../exercices.ts';
 import { centimes, formaterMontant, MONTANT_MAX, type Centimes } from '../montant.ts';
+import type { OperationJ } from '../journal.ts';
+import type { Brouillon } from '../operations/validation.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 
 export type LigneFacture = { designation: string; quantite: number; prixUnitaire: Centimes };
@@ -16,6 +19,8 @@ export type EntreeFacture = {
 	tiersAdresse: string;
 	dateEmission: DateCivile | null;
 	actionId: number | null;
+	/** Nature de la recette. Un brouillon s'en passe, la validation la demande. */
+	natureId: number | null;
 	lignes: LigneFacture[];
 };
 
@@ -100,21 +105,27 @@ function controlerDateEmission(date: DateCivile, c: ContexteNumero): Resultat<Nu
 	return succes(numeroSuivant(c.compteurs, date));
 }
 
-export type DecisionValidation = NumeroAttribue & { date: DateCivile; total: Centimes };
+export type DecisionValidation = NumeroAttribue & {
+	date: DateCivile;
+	total: Centimes;
+	natureId: number;
+};
 
 /** F3 : ce qui se vérifie avant de consommer un numéro. Un refus ne laisse aucun trou. */
 export function deciderValidation(
-	f: Pick<Facture, 'valideLe' | 'tiersNom' | 'dateEmission' | 'lignes'>,
+	f: Pick<Facture, 'valideLe' | 'tiersNom' | 'dateEmission' | 'natureId' | 'lignes'>,
 	c: ContexteNumero
 ): Resultat<DecisionValidation> {
 	if (f.valideLe !== null) return echec('facture_validee');
 	if (f.tiersNom.trim() === '') return echec('facture_incomplete', { champ: 'tiersNom' });
 	if (f.dateEmission === null) return echec('facture_incomplete', { champ: 'dateEmission' });
+	if (f.natureId === null) return echec('facture_sans_nature', { champ: 'natureId' });
+	const { natureId } = f;
 	const total = totalFacture(f.lignes);
 	if (total <= 0) return echec('facture_sans_montant');
 	if (total > MONTANT_MAX) return echec('montant_invalide');
 	const numero = controlerDateEmission(f.dateEmission, c);
-	return numero.ok ? succes({ ...numero.valeur, date: f.dateEmission, total }) : numero;
+	return numero.ok ? succes({ ...numero.valeur, date: f.dateEmission, total, natureId }) : numero;
 }
 
 export type DecisionAvoir = NumeroAttribue & {
@@ -129,11 +140,16 @@ export type DecisionAvoir = NumeroAttribue & {
 export function deciderAvoir(
 	f: Pick<Facture, 'type' | 'numero' | 'lignes'>,
 	dejaAnnulee: boolean,
-	encaisse: Centimes,
+	encaissement: Pick<EncaissementFacture, 'encaisse' | 'abandonne' | 'rejete'>,
 	c: ContexteNumero
 ): Resultat<DecisionAvoir> {
 	if (f.type !== 'facture' || f.numero === null) return echec('element_introuvable');
 	if (dejaAnnulee) return echec('facture_deja_annulee');
+	// L'abandon a déjà retiré la recette : un Avoir la retirerait deux fois.
+	if (encaissement.abandonne > 0) return echec('facture_abandonnee');
+	// Sa Créance vit maintenant avec le rejet : l'Avoir devrait un argent jamais reçu.
+	if (encaissement.rejete) return echec('facture_cheque_rejete');
+	const { encaisse } = encaissement;
 	const numero = controlerDateEmission(c.aujourdhui, c);
 	if (!numero.ok) return numero;
 	const total = totalFacture(f.lignes);
@@ -145,6 +161,55 @@ export function deciderAvoir(
 		detteOuverte: encaisse
 	});
 }
+
+/** La recette d'une Facture : une Ligne, à la date d'émission. Son PDF la justifie. */
+export function brouillonFacture(
+	f: Pick<Facture, 'tiersNom' | 'actionId'>,
+	d: DecisionValidation
+): Brouillon {
+	return {
+		...enTeteFacture(f, motifFacture(d.numero), d),
+		lignes: [
+			{
+				montant: d.total,
+				estReduction: false,
+				natureId: d.natureId,
+				actionId: f.actionId,
+				exerciceRattachementId: null,
+				note: null
+			}
+		]
+	};
+}
+
+/** L'Avoir reprend toute la recette, dans les Natures où elle compte, à sa propre date (F5). */
+export function brouillonAvoir(
+	f: Pick<Facture, 'tiersNom'>,
+	d: DecisionAvoir,
+	recette: Pick<OperationJ, 'lignes'>
+): Brouillon {
+	return {
+		...enTeteFacture(f, motifAvoir(d.numero), d),
+		lignes: lignesOpposees(recette.lignes, d.total, 'creance')
+	};
+}
+
+const enTeteFacture = (
+	f: Pick<Facture, 'tiersNom'>,
+	libelle: string,
+	d: { date: DateCivile; numero: string }
+): Omit<Brouillon, 'lignes'> => ({
+	genre: 'standard',
+	origine: 'saisie',
+	date: d.date,
+	libelle,
+	reference: d.numero,
+	modePaiement: null,
+	note: null,
+	tiers: f.tiersNom,
+	sansPiece: true,
+	cotes: []
+});
 
 export const motifFacture = (numero: string) => `Facture n° ${numero}`;
 export const motifAvoir = (numero: string) => `Avoir n° ${numero}`;
@@ -170,9 +235,17 @@ export type RangeeFacture = {
 	detail: string | null;
 };
 
-export type EncaissementFacture = { reste: Centimes; encaisse: Centimes };
+export type EncaissementFacture = {
+	reste: Centimes;
+	encaisse: Centimes;
+	abandonne: Centimes;
+	/** Un chèque qui la réglait est revenu impayé, et rien ne l'a remplacé en entier. */
+	rejete: boolean;
+};
 
 export function detailEncaissement(e: EncaissementFacture): string {
+	if (e.abandonne > 0) return `${formaterMontant(e.abandonne)} abandonnés`;
+	if (e.rejete) return 'chèque rejeté';
 	if (e.reste === 0) return 'encaissée';
 	return e.encaisse > 0 ? `reste ${formaterMontant(e.reste)}` : 'à encaisser';
 }

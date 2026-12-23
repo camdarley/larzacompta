@@ -12,6 +12,7 @@
 	} from '#lib/domaine/journal.ts';
 	import { centimes, formaterMontant, lireMontant, type Centimes } from '#lib/domaine/montant.ts';
 	import { dateProposee } from '#lib/domaine/operations/lecture.ts';
+	import { aideRattachement, rattachable } from '#lib/domaine/operations/validation.ts';
 	import type { ContexteSaisie, DetailOperation } from '#lib/domaine/operations/vues.ts';
 	import type { LigneASaisir } from '#lib/domaine/releve/vues.ts';
 	import { message, messageErreur, TEXTES, type CodeMessage } from '#lib/messages.ts';
@@ -37,7 +38,7 @@
 	import BlocsOperation from './BlocsOperation.svelte';
 	import QuestionPhase from './QuestionPhase.svelte';
 	import ResteARepartir from './ResteARepartir.svelte';
-	import { nouvelleCle, Saisie, type Choix } from './saisie.svelte.ts';
+	import { nouvelleCle, PAS_ENCORE_REGLE, Saisie, type Choix } from './saisie.svelte.ts';
 	import Ventilation from './Ventilation.svelte';
 	import VueOperation from './VueOperation.svelte';
 
@@ -59,6 +60,8 @@
 		/** Depuis Caisses ou une Session : Comptes et mode déjà connus (FR-18, FR-19). */
 		preselection: {
 			compteId: number | null;
+			/** Depuis Créances et Dettes, « Ajouter » : rien n'est encore payé. */
+			aRegler: boolean;
 			mode: ModePaiement | null;
 			deId: number | null;
 			versId: number | null;
@@ -114,6 +117,12 @@
 				source.operation,
 				exerciceDeDate(contexte.exercices, source.operation.date)?.id ?? null
 			);
+			if (detail) s.regleFixe = regleParOperation(detail);
+			// Dupliquer un règlement ne règle rien de plus : la copie demande sa Nature.
+			else if (s.lignes.length === 0 && !source.aRendre) s.ajouterLigne(centimes(0));
+			// Dupliquer une somme à rendre d'avant la 1.3.0 en fait une Dette, comme les nouvelles.
+			const ancienne = detail === null && source.resteARendre !== null;
+			if (source.aRendre || ancienne) s.choix = 'somme';
 		}
 		if (detail === null && modele !== null) {
 			s.date = date;
@@ -134,13 +143,17 @@
 		} else if (detail === null && modele === null) {
 			const voulue = intention as Choix | null;
 			if (voulue && [...ACTIFS, ...AUTRES.map((a) => a.choix)].includes(voulue)) s.choix = voulue;
-			s.compteId = preselection.compteId ?? s.compteId;
+			s.compteId = preselection.aRegler ? PAS_ENCORE_REGLE : (preselection.compteId ?? s.compteId);
 			s.modePaiement = preselection.mode ?? s.modePaiement;
 			s.deId = preselection.deId ?? s.deId;
 			s.versId = preselection.versId ?? s.versId;
 		}
 		return s;
 	}
+
+	/** Ce que l'Opération règle sur des sommes nées dans l'outil : cette part n'a pas de Ligne. */
+	const regleParOperation = (d: DetailOperation) =>
+		centimes(d.soldes.filter((s) => s.nee).reduce((t, s) => t + s.montant, 0));
 
 	/** Date, montant, libellé et intention viennent du relevé : rien à ressaisir. */
 	function reprendreLigne(s: Saisie, l: LigneASaisir) {
@@ -199,8 +212,14 @@
 	const sansExerciceOuvert = $derived(
 		detail === null && !contexte.exercices.some((e) => e.statut === 'ouvert')
 	);
+	/** L'Avoir, et la Facture qu'il annule, ne se corrigent plus. */
+	const factureLiee = $derived(detail?.document ?? null);
+	const figeParDocument = $derived(factureLiee?.fige ?? false);
 	const lectureSeule = $derived(
-		introuvable || !peutSaisir || (detail !== null && (detail.annulee || detail.figeePar !== null))
+		introuvable ||
+			!peutSaisir ||
+			(detail !== null &&
+				(detail.annulee || detail.figeePar !== null || detail.abandon || figeParDocument))
 	);
 	const verrouille = $derived(detail?.pointee ?? false);
 	const texteSeul = $derived(detail?.specialisee ?? false);
@@ -244,7 +263,11 @@
 
 	const natures = $derived([
 		...options(
-			contexte.natures.filter((n) => n.codeSysteme === null || idsLignes.includes(n.id)),
+			contexte.natures.filter(
+				(n) =>
+					idsLignes.includes(n.id) ||
+					(n.codeSysteme === null && !(factureLiee !== null && n.neutre))
+			),
 			[...idsLignes, saisie.natureFactureId, saisie.natureVentesId]
 		),
 		...naturesCreees
@@ -256,13 +279,36 @@
 	const comptes = $derived(
 		options(contexte.comptes, [saisie.compteId, saisie.deId, saisie.versId])
 	);
+	/** La somme naît avec l'Opération : une fois enregistrée, « Réglé par » ne passe plus de l'un à l'autre. */
+	const attendReglement = $derived(detail !== null && detail.reglement !== null);
+	const peutAttendre = $derived(
+		ventilee &&
+			ligne === null &&
+			solder === null &&
+			saisie.sommes.length === 0 &&
+			(estNouvelle || attendReglement)
+	);
+	/** Une Dépense paie une Dette, une Recette encaisse une Créance : le reste n'en règle pas. */
+	const peutRegler = $derived(
+		estNouvelle &&
+			!saisie.aRegler &&
+			!repartitionSumup &&
+			modele === null &&
+			(saisie.choix === 'depense' || saisie.choix === 'recette')
+	);
+	const reglePar = $derived(
+		peutAttendre ? [...comptes, { id: PAS_ENCORE_REGLE, libelle: 'Pas encore réglé' }] : comptes
+	);
 
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
-	const anterieurs = $derived(
+	const rattachables = $derived(
 		exerciceDeLaDate
-			? contexte.exercices.filter((e) => e.anneeDebut < exerciceDeLaDate.anneeDebut)
+			? contexte.exercices.filter(
+					(e) => e.id !== exerciceDeLaDate.id && rattachable(e, exerciceDeLaDate)
+				)
 			: []
 	);
+	const aideSuivant = $derived(aideRattachement(contexte.exercices, exerciceDeLaDate));
 	let telephone = $state(false);
 
 	$effect(() => {
@@ -274,7 +320,13 @@
 	});
 
 	function choisir(c: Choix) {
+		if (saisie.choix !== c) saisie.viderSommes();
 		saisie.choix = c;
+		// Ces formes déplacent de l'argent : elles demandent un Compte.
+		if (saisie.aRegler && !ventilee) {
+			saisie.compteId = compteParDefaut();
+			saisie.deId ||= saisie.compteId;
+		}
 		modifie = true;
 		alerte = null;
 		erreurs = {};
@@ -372,7 +424,7 @@
 	const enTete = () => ({
 		libelle: saisie.libelle.trim(),
 		reference: saisie.reference || null,
-		modePaiement: (saisie.modePaiement || null) as ModePaiement | null,
+		modePaiement: (saisie.aRegler ? null : saisie.modePaiement || null) as ModePaiement | null,
 		note: saisie.note || null,
 		tiers: saisie.tiers || null,
 		sansPiece: saisie.sansPiece
@@ -435,6 +487,7 @@
 
 		const m = montantPositif(saisie.montant, 'montant');
 
+		if (saisie.aRegler) requis(saisie.tiers.trim(), 'tiers');
 		if (chequeEmis && !somme) {
 			if (detail === null || detail.operation.modePaiement !== 'cheque') {
 				requis(saisie.reference.trim(), 'reference');
@@ -443,6 +496,7 @@
 		}
 
 		if (somme) {
+			if (saisie.rendDe === null) requis(saisie.tiers.trim(), 'tiers');
 			if (!m.ok || Object.keys(erreurs).length > 0) return null;
 			return {
 				forme: 'standard',
@@ -451,16 +505,19 @@
 				compteId: saisie.compteId,
 				date: saisie.date,
 				montant: m.valeur,
-				lignes: [
-					{
-						montant: m.valeur,
-						contraire: false,
-						reduction: false,
-						natureId: contexte.natureSommeARendre,
-						actionId: null
-					}
-				],
-				...(saisie.rendDe === null ? {} : { rendDe: saisie.rendDe })
+				...(saisie.rendDe === null ? { aRendre: true } : { rendDe: saisie.rendDe }),
+				lignes:
+					saisie.rendDe === null
+						? []
+						: [
+								{
+									montant: m.valeur,
+									contraire: false,
+									reduction: false,
+									natureId: contexte.natureSommeARendre,
+									actionId: null
+								}
+							]
 			};
 		}
 
@@ -499,7 +556,7 @@
 			forme: 'standard',
 			...enTete(),
 			intention: recetteSens ? 'recette' : 'depense',
-			compteId: saisie.compteId,
+			compteId: saisie.aRegler ? null : saisie.compteId,
 			date: saisie.date,
 			montant: m.valeur,
 			lignes
@@ -576,16 +633,18 @@
 							pieces,
 							...(saisie.sommes.length > 0 ? { parts: partsEnvoyees() } : {})
 						})
-					: solder
+					: saisie.sommes.length > 0
 						? await envoyer<{ id: number }>('/api/creances/solder', {
 								cle: saisie.cle,
 								saisie: corps,
 								pieces,
+								phases: phases(),
 								parts: partsEnvoyees()
 							})
 						: await envoyer<{ id: number }>('/api/operations', {
 								...corps,
 								cle: saisie.cle,
+								phases: phases(),
 								pieces
 							});
 			occupe = false;
@@ -636,7 +695,8 @@
 		const r = await demander<DetailOperation>(`/api/operations/${id}`);
 		if (r.type !== 'ok') return;
 		const op = r.valeur.operation;
-		saisie.compteId = op.cotes[0]?.compteId ?? saisie.compteId;
+		// Un remboursement encore attendu le reste, quel que soit le Compte qui a payé.
+		if (!saisie.aRegler) saisie.compteId = op.cotes[0]?.compteId ?? saisie.compteId;
 		saisie.libelle ||= `Remboursement ${op.libelle}`;
 		const [plusGrande] = [...op.lignes].sort((a, b) => Math.abs(b.montant) - Math.abs(a.montant));
 		const [l] = saisie.lignes;
@@ -675,7 +735,7 @@
 	const nomAutre = $derived(
 		libelleAutre === 'Autre' ? 'Autre intention' : `${libelleAutre}, autre intention`
 	);
-	const estCheque = $derived(saisie.modePaiement === 'cheque');
+	const estCheque = $derived(saisie.modePaiement === 'cheque' && !saisie.aRegler);
 	/** Une Dépense par chèque entre au registre. Un chèque reçu, lui, a sa page. */
 	const chequeEmis = $derived(estCheque && !recetteSens);
 
@@ -686,7 +746,13 @@
 					{ compteId: saisie.deId, date: saisie.parti, sortant: true },
 					{ compteId: saisie.versId, date: saisie.arrive, sortant: false }
 				]
-			: [{ compteId: saisie.compteId, date: saisie.date, sortant: !recetteSens }];
+			: [
+					{
+						compteId: saisie.compteId,
+						date: saisie.date,
+						sortant: somme ? saisie.rendDe !== null : !recetteSens
+					}
+				];
 		return cotes.filter((c) =>
 			contexte.sessions.some(
 				(s) => s.compteId === c.compteId && s.dateFinale === c.date && (!s.cloturee || !interne)
@@ -752,7 +818,7 @@
 		name="montant"
 		bind:valeur={saisie.montant}
 		erreur={erreurs.montant}
-		lectureSeule={verrouille || texteSeul}
+		lectureSeule={verrouille || texteSeul || factureLiee !== null}
 		oninput={() => saisie.surMontant()}
 		onsortie={() => saisie.surMontant()}
 	/>
@@ -766,21 +832,25 @@
 		type="date"
 		bind:valeur={saisie.date}
 		erreur={erreurs.date}
-		lectureSeule={texteSeul}
+		lectureSeule={texteSeul || factureLiee !== null}
 	/>
 {/snippet}
 
 {#snippet champCompte()}
 	<SelecteurRecherche
-		etiquette="Compte"
+		etiquette={ventilee ? 'Réglé par' : 'Compte'}
 		id="op-compte"
-		options={comptes}
+		options={reglePar}
 		bind:valeur={saisie.compteId}
 		recents={contexte.recents.comptes}
 		erreur={erreurs.compteId}
-		lectureSeule={verrouille || texteSeul}
+		lectureSeule={verrouille || texteSeul || attendReglement}
 	>
-		{#snippet terme()}<AideTerme ancre="compte">Compte</AideTerme>{/snippet}
+		{#snippet terme()}
+			<AideTerme ancre={saisie.aRegler ? 'a-regler' : 'compte'}>
+				{ventilee ? 'Réglé par' : 'Compte'}
+			</AideTerme>
+		{/snippet}
 	</SelecteurRecherche>
 {/snippet}
 
@@ -800,7 +870,7 @@
 						Rendre cette somme
 					</button>
 				{/if}
-				{#if !detail.specialisee}
+				{#if !detail.specialisee && !detail.abandon && !factureLiee}
 					<button
 						type="button"
 						onclick={() =>
@@ -814,7 +884,7 @@
 				<button type="button" onclick={() => (relierOuvert = true)}>
 					Relier à une autre Opération
 				</button>
-				{#if !lectureSeule && !detail.specialisee}
+				{#if (!lectureSeule || (detail.abandon && !detail.figeePar)) && !detail.specialisee && !factureLiee}
 					<button type="button" onclick={() => (confirmerAnnulation = true)}>
 						Annuler l’Opération
 					</button>
@@ -837,6 +907,8 @@
 				detail?.annulee ||
 				detail?.figeePar ||
 				detail?.specialisee ||
+				detail?.abandon ||
+				factureLiee ||
 				detail?.pointee}
 			bind:this={zoneAlerte}
 		>
@@ -875,6 +947,24 @@
 				</Bandeau>
 			{:else if detail?.specialisee && !lectureSeule}
 				<Bandeau ton="info">{message('operation_geree_ailleurs')}</Bandeau>
+			{:else if factureLiee}
+				<Bandeau ton="info">
+					{message(
+						figeParDocument
+							? 'operation_d_avoir'
+							: factureLiee.type === 'avoir'
+								? 'operation_d_avoir_complete'
+								: 'operation_de_facture'
+					)}
+					{#if peutSaisir}
+						<a href="/factures/{factureLiee.id}">
+							{factureLiee.type === 'avoir' ? 'Voir l’Avoir' : 'Voir la Facture'} n° {factureLiee.numero}
+						</a>
+					{/if}
+				</Bandeau>
+			{:else if detail?.abandon}
+				<Bandeau ton="info">{detail.gardee ? TEXTES.garde_lecture : TEXTES.abandon_lecture}</Bandeau
+				>
 			{:else if detail?.pointee && !lectureSeule}
 				<Bandeau ton="info">{message('cote_pointe')}</Bandeau>
 			{/if}
@@ -891,8 +981,8 @@
 			/>
 		{:else if !lectureSeule}
 			{#if solder}
-				<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} />
-			{:else if !texteSeul && !verrouille && (estNouvelle || saisie.choix === 'depense' || saisie.choix === 'recette')}
+				<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} depart />
+			{:else if !texteSeul && !verrouille && !factureLiee && (estNouvelle || saisie.choix === 'depense' || saisie.choix === 'recette')}
 				<div class="intentions" role="group" aria-label="Intention">
 					<button
 						type="button"
@@ -1090,6 +1180,7 @@
 					{#if somme && saisie.rendDe === null}
 						<p class="note-forme t-caption">
 							Reçue puis rendue, elle ne compte ni en recette, ni en dépense.
+							{#if estNouvelle}Vous la retrouverez dans Créances et Dettes.{/if}
 						</p>
 					{/if}
 					{#if repartitionSumup}
@@ -1115,34 +1206,69 @@
 						name="libelle"
 						bind:valeur={saisie.libelle}
 						erreur={erreurs.libelle}
+						lectureSeule={factureLiee !== null}
 						autocomplete="off"
 						oninput={surLibelle}
 					/>
+					{#if saisie.aRegler}
+						<p class="note-forme t-caption">
+							Compte {recetteSens ? 'en recette' : 'en dépense'} à cette date. Aucun Compte ne bouge avant
+							le règlement.
+							{#if estNouvelle}Vous la retrouverez dans Créances et Dettes.{/if}
+						</p>
+					{/if}
+					{#if somme && saisie.rendDe === null}
+						<Champ
+							etiquette="Tiers"
+							id="op-tiers"
+							name="tiers"
+							required
+							bind:valeur={saisie.tiers}
+							erreur={erreurs.tiers}
+							aide="À qui la rendre."
+							autocomplete="off"
+						/>
+					{/if}
 					{#if !somme}
 						<div class="deux">
-							<ChampListe
-								etiquette="Paiement"
-								id="op-modePaiement"
-								name="modePaiement"
-								options={modes}
-								bind:valeur={saisie.modePaiement}
-							/>
+							{#if saisie.aRegler}
+								<Champ
+									etiquette="Tiers"
+									id="op-tiers"
+									name="tiers"
+									required
+									bind:valeur={saisie.tiers}
+									erreur={erreurs.tiers}
+									lectureSeule={texteSeul || factureLiee !== null}
+									aide={recetteSens ? 'Qui doit cette somme.' : 'À qui la payer.'}
+									autocomplete="off"
+								/>
+							{:else}
+								<ChampListe
+									etiquette="Paiement"
+									id="op-modePaiement"
+									name="modePaiement"
+									options={modes}
+									bind:valeur={saisie.modePaiement}
+								/>
+							{/if}
 							<Champ
 								etiquette={estCheque ? 'N° de chèque' : 'Référence'}
 								id="op-reference"
 								name="reference"
 								bind:valeur={saisie.reference}
 								erreur={erreurs.reference}
+								lectureSeule={factureLiee !== null}
 								autocomplete="off"
 							/>
 						</div>
 						{#if estCheque && recetteSens && estNouvelle}
 							<p class="note-forme t-caption">
 								Un chèque reçu attend sa Remise : <a href="/cheques">enregistrez-le dans Chèques</a
-								>.
+								>{saisie.sommes.length > 0 ? ', il y règle aussi la somme' : ''}.
 							</p>
 						{/if}
-						{#if solder}
+						{#if saisie.sommes.length > 0 && !chequeEmis}
 							<Champ
 								etiquette="Tiers"
 								id="op-tiers"
@@ -1166,13 +1292,17 @@
 				{#if ventilee && !texteSeul}
 					<section class="repartir" aria-label="Répartir">
 						<h3 class="t-heading">Répartir</h3>
+						{#if peutRegler && !solder}
+							<BlocSommes {saisie} {sommes} {erreurs} montantFixe={ligne !== null} />
+						{/if}
 						<Ventilation
 							{saisie}
 							{natures}
 							{actions}
 							recentsNatures={contexte.recents.natures}
 							recentsActions={contexte.recents.actions}
-							{anterieurs}
+							rattachables={factureLiee ? null : rattachables}
+							{aideSuivant}
 							{erreurs}
 							ligneDeRecette={recetteSens}
 							etiquettes={repartitionSumup ? ['Brut', 'Frais'] : []}
@@ -1249,6 +1379,9 @@
 	>
 		« {detail.operation.libelle} » sort des soldes et des états. Elle reste visible, avec son état, et
 		le Journal en garde la trace.
+		{#if detail.sommeNee !== null}
+			La somme liée est annulée aussi : elle n’est plus due.
+		{/if}
 	</Dialogue>
 {/if}
 

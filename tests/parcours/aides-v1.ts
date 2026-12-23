@@ -90,6 +90,7 @@ export async function preparerInstanceV1(d: string) {
 		tiersAdresse: '1 rue Fictive',
 		dateEmission: ctx.aujourdhui,
 		actionId: j.kermesse,
+		natureId: depots.parametrage.natures().find((n) => n.libelle === 'Ventes')!.id,
 		lignes: [{ designation: 'Repas fictifs', quantite: 20, prixUnitaire: c(5_00) }]
 	};
 	const validee = exiger(app.factures.creer(ctx, saisie)).id;
@@ -161,7 +162,7 @@ export const ecransV1 = (v: InstanceV1): EcranV1[] => [
 	tresorier('nouvelle-remise', '/cheques/remises/nouvelle'),
 	tresorier('remise', `/cheques/remises/${v.remise}`),
 	tresorier('creances', '/creances-dettes'),
-	tresorier('creance-ajout', '/creances-dettes?ajout=dette'),
+	tresorier('creance-ajout', '/creances-dettes?ajout=reprise'),
 	tresorier('pieces', '/pieces'),
 	tresorier('pieces-toutes', '/pieces/toutes'),
 	tresorier('pieces-photo', '/pieces/photo'),

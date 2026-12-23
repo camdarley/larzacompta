@@ -143,7 +143,7 @@
 					<ApercuPiece piece={p} ouvrir={() => (ouverte = p)} />
 					<div class="texte">
 						<p class="nom">{p.nomOriginal}</p>
-						<p class="t-caption t-muted">Pièce de la somme soldée, jointe avec l’Opération</p>
+						<p class="t-caption t-muted">Pièce de la somme réglée, jointe avec l’Opération</p>
 					</div>
 				</li>
 			{/each}

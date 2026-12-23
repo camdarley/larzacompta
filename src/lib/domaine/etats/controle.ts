@@ -213,7 +213,8 @@ export type TacheControle =
 	| 'sessions'
 	| 'recettes'
 	| 'cheques'
-	| 'cheques_absents';
+	| 'cheques_absents'
+	| 'a_completer';
 export type Tache = { id: TacheControle; compteur: number };
 
 /** Non pointées, jusqu'à la fin de l'Exercice regardé : une ligne d'avant ne s'oublie pas. */

@@ -28,7 +28,7 @@
 	let erreur = $state<string | null>(null);
 
 	const aide =
-		'La facture reçue, la notification. Elle sera jointe aussi à l’Opération qui solde la somme.';
+		'La facture reçue, la notification. Elle sera jointe aussi à l’Opération qui règle la somme.';
 
 	function suivre(r: Awaited<ReturnType<typeof envoyer>>): boolean {
 		if (r.type === 'ok') {

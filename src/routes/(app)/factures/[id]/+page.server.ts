@@ -8,7 +8,7 @@ export async function load({ locals, params, parent }) {
 	const ctx = app.ctx(accesRequis(locals.acces));
 	return {
 		vue: exiger(app.factures.detail(ctx, Number(params.id))),
-		actions: exiger(app.operations.contexteSaisie(ctx)).actions.filter((a) => a.actif),
+		...exiger(app.factures.references(ctx)),
 		tiers: exiger(app.factures.tiers(ctx)),
 		mentions: app.parametrage.association()?.mentionsFacture !== '',
 		dateParDefaut: dateProposee(ctx.aujourdhui, exercice)

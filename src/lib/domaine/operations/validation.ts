@@ -1,5 +1,6 @@
 /** Invariants d'une Opération, contrôlés au seul point d'écriture (SCHEMA-DONNEES §6, AD-7). */
 import { formaterMontant, centimes, type Centimes } from '../montant.ts';
+import { SANS_SOMME, type SommesLiees } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
@@ -67,13 +68,15 @@ function somme(valeurs: readonly { montant: Centimes }[]) {
 }
 
 /** O2, O3, O4. */
-function controlerForme(b: Brouillon): Resultat<true> {
+function controlerForme(b: Brouillon, sommes: SommesLiees): Resultat<true> {
 	if (b.cotes.some((c) => c.montant === 0) || b.lignes.some((l) => l.montant === 0)) {
 		return invalide();
 	}
 	if (b.genre === 'standard') {
 		const [cote] = b.cotes;
-		if (b.cotes.length !== 1 || b.lignes.length === 0 || cote?.date !== b.date) return invalide();
+		// Sans Côté, elle fait naître ou abandonne une somme. Sans Ligne, elle en règle ou fait naître une.
+		if (b.cotes.length > 1 || (cote !== undefined && cote.date !== b.date)) return invalide();
+		if ((cote === undefined || b.lignes.length === 0) && !sommes.presentes) return invalide();
 	}
 	if (b.genre === 'interne') {
 		const [a, c] = b.cotes;
@@ -111,7 +114,29 @@ function controlerDates(b: Brouillon, r: ReferencesSaisie): Resultat<true> {
 	return succes(true);
 }
 
-/** O6 : l'Exercice de la date, ou un Exercice d'`annee_debut` inférieure. Par défaut, le premier. */
+/**
+ * O6 : l'Exercice de la date, un Exercice d'avant, ou un Exercice d'après encore ouvert, pour ce qui
+ * se paie ou se reçoit d'avance. Par défaut, le premier.
+ */
+export const rattachable = (cible: Exercice, courant: Exercice) =>
+	cible.anneeDebut <= courant.anneeDebut || cible.statut === 'ouvert';
+
+/** Sans Exercice suivant ouvert, une somme payée d'avance n'a pas où aller : quoi faire d'abord. */
+export function aideRattachement(
+	exercices: readonly Exercice[],
+	courant: Exercice | undefined
+): string | undefined {
+	const ouverts = exercices.filter((e) => e.statut === 'ouvert');
+	if (courant === undefined || ouverts.some((e) => e.anneeDebut > courant.anneeDebut)) {
+		return undefined;
+	}
+	const avant = ouverts.find((e) => e.anneeDebut < courant.anneeDebut);
+	// Deux Exercices ouverts au plus.
+	return avant
+		? `Pour une somme payée d’avance, clôturez d’abord ${avant.libelle}, puis ouvrez l’Exercice suivant dans les Réglages.`
+		: 'Pour une somme payée d’avance, ouvrez d’abord l’Exercice suivant dans les Réglages.';
+}
+
 function controlerRattachements(
 	b: Brouillon,
 	r: ReferencesSaisie,
@@ -121,7 +146,7 @@ function controlerRattachements(
 	for (const [i, l] of b.lignes.entries()) {
 		const id = l.exerciceRattachementId ?? courant.id;
 		const cible = r.exercices.find((e) => e.id === id);
-		if (cible === undefined || cible.anneeDebut > courant.anneeDebut) {
+		if (cible === undefined || !rattachable(cible, courant)) {
 			return echec('rattachement_invalide', { champ: `lignes.${i}.rattachement` });
 		}
 		lignes.push({ ...l, exerciceRattachementId: id });
@@ -159,13 +184,14 @@ function controlerReferences(
 export function validerOperation(
 	b: Brouillon,
 	r: ReferencesSaisie,
-	existant: ExistantLignes = AUCUN
+	existant: ExistantLignes = AUCUN,
+	sommes: SommesLiees = SANS_SOMME
 ): Resultat<BrouillonValide> {
-	const forme = controlerForme(b);
+	const forme = controlerForme(b, sommes);
 	if (!forme.ok) return forme;
 
-	// O1 : somme des Côtés = somme des Lignes. Un Mouvement interne vaut 0 des deux côtés.
-	const difference = somme(b.cotes) - somme(b.lignes);
+	// O1 : Côtés = Lignes + règlements − naissances. Un Mouvement interne vaut 0 des deux côtés.
+	const difference = somme(b.cotes) - somme(b.lignes) - sommes.regle + sommes.naissance;
 	if (difference !== 0) {
 		return echec('ventilation_incomplete', {
 			montant: formaterMontant(centimes(Math.abs(difference)))

@@ -120,7 +120,7 @@ test('2.2 : Enregistrer, puis Enregistrer et continuer avec même date et même 
 	await expect(page.getByText('Enregistré.')).toBeVisible();
 	await expect(panneau(page).getByLabel('Libellé')).toHaveValue('');
 	await expect(panneau(page).getByLabel('Date')).toHaveValue('2027-10-05');
-	await expect(panneau(page).getByRole('combobox', { name: 'Compte' })).toHaveValue(
+	await expect(panneau(page).getByRole('combobox', { name: 'Réglé par' })).toHaveValue(
 		'Compte courant'
 	);
 	// La liste derrière s'est rechargée sans fermer le panneau.
@@ -194,7 +194,7 @@ test('2.2 : sur téléphone, plein écran, une colonne, date et Compte d’abord
 	expect(b?.width).toBe(390);
 	expect(b?.height).toBe(780);
 	const date = await panneau(page).getByLabel('Date').boundingBox();
-	const compte = await panneau(page).getByRole('combobox', { name: 'Compte' }).boundingBox();
+	const compte = await panneau(page).getByRole('combobox', { name: 'Réglé par' }).boundingBox();
 	const m = await montant(page).boundingBox();
 	expect(date!.y).toBeLessThan(compte!.y);
 	expect(compte!.y).toBeLessThan(m!.y);

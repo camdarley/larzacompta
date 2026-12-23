@@ -213,7 +213,9 @@
 										{/if}
 									</a>
 								{/each}
-								{#if exerciceId !== null && r.ligne.exerciceRattachementId !== exerciceId}
+								{#if r.ligne.avance}
+									<Pastille etat="avance" texte={r.ligne.avance} />
+								{:else if exerciceId !== null && r.ligne.exerciceRattachementId !== exerciceId}
 									<Pastille
 										etat="rattachee"
 										texte="Sur {nomExercice(r.ligne.exerciceRattachementId)}"

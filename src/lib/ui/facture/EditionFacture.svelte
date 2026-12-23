@@ -29,12 +29,13 @@
 	type Props = {
 		facture: Facture | null;
 		actions: readonly { id: number; libelle: string }[];
+		natures: readonly { id: number; libelle: string }[];
 		tiers: readonly { nom: string; adresse: string }[];
 		mentions: boolean;
 		dateParDefaut: string;
 	};
 
-	let { facture, actions, tiers, mentions, dateParDefaut }: Props = $props();
+	let { facture, actions, natures, tiers, mentions, dateParDefaut }: Props = $props();
 
 	let prochaineCle = 1;
 	const rangeeVide = (): Rangee => ({
@@ -55,6 +56,7 @@
 	let tiersAdresse = $state(untrack(() => facture?.tiersAdresse ?? ''));
 	let dateEmission = $state(untrack(() => facture?.dateEmission ?? dateParDefaut));
 	let actionId = $state<number | null>(untrack(() => facture?.actionId ?? null));
+	let natureId = $state<number | null>(untrack(() => facture?.natureId ?? null));
 	let rangees = $state<Rangee[]>(
 		untrack(() => (facture?.lignes.length ? facture.lignes.map(versRangee) : [rangeeVide()]))
 	);
@@ -67,6 +69,7 @@
 	let quitter = $state<string | null>(null);
 	let sortie = false;
 
+	const optionsNature = $derived(natures.map((n): OptionRecherche => ({ ...n })));
 	const optionsAction = $derived(actions.map((a): OptionRecherche => ({ ...a })));
 
 	/** Un prix vide vaut 0 tant que c'est un brouillon. Illisible, il se signale. */
@@ -87,6 +90,7 @@
 			tiersAdresse: tiersAdresse.trim(),
 			dateEmission: dateEmission === '' ? null : dateEmission,
 			actionId,
+			natureId,
 			lignes: rangees.filter(rempli).map((r) => ({
 				designation: r.designation.trim(),
 				quantite: quantiteDe(r) ?? 0,
@@ -221,7 +225,9 @@
 			return;
 		}
 		sortie = true;
-		afficherToast(`Facture n° ${r.valeur.numero} validée. La Créance est enregistrée.`);
+		afficherToast(
+			`Facture n° ${r.valeur.numero} validée. La recette et la Créance sont enregistrées.`
+		);
 		await invalidateAll();
 		await goto(`/factures/${r.valeur.id}`, { replaceState: true, invalidateAll: true });
 	}
@@ -300,8 +306,8 @@
 			/>
 		</fieldset>
 
-		<fieldset class="groupe deux">
-			<legend class="visuellement-cache">Date et Action</legend>
+		<fieldset class="groupe">
+			<legend class="visuellement-cache">Date, Nature et Action</legend>
 			<Champ
 				etiquette="Date d’émission"
 				name="dateEmission"
@@ -309,14 +315,27 @@
 				bind:valeur={dateEmission}
 				erreur={erreurs.dateEmission}
 			/>
-			<SelecteurRecherche
-				etiquette="Action"
-				id="facture-action"
-				options={optionsAction}
-				bind:valeur={actionId}
-				sansValeur="Sans Action"
-				erreur={erreurs.actionId}
-			/>
+			<div class="deux">
+				<SelecteurRecherche
+					etiquette="Nature de la recette"
+					id="facture-nature"
+					options={optionsNature}
+					bind:valeur={natureId}
+					sansValeur="À choisir avant de valider"
+					erreur={erreurs.natureId}
+				/>
+				<SelecteurRecherche
+					etiquette="Action"
+					id="facture-action"
+					options={optionsAction}
+					bind:valeur={actionId}
+					sansValeur="Sans Action"
+					erreur={erreurs.actionId}
+				/>
+			</div>
+			<p class="t-caption t-muted">
+				Elles classent la recette dans vos comptes. Le PDF ne les montre pas.
+			</p>
 		</fieldset>
 
 		<fieldset class="groupe">
@@ -420,7 +439,10 @@
 		<span>{tiersNom}</span>
 		<span class="montant">{formaterMontant(validation?.total ?? centimes(0))}</span>
 	</p>
-	<p class="t-muted">Une Créance de ce montant s’ouvre. La recette comptera à l’encaissement.</p>
+	<p class="t-muted">
+		La recette compte dès la date d’émission, et une Créance de ce montant s’ouvre. L’encaissement
+		ne la comptera pas une seconde fois.
+	</p>
 </Dialogue>
 
 <Dialogue
@@ -485,6 +507,8 @@
 	}
 
 	.deux {
+		display: grid;
+		gap: var(--espace-3);
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		align-items: start;
 	}
