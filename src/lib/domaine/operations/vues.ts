@@ -85,6 +85,8 @@ export type DetailOperation = {
 	/** Libellé de l'Exercice clôturé qui fige l'Opération. */
 	figeePar: string | null;
 	specialisee: boolean;
+	/** La Session dont c'est la Recette d'espèces : sa Nature s'y change. */
+	sessionRecette: number | null;
 	liaison: LiaisonVue | null;
 	/** Ce qu'il reste à rendre, pour une somme reçue. */
 	resteARendre: Centimes | null;

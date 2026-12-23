@@ -44,7 +44,9 @@
 			{name}
 			bind:value={valeur}
 			aria-invalid={erreur ? 'true' : undefined}
-			aria-describedby={aide ? `${idAuto}-aide` : undefined}
+			aria-describedby={[erreur && `${idAuto}-erreur`, aide && `${idAuto}-aide`]
+				.filter(Boolean)
+				.join(' ') || undefined}
 			onchange={() => onchange?.(valeur)}
 		>
 			{#each options as o (o.valeur)}
@@ -53,7 +55,7 @@
 		</select>
 		<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
 	</div>
-	{#if erreur}<p class="erreur t-caption">{erreur}</p>{/if}
+	{#if erreur}<p class="erreur t-caption" id="{idAuto}-erreur">{erreur}</p>{/if}
 	{#if aide}<p class="aide t-caption" id="{idAuto}-aide">{aide}</p>{/if}
 </div>
 

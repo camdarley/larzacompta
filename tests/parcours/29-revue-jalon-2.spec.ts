@@ -106,7 +106,11 @@ function preparer(d: string) {
 		confirmation: null,
 		coupures: [{ coupure: c(2000), quantite: 8 }]
 	});
-	const cloture = app.caisses.cloturer(ctx, clot);
+	const cloture = app.caisses.cloturer(
+		ctx,
+		clot,
+		app.socle.depots.parametrage.natures().find((n) => n.codeSysteme === null && !n.neutre)?.id
+	);
 	if (!cloture.ok) throw new Error('Clôture de la Session');
 	const r = ouvrir(j.caisse);
 	if (!r.ok || r.valeur.sessionId === null) throw new Error('Session de la vérification');

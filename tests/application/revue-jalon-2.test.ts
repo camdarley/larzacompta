@@ -142,7 +142,7 @@ describe('corriger le texte ne rattache rien à la Session ouverte (P1, P2, AD-1
 		valeur(renommer(id, 30_00, '2026-09-20'));
 		expect(cote(id).sessionCaisseId ?? null).toBeNull();
 		expect(recette(s)).toBe(100_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(soldeCompte(j(), caisse, JOUR)).toBe(170_00);
 		expect(soldeCourantCaisse(j(), caisse, { jour: JOUR })).toBe(170_00);
 		expect(verifier()).toEqual([]);
@@ -153,7 +153,7 @@ describe('corriger le texte ne rattache rien à la Session ouverte (P1, P2, AD-1
 		const s1 = ouvrir(10);
 		const id = depense(20_00, JOUR);
 		valeur(compter(s1, 18, JOUR));
-		valeur(i.app.caisses.cloturer(i.ctx(), s1));
+		valeur(i.app.caisses.cloturer(i.ctx(), s1, i.natureId));
 		quand('2026-10-12');
 		const s2 = ouvrir(18, '2026-10-12');
 		valeur(compter(s2, 18, '2026-10-12'));
@@ -212,7 +212,7 @@ describe('la phase suit le Comptage final (P3, P4, AD-10)', () => {
 		valeur(compter(s, 50, JOUR));
 		expect(cote(id).sessionPhase).toBe('apres_comptage');
 		expect(recette(s)).toBe(400_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(soldeCompte(j(), caisse, '2026-10-12')).toBe(400_00);
 		expect(soldeCourantCaisse(j(), caisse, { jour: '2026-10-12' })).toBe(400_00);
 		expect(verifier()).toEqual([]);
@@ -270,7 +270,7 @@ describe('un ticket antérieur au Comptage d’ouverture (P5)', () => {
 		expect(j().operations.filter((o) => o.origine === 'ecart_caisse')).toEqual([]);
 		valeur(compter(s, 28, JOUR));
 		expect(recette(s)).toBe(200_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(soldeCompte(j(), caisse, JOUR)).toBe(280_00);
 		expect(soldeCourantCaisse(j(), caisse, { jour: JOUR })).toBe(280_00);
 		expect(verifier()).toEqual([]);
@@ -311,7 +311,7 @@ describe('date d’un Comptage d’ouverture corrigé (P6)', () => {
 		quand('2026-10-05');
 		const s1 = ouvrir(10, '2026-10-05');
 		valeur(compter(s1, 30, '2026-10-05'));
-		valeur(i.app.caisses.cloturer(i.ctx(), s1));
+		valeur(i.app.caisses.cloturer(i.ctx(), s1, i.natureId));
 		quand('2026-10-12');
 		const s2 = ouvrir(30, '2026-10-12');
 		const r = compter(s2, 10, '2026-10-01', true, c(100_00));
@@ -355,7 +355,7 @@ describe('correction de la date d’ouverture : les Côtés suivent (reprise du 
 
 		valeur(compter(s, 28, '2026-10-15'));
 		expect(recette(s)).toBe(180_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(soldeCompte(j(), caisse, '2026-10-15')).toBe(280_00);
 		expect(soldeCourantCaisse(j(), caisse, { jour: '2026-10-15' })).toBe(280_00);
 		expect(verifier()).toEqual([]);
@@ -375,7 +375,7 @@ describe('correction de la date d’ouverture : les Côtés suivent (reprise du 
 		expect(j().operations.filter((o) => o.origine === 'ecart_caisse')).toEqual([]);
 		valeur(compter(s, 28, '2026-10-10'));
 		expect(recette(s)).toBe(200_00);
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(soldeCompte(j(), caisse, '2026-10-10')).toBe(280_00);
 		expect(soldeCourantCaisse(j(), caisse, { jour: '2026-10-10' })).toBe(280_00);
 		expect(verifier()).toEqual([]);
@@ -399,7 +399,7 @@ describe('ticket antérieur à l’ouverture, saisi après clôture (reprise du 
 		plusTard();
 		valeur(compter(s, 30, JOUR));
 		plusTard();
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		plusTard();
 		return s;
 	}
@@ -450,7 +450,7 @@ describe('Action désactivée (P9)', () => {
 		const s = ouvrir(10);
 		valeur(compter(s, 30, JOUR));
 		i.app.socle.depots.parametrage.activerAction(i.actionId, false);
-		expect(i.app.caisses.cloturer(i.ctx(), s).ok).toBe(true);
+		expect(i.app.caisses.cloturer(i.ctx(), s, i.natureId).ok).toBe(true);
 	});
 });
 
@@ -459,12 +459,12 @@ describe('ape verifier et réouverture (P11)', () => {
 		quand(JOUR);
 		const s = ouvrir(10);
 		valeur(compter(s, 30, JOUR));
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		quand('2026-10-11');
 		depense(10_00, '2026-10-11');
 		quand('2026-10-12');
 		valeur(i.app.caisses.rouvrir(i.ctx(), s));
-		valeur(i.app.caisses.cloturer(i.ctx(), s));
+		valeur(i.app.caisses.cloturer(i.ctx(), s, i.natureId));
 		expect(verifier()).toEqual([]);
 	});
 

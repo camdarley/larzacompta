@@ -80,7 +80,7 @@
 				// Le focus initial reste sur « Revenir » pour une action qui engage.
 				e.preventDefault();
 				const champ = saisie
-					? contenu?.querySelector<HTMLElement>('input, select, textarea')
+					? contenu?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea')
 					: null;
 				(champ ?? boutonRevenir?.querySelector('button'))?.focus();
 			}}

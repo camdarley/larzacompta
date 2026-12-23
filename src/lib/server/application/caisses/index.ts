@@ -24,8 +24,9 @@ import {
 	vueSession,
 	type EcranComptage
 } from '#lib/domaine/caisse/vues.ts';
+import { exerciceFigeant } from '#lib/domaine/operations/corrections.ts';
 import { parametrageDe } from '../etats/index.ts';
-import { choixNatureRecette } from '#lib/domaine/caisse/nature-recette.ts';
+import { choixNatureRecette, naturesOffertes } from '#lib/domaine/caisse/nature-recette.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import { cotesARattacher, rattachementsARevoir } from '#lib/domaine/caisse/saisie.ts';
@@ -34,7 +35,12 @@ import { centimes, formaterMontant, type Centimes } from '#lib/domaine/montant.t
 import { familleDe, listeActions, type Compte } from '#lib/domaine/parametrage.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
-import { annulerOperation, ecrireOperation } from '../operations/index.ts';
+import {
+	annulerOperation,
+	brouillonDe,
+	ecrireModification,
+	ecrireOperation
+} from '../operations/index.ts';
 import { brouillonCaisse, ecrireEcart } from './ecart.ts';
 
 type SaisieComptage = {
@@ -55,6 +61,12 @@ export type EntreeComptageSession = SaisieComptage & { sessionId: number; corrig
 
 /** Absente : la Nature proposée. `null` : l'écran ne l'a pas demandée, il croyait la recette nulle. */
 export type EntreeCloture = { id: number; natureId?: number | null };
+/** `actuelle` : la Nature que l'écran affichait. */
+export type EntreeNatureRecette = {
+	id: number;
+	natureId: number | null;
+	actuelle: number | null;
+};
 
 export type ComptageEnregistre = { sessionId: number | null; ecart: Centimes };
 
@@ -377,11 +389,11 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 					o.depots.parametrage.natures(),
 					familleEntiere(session.actionId)
 				);
-				if (choix === null) return echec('association_absente');
-				if (natureId === null) {
+				const voulue = natureId === undefined ? choix.proposee : natureId;
+				if (voulue === null) {
 					return echec('saisie_invalide', { champs: { natureId: 'champ_requis' } });
 				}
-				const nature = choix.natures.find((n) => n.id === (natureId ?? choix.proposee));
+				const nature = choix.natures.find((n) => n.id === voulue);
 				if (nature === undefined) return echec('reference_inactive', { champ: 'natureId' });
 				rangee = `, en ${nature.libelle}`;
 				const cree = ecrireOperation(
@@ -442,6 +454,54 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				entiteType: 'session_caisse',
 				entiteId: id,
 				resume: `a rouvert la Session de ${caisseDe(j, compteId)?.libelle ?? 'la caisse'}${suite}.`
+			});
+			return succes(true);
+		}
+	};
+
+	/** La Nature d'une recette enregistrée, si elle peut encore changer : son Exercice est ouvert. */
+	function recetteModifiable(j: GrandJournal, sessionId: number) {
+		const recetteId = sessionDe(j, sessionId)?.operationRecetteId ?? null;
+		const op = j.operations.find((x) => x.id === recetteId);
+		if (op === undefined || exerciceFigeant(op, j.exercices)) return null;
+		return { op, actuelle: op.lignes[0]?.natureId ?? null };
+	}
+
+	/** Seule la Nature change : ni montant, ni date. La Session reste clôturée, même ancienne. */
+	const casNatureRecette: CasUsage<EntreeNatureRecette, true> = {
+		droit: 'cloturer_session',
+		faire(o, { id, natureId, actuelle: affichee }) {
+			const j = o.depots.operations.journal();
+			const session = sessionDe(j, id);
+			if (session === undefined) return echec('element_introuvable');
+			const enregistree = j.operations.find((x) => x.id === session.operationRecetteId);
+			if (enregistree === undefined) return echec('recette_absente');
+			const fige = exerciceFigeant(enregistree, j.exercices);
+			if (fige) return echec('exercice_cloture', { exercice: fige.libelle });
+			const recette = recetteModifiable(j, id);
+			if (recette === null) return echec('recette_absente');
+			if (natureId === null) {
+				return echec('saisie_invalide', { champs: { natureId: 'champ_requis' } });
+			}
+			const { op, actuelle } = recette;
+			if (affichee !== actuelle) return echec('modification_concurrente');
+			const natures = o.depots.parametrage.natures();
+			const nature = naturesOffertes(natures, actuelle).find((n) => n.id === natureId);
+			if (nature === undefined) return echec('reference_inactive', { champ: 'natureId' });
+			const avant = brouillonDe(op);
+			const fait = ecrireModification(
+				o,
+				{ id: op.id, version: op.version },
+				{ ...avant, lignes: avant.lignes.map((l) => ({ ...l, natureId })) },
+				{ parSonModule: true, rattachementsDits: true, comptesGardes: true }
+			);
+			if (!fait.ok) return fait;
+			const nom = natures.find((n) => n.id === actuelle)?.libelle ?? 'Nature inconnue';
+			o.noter({
+				evenement: 'session.nature_changee',
+				entiteType: 'session_caisse',
+				entiteId: id,
+				resume: `a changé la Nature de la recette de ${caisseDe(j, session.compteId)?.libelle ?? 'la caisse'}, de ${nom} à ${nature.libelle}.`
 			});
 			return succes(true);
 		}
@@ -544,6 +604,7 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 		cloturer: (ctx: Ctx, id: number, natureId?: number | null) =>
 			executer(casCloture, ctx, { id, natureId }),
 		rouvrir: (ctx: Ctx, id: number) => executer(casReouverture, ctx, id),
+		changerNatureRecette: (ctx: Ctx, e: EntreeNatureRecette) => executer(casNatureRecette, ctx, e),
 
 		liste(ctx: Ctx) {
 			return lire(ctx, 'consulter_suivi', () =>
@@ -569,12 +630,21 @@ export function creerCaisses(socle: Socle, executer: Executer, lire: Lire) {
 				const natures = depots.parametrage.natures();
 				const demandee = vue.ouverte && vue.termes !== null && vue.termes.recette !== 0;
 				const recette = j.operations.find((op) => op.id === vue.recetteOperationId);
+				const modifiable = recetteModifiable(j, id);
 				return {
 					...vue,
 					/** Nul : aucune recette à ranger. */
 					natureRecette: demandee
 						? choixNatureRecette(j, id, natures, familleEntiere(vue.action?.id ?? null))
 						: null,
+					/** Nul : pas de recette enregistrée, ou son Exercice est clôturé. */
+					changement:
+						modifiable === null
+							? null
+							: {
+									natures: naturesOffertes(natures, modifiable.actuelle),
+									actuelle: modifiable.actuelle
+								},
 					/** Où la recette enregistrée est allée : le panneau de l'Opération ne le montre pas. */
 					recetteEn: natures.find((n) => n.id === recette?.lignes[0]?.natureId)?.libelle ?? null
 				};

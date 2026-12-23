@@ -951,7 +951,12 @@
 					{messageErreur({ code: 'exercice_cloture', details: { exercice: detail.figeePar } })}
 				</Bandeau>
 			{:else if detail?.specialisee && !lectureSeule}
-				<Bandeau ton="info">{message('operation_geree_ailleurs')}</Bandeau>
+				<Bandeau ton="info">
+					{message('operation_geree_ailleurs')}
+					{#if detail.sessionRecette !== null}
+						<a href="/sessions/{detail.sessionRecette}">Changer sa Nature dans la Session</a>
+					{/if}
+				</Bandeau>
 			{:else if factureLiee}
 				<Bandeau ton="info">
 					{message(

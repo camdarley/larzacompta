@@ -94,6 +94,8 @@ const MESSAGES = {
 	cloture_ordre: 'Clôturez d’abord l’Exercice le plus ancien.',
 	session_a_cloturer:
 		'La Session de la {caisse} n’est pas clôturée : sa Recette d’espèces manquerait à cet Exercice. Clôturez-la d’abord.',
+	recette_absente:
+		'Cette Session n’a pas de Recette d’espèces enregistrée. Clôturez-la d’abord, ou relisez la page.',
 	comptage_manquant: 'Il manque le Comptage final. Comptez la caisse avant de clôturer la Session.',
 	session_invalide:
 		'Cette Session ne peut pas changer d’état : seule la dernière Session d’une caisse se rouvre, dans un Exercice ouvert.',

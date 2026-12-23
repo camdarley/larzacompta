@@ -198,8 +198,8 @@ export const ARTICLES: readonly Article[] = [
 			'Une Session suit une caisse pendant un évènement, de son Comptage d’ouverture à son Comptage final. Plusieurs caisses peuvent être ouvertes sur une même Action.',
 			'Tant qu’une Session est ouverte, toute Opération sur cette caisse s’y rattache, quel que soit l’écran de saisie. Après le Comptage final, le formulaire demande si la somme était encore dans la caisse : un transfert fait après le Comptage n’entre pas dans la recette.',
 			'La Recette d’espèces se calcule en addition posée : Comptage final, moins Fond de caisse, plus dépenses en espèces et transferts sortants, moins transferts entrants. Clôturer la Session l’enregistre dans l’Action, sans ressaisie.',
-			'À la clôture, vous choisissez la Nature de cette recette, Buvette ou Ventes par exemple. L’outil propose celle de la dernière Session de la même Action, sinon « Recette d’espèces ». Préférez une vraie Nature : c’est elle qui donne son numéro à la recette dans la Balance.',
-			'Une erreur après la clôture, de Comptage ou de Nature ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule en proposant la même Nature. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
+			'À la clôture, vous choisissez la Nature de cette recette, Buvette ou Ventes par exemple. L’outil propose celle de la dernière Session de la même Action. Sinon, c’est à vous de choisir : la recette va là où irait la même vente payée par chèque.',
+			'Une erreur de Nature après la clôture ? « Changer la Nature », sur la page de la Session, la corrige tant que l’Exercice est ouvert. Une erreur de Comptage ? Rouvrez la dernière Session de la caisse : sa recette s’annule, et la prochaine clôture la recalcule en proposant la même Nature. Tant qu’une Session est ouverte, l’Exercice ne se clôture pas.'
 		]
 	},
 	{
@@ -310,7 +310,7 @@ export const ARTICLES_ETATS: readonly Article[] = [
 			'La Balance est l’état qu’attend une personne comptable. Elle range tout l’Exercice par numéro : les achats et les ventes, la banque et les caisses, ce qu’on vous doit et ce que vous devez. Le total des débits égale toujours celui des crédits.',
 			'Vous n’avez rien à y saisir : l’outil la déduit de vos Opérations. Dépliez un compte pour voir lesquelles. Un compte s’ouvre avec ce que l’Exercice précédent lui a laissé, et « Report des années précédentes » réunit les résultats passés et les soldes de départ.',
 			'Le solde est le débit moins le crédit. Pour la banque, un solde positif est de l’argent disponible. Pour une recette, le solde est négatif, et c’est normal. Produits moins charges donne le résultat du Compte de résultat.',
-			'« À numéroter » réunit ce qui n’a pas encore de numéro. Le·la trésorier·e ouvre l’élément pour lui en donner un, et il rejoint aussitôt sa place. Une recette de caisse laissée en « Recette d’espèces » y reste aussi : si sa Session est la dernière de la caisse, rouvrez-la, puis clôturez-la avec sa vraie Nature, Buvette ou Billetterie par exemple. Un Exercice clôturé sans numéros prend ceux d’aujourd’hui.'
+			'« À numéroter » réunit ce qui n’a pas encore de numéro. Le·la trésorier·e ouvre l’élément pour lui en donner un, et il rejoint aussitôt sa place. Une ancienne recette de caisse rangée en « Recette d’espèces » y reste aussi. Dépliez-la, ouvrez l’Opération, puis suivez le lien vers sa Session pour changer sa Nature. Faites-le avant de clôturer l’Exercice : après, elle ne change plus. Un Exercice clôturé sans numéros prend ceux d’aujourd’hui.'
 		]
 	},
 	{

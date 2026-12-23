@@ -293,7 +293,7 @@ export function redaterCote(
 	);
 }
 
-function brouillonDe(op: OperationJ): BrouillonValide {
+export function brouillonDe(op: OperationJ): BrouillonValide {
 	return {
 		genre: op.genre,
 		origine: op.origine,
@@ -468,6 +468,8 @@ export function ecrireModification(
 	options: {
 		parSonModule?: boolean;
 		rattachementsDits?: boolean;
+		/** Seule l'analytique change : une caisse désactivée depuis ne l'empêche pas. */
+		comptesGardes?: boolean;
 		naissance?: Naissance | null;
 	} = {}
 ): Resultat<{ id: number }> {
@@ -493,7 +495,11 @@ export function ecrireModification(
 	if (naissance !== undefined && ((naissance !== null) !== nait || autreForme))
 		return echec('forme_invalide');
 	const sommes = avecNaissance(sommesLiees(e.id, j.creancesDettes), naissance ?? null);
-	const validation = validerOperation(decision.valeur, references, existantDe(avant), sommes);
+	const existant = {
+		...existantDe(avant),
+		compteIds: options.comptesGardes ? avant.cotes.map((c) => c.compteId) : []
+	};
+	const validation = validerOperation(decision.valeur, references, existant, sommes);
 	if (!validation.ok) return validation;
 
 	// L'abandon a retiré la somme là où elle comptait : la déplacer ferait monter une année pour rien.
@@ -956,6 +962,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					rangsPointes: operation.cotes.flatMap((c, i) => (pointes.includes(c.id) ? [i] : [])),
 					figeePar: exerciceFigeant(operation, j.exercices)?.libelle ?? null,
 					specialisee: estSpecialisee(operation),
+					sessionRecette: j.sessions.find((s) => s.operationRecetteId === operation.id)?.id ?? null,
 					liaison: resume && {
 						id: resume.liaison.id,
 						type: resume.liaison.type,

@@ -81,8 +81,8 @@ function preparerRecetteARevoir() {
 			confirmation: null
 		})
 	);
-	exiger(app.caisses.cloturer(ctx, v.session));
 	const nature = depots.parametrage.natures().find((n) => n.libelle === 'Fournitures');
+	exiger(app.caisses.cloturer(ctx, v.session, nature?.id));
 	const ligne = {
 		montant: c(12_50),
 		contraire: false,

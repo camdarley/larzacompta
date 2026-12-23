@@ -135,7 +135,8 @@ export function preparerCaisses(dossier: string) {
 			confirmation: null
 		})
 	);
-	exiger(app.caisses.cloturer(ctx, veille));
+	const buvette = depots.parametrage.natures().find((n) => n.libelle === 'Buvette')!.id;
+	exiger(app.caisses.cloturer(ctx, veille, buvette));
 	depots.acces.definirCaisses(compteur, [caisse2]);
 	base.close();
 	return { aujourdhui, kermesse, reserve, caisse1, caisse2, ccp: comptes[0]!.id };
