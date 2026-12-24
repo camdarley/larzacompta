@@ -34,6 +34,10 @@ export const retenuDe = (j: J, s: SubventionJ): Centimes =>
 		})
 	);
 
+/** Ce qu'une part finance aujourd'hui, coût du bien plafonné. */
+export const partRetenue = (j: J, a: SubventionJ['affectations'][number]): Centimes =>
+	financementAvant(j, a.immobilisationId, JAMAIS).get(a.id) ?? a.montant;
+
 export const resteAAffecter = (j: J, s: SubventionJ) =>
 	moins(montantSubvention(j, s.id), retenuDe(j, s));
 export const resteAFinancer = (j: J, bienId: number) =>

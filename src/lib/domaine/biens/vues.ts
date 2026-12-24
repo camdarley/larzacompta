@@ -139,6 +139,23 @@ function suiviSubventions(
 		.sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'));
 }
 
+/** Ce que la clôture signale : en service sans date, ou une subvention pas entièrement affectée. */
+export function biensARegarder(
+	j: GrandJournal,
+	e: Pick<Exercice, 'fin'>
+): { sansService: number; subventions: number } {
+	const fin = e.fin as DateCivile;
+	return {
+		sansService: j.biens.filter(
+			(b) =>
+				b.miseEnService === null &&
+				(b.sortie === null || b.sortie.le > fin) &&
+				coutDuBien(j, b.id, fin) > 0
+		).length,
+		subventions: suiviSubventions(j, fin, () => true).filter((s) => s.reste > 0).length
+	};
+}
+
 export type PartDeSubvention = {
 	id: number;
 	libelle: string;

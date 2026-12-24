@@ -150,12 +150,12 @@ test('l’export complet dit où compte chaque Ligne, et suit chaque somme', asy
 		strFromU8(archive[fichier]!)
 			.split('\r\n')
 			.find((l) => l.includes(mot)) ?? '';
-	expect(rangee('lignes.csv', ACOMPTE)).toMatch(new RegExp(`;${jeu.courant};$`));
-	expect(rangee('lignes.csv', FACTURE)).toMatch(new RegExp(`;${jeu.ecoule};$`));
+	expect(rangee('lignes.csv', ACOMPTE)).toMatch(new RegExp(`;${jeu.courant};;;$`));
+	expect(rangee('lignes.csv', FACTURE)).toMatch(new RegExp(`;${jeu.ecoule};;;$`));
 	const somme = (exercice: string) =>
 		strFromU8(archive['lignes.csv']!)
 			.split('\r\n')
-			.filter((l) => l.endsWith(`;${exercice};`))
+			.filter((l) => l.endsWith(`;${exercice};;;`))
 			.reduce((n, l) => n + enCentimes(l.split(';')[3]!), 0);
 	expect({ ecoule: somme(jeu.ecoule), courant: somme(jeu.courant) }).toEqual(attendus());
 	expect(rangee('creances-dettes.csv', FACTURE)).toContain('Soldée');

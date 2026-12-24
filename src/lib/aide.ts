@@ -70,6 +70,7 @@ export const ARTICLES: readonly Article[] = [
 			'Une subvention qui paie un équipement ne compte pas en une fois : elle suit le bien qu’elle finance. Avec 1 800 € pour une friteuse de 3 000 € sur 5 ans, une année pleine compte 600 € de coût et 360 € de subvention, soit 240 € à la charge de l’association.',
 			'Dans Réglages, Natures, choisissez « Des subventions d’investissement » pour la Nature qui la suit. Saisissez ensuite la recette : l’outil demande quelle subvention elle fait entrer. Accordée mais pas encore reçue, elle s’enregistre avec « Pas encore réglé » et figure dans les Créances.',
 			'Ouvrez alors le bien dans « Immobilisations » et choisissez « Affecter une subvention ». Une subvention peut financer plusieurs biens. Ce qui n’est affecté à aucun bien reste hors du résultat, et la liste le signale.',
+			'Si la subvention dépasse le coût de ses biens, l’excédent n’a pas de bien à financer. Demandez à qui l’a versée si vous le gardez. S’il faut le rendre, saisissez une dépense avec la même Nature et la même subvention. S’il reste à l’association, répartissez la recette en deux Lignes, l’excédent avec une Nature de subvention ordinaire.',
 			'Une part se retire tant qu’aucun Exercice clôturé ne la compte. Ajoutée après une clôture, elle rattrape les années passées dans le premier Exercice encore ouvert.'
 		]
 	},

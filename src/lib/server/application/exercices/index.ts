@@ -23,6 +23,7 @@ import {
 } from '#lib/domaine/etats/controle.ts';
 import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
 import { dettesSansPiece } from '#lib/domaine/creances/index.ts';
+import { biensARegarder } from '#lib/domaine/biens/vues.ts';
 import { naturesSansPiece, piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { parametrageCourant, parametrageDe } from '../etats/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
@@ -281,6 +282,7 @@ export function creerExercices(socle: Socle, executer: Executer, lire: Lire) {
 					// Clôturé, il ne les laisserait plus compléter.
 					aCompleter: sommesACompleter(j, e),
 					cheques: chequesARemettre(j, e),
+					biens: biensARegarder(j, e),
 					refus: decision.ok ? null : decision.erreur,
 					cloture: cloture && {
 						le: cloture.clotureLe,

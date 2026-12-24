@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { coutDuBien } from '#lib/domaine/biens/index.ts';
 import { compteDeResultat } from '#lib/domaine/etats/resultat.ts';
@@ -360,6 +361,19 @@ describe('FR-48 : subvention d’investissement', () => {
 		expect(resultat()).toBe(-543_33 + 326_00);
 	});
 
+	it('au-delà du coût, l’excédent se signale jusqu’à ce qu’il soit rendu', () => {
+		const { i, exercice, recevoir, affecter, suivi } = avecAide();
+		valeur(recevoir(3500));
+		valeur(affecter(3000));
+		const signalees = () =>
+			valeur(i.app.exercices.recapitulatifCloture(i.ctx(), exercice.id)).biens.subventions;
+		expect(suivi().reste).toBe(500_00);
+		expect(signalees()).toBe(1);
+		valeur(recevoir(500, { intention: 'depense', libelle: 'Aide rendue' }));
+		expect(suivi().reste).toBe(0);
+		expect(signalees()).toBe(0);
+	});
+
 	it('une subvention pour deux biens, chacun à son rythme', () => {
 		const { i, creerBien, acheter, recevoir, affecter, suivi } = avecAide();
 		const sono = valeur(creerBien('Sono', { dureeAnnees: 1 })).id;
@@ -586,5 +600,52 @@ describe('FR-47 : vendre un bien ou le mettre au rebut', () => {
 		valeur(sortir({ motif: 'vente', venteOperationId: vente }));
 		expect(fiche().sortie).toMatchObject({ figeePar: exercice.libelle, vente: { prix: 500_00 } });
 		verifier();
+	});
+});
+
+describe('clôture et export', () => {
+	it('le récapitulatif signale sans bloquer', () => {
+		const { i, creerBien, acheter, exercice } = avecMateriel();
+		const id = valeur(creerBien('Four', { miseEnService: null })).id;
+		valeur(acheter(3000, {}, { immobilisationId: id }));
+		const recap = () => valeur(i.app.exercices.recapitulatifCloture(i.ctx(), exercice.id));
+		expect(recap()).toMatchObject({ biens: { sansService: 1, subventions: 0 }, refus: null });
+		valeur(
+			i.app.biens.modifier(i.ctx(), {
+				id,
+				libelle: 'Four',
+				miseEnService: '2026-10-05',
+				dureeAnnees: 5,
+				actionId: null
+			})
+		);
+		expect(recap().biens.sansService).toBe(0);
+	});
+
+	it('lignes.csv, biens compris, redonne le résultat', async () => {
+		const { i, creerBien, acheter, resultat } = avecMateriel();
+		const id = valeur(creerBien('Four')).id;
+		valeur(acheter(3000, {}, { immobilisationId: id }));
+		const { flux } = valeur(i.app.etats.exportComplet(i.ctx()));
+		const archive = unzipSync(new Uint8Array(await new Response(flux).arrayBuffer()));
+		const table = (nom: string) => {
+			const [entete, ...lignes] = strFromU8(archive[nom]!)
+				.replace(/^\uFEFF/, '')
+				.trim()
+				.split('\r\n')
+				.map((l) => l.split(';'));
+			return lignes.map((l) => Object.fromEntries(entete!.map((c, n) => [c, l[n]])));
+		};
+		const lignes = table('lignes.csv').filter(
+			(l) => l['Compte dans le résultat de'] === '2026-2027'
+		);
+		expect(lignes).toMatchObject([
+			{ 'N° d’Opération': '', 'Bien durable': 'Four', Action: 'Kermesse' }
+		]);
+		const montant = Number(lignes[0]!['Montant de la Ligne']!.replace(/^'/, '').replace(',', ''));
+		expect(montant).toBe(resultat());
+		expect(table('biens.csv')).toMatchObject([
+			{ 'Bien durable': 'Four', Coût: '3000,00', 'Durée en années': '5' }
+		]);
 	});
 });

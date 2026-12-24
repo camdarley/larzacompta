@@ -44,7 +44,9 @@ import {
 import {
 	cheminPiece,
 	cheminFacture,
+	csvBiens,
 	csvBudget,
+	csvSubventions,
 	csvChequesEmis,
 	csvChequesRecus,
 	csvFactures,
@@ -482,6 +484,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					'LISEZMOI.txt': lisezMoi(nomApe(), formaterDateLongue(ctx.aujourdhui), j.exercices),
 					'operations.csv': csv(csvOperations(j, p)),
 					'lignes.csv': csv(csvLignes(j, p, parExercice)),
+					'biens.csv': csv(csvBiens(j, p)),
+					'subventions.csv': csv(csvSubventions(j)),
 					'creances-dettes.csv': csv(csvCreancesDettes(j, p, parExercice)),
 					'reglements.csv': csv(csvReglements(j)),
 					'pointages.csv': csv(csvPointages(j, p)),

@@ -2,6 +2,27 @@
 
 Ce fichier résume ce que chaque version apporte. Les choix faits en route sont dans [`DECISIONS.md`](DECISIONS.md).
 
+## 1.5.0
+
+Un bien qui sert plusieurs années compte sur plusieurs années, avec la subvention qui le finance. Une association sans bien ni emprunt garde les mêmes écrans et les mêmes chiffres.
+
+- **Biens durables.** Une Nature peut suivre des biens durables. La Dépense désigne alors son bien, créé sur place avec sa mise en service et sa durée. Elle ne pèse plus sur une seule année : chaque Exercice compte sa part, au prorata la première année. Plusieurs factures peuvent former un seul bien.
+- **Immobilisations.** Ce nouvel écran donne, pour chaque bien, le coût, la part de l'année, ce qui est amorti et ce qui reste. La fiche montre le plan, année par année. Il n'apparaît que si l'association suit des biens ou des subventions d'investissement.
+- **Subventions d'investissement.** Une subvention reçue pour un équipement s'affecte au bien qu'elle finance, ou à plusieurs. Elle compte au même rythme que lui. Ce qui n'est pas affecté reste hors du résultat et se signale.
+- **Vente et mise au rebut.** La part s'arrête à la date de sortie, et la valeur restante compte en dépense. Pour une vente, la fiche montre le gain ou la perte.
+- **Emprunts.** Une Nature par emprunt garde la somme reçue et le capital remboursé hors du résultat : seuls les intérêts comptent. Créances et Dettes montre le capital restant dû.
+- **États.** Compte de résultat, Actions, Balance et Document d'AG comprennent les parts calculées. Au Compte de résultat et dans les Actions, elles mènent à la fiche du bien.
+- **Clôture.** Le récapitulatif signale les biens sans mise en service et les subventions à affecter. Une fois l'Exercice clôturé, les biens qu'il compte gardent leur date, leur durée et leur Action.
+- **Export complet.** `biens.csv` et `subventions.csv` s'ajoutent. `lignes.csv` comprend les parts calculées, sans numéro d'Opération, et gagne deux dernières colonnes.
+
+**Pour une association déjà installée :**
+
+- La mise à jour ne change aucun chiffre. Les Exercices clôturés gardent leur état et leur empreinte.
+- Un achat déjà saisi en dépense ordinaire se corrige tant que son Exercice est ouvert : ouvrez l'Opération, changez sa Nature et désignez le bien. Une Nature déjà utilisée ne devient pas une Nature de biens : créez-en une nouvelle.
+- La durée d'usage se décide avec la personne qui suit vos comptes.
+- Pour un emprunt reçu avant le premier Exercice de l'outil, le résultat est juste, mais le capital restant dû affiché ne l'est pas : il se lit sur le tableau de la banque.
+- La base gagne trois tables et trois colonnes. Une copie de la base est faite avant la mise à jour.
+
 ## 1.4.0
 
 Une personne comptable retrouve ses numéros et sa balance, et une Action se découpe en éditions. Seule la clôture d'une caisse change à la saisie.
