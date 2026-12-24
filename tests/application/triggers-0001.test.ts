@@ -214,10 +214,12 @@ describe('triggers de 0001', () => {
 			.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name`)
 			.pluck()
 			.all() as string[];
-		// Les autres ont leurs cas dans triggers-0003, triggers-0004 et sommes-nees (0007).
+		// Les autres ont leurs cas dans triggers-0003, triggers-0004, sommes-nees (0007) et biens (0010).
 		const deCeFichier = presents.filter(
 			(n) =>
-				!/^(comptage|coupure)_verrou_|^facture_|^creance_retablir_|^creance_verrou_origine$/.test(n)
+				!/^(comptage|coupure)_verrou_|^facture_|^creance_retablir_|^creance_verrou_origine$|^immobilisation_|^affectation_verrou_/.test(
+					n
+				)
 		);
 		expect(Object.keys(cas).sort()).toEqual(deCeFichier);
 	});

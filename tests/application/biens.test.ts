@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import { coutDuBien } from '#lib/domaine/biens/index.ts';
+import { compteDeResultat } from '#lib/domaine/etats/resultat.ts';
+import { centimes } from '#lib/domaine/montant.ts';
+import type { EntreeCreation } from '#lib/server/application/operations/index.ts';
+import { instancePrete, valeur } from './aides/instance.ts';
+
+const code = (r: { ok: boolean; erreur?: { code: string } }) => (r.ok ? 'ok' : r.erreur?.code);
+
+function avecMateriel() {
+	const i = instancePrete();
+	const depot = i.app.socle.depots;
+	const groupeId = depot.parametrage.groupes()[0]!.id;
+	const materiel = valeur(
+		i.app.parametrage.creerNature(i.ctx(), {
+			libelle: 'Matériel',
+			groupeId,
+			neutre: true,
+			role: 'immobilisation'
+		})
+	);
+	const creerBien = (libelle: string, partiel: object = {}) =>
+		i.app.biens.creer(i.ctx(), {
+			libelle,
+			miseEnService: '2026-10-05',
+			dureeAnnees: 5,
+			actionId: i.actionId,
+			...partiel
+		});
+	const saisie = (euros: number, partiel: object = {}, ligne: object = {}) =>
+		({
+			forme: 'standard',
+			intention: 'depense',
+			libelle: 'Four fictif',
+			reference: null,
+			modePaiement: 'virement',
+			note: null,
+			tiers: null,
+			compteId: i.compteId,
+			date: '2026-10-05',
+			montant: centimes(euros * 100),
+			lignes: [
+				{
+					montant: centimes(euros * 100),
+					contraire: false,
+					reduction: false,
+					natureId: materiel,
+					actionId: null,
+					exerciceRattachementId: null,
+					note: null,
+					...ligne
+				}
+			],
+			...partiel
+		}) as EntreeCreation;
+	const acheter = (euros: number, partiel: object = {}, ligne: object = {}) =>
+		i.app.operations.creer(i.ctx(), saisie(euros, partiel, ligne));
+	const exercice = depot.exercices.lister().find((e) => e.statut === 'ouvert')!;
+	const resultat = () =>
+		compteDeResultat(depot.operations.journal(), exercice, {
+			groupes: depot.parametrage.groupes(),
+			natures: depot.parametrage.natures(),
+			actions: depot.parametrage.actions(),
+			comptes: depot.parametrage.comptes()
+		} as never).resultat;
+	return { i, depot, materiel, creerBien, saisie, acheter, exercice, resultat };
+}
+
+describe('B1 : la dépense désigne son bien', () => {
+	it('le réclame, et refuse un bien là où la Nature n’en suit pas', () => {
+		const { i, creerBien, acheter } = avecMateriel();
+		expect(acheter(3000)).toMatchObject({
+			ok: false,
+			erreur: { code: 'bien_requis', details: { champ: 'lignes.0.bien' } }
+		});
+		const four = valeur(creerBien('Four')).id;
+		expect(code(acheter(3000, {}, { immobilisationId: 999 }))).toBe('element_introuvable');
+		expect(code(acheter(10, {}, { natureId: i.natureId, immobilisationId: four }))).not.toBe('ok');
+		expect(code(acheter(3000, {}, { immobilisationId: four }))).toBe('ok');
+	});
+
+	it('trois factures font un seul bien, dont le coût est leur somme', () => {
+		const { depot, creerBien, acheter } = avecMateriel();
+		const four = valeur(creerBien('Four')).id;
+		for (const euros of [2500, 300, 200]) valeur(acheter(euros, {}, { immobilisationId: four }));
+		expect(coutDuBien(depot.operations.journal(), four)).toBe(3000_00);
+		expect(depot.biens.biens()).toHaveLength(1);
+	});
+});
+
+it('hors du résultat, mais la Pièce est réclamée (F6)', () => {
+	const { i, exercice, creerBien, acheter, resultat } = avecMateriel();
+	const four = valeur(creerBien('Four')).id;
+	const id = valeur(acheter(3000, {}, { immobilisationId: four })).id;
+	const rangees = valeur(i.app.pieces.manquantes(i.ctx(), exercice));
+	expect(rangees.map((r) => r.id)).toEqual([id]);
+	expect(resultat()).toBe(0);
+	expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+});
+
+it('à régler, elle entre dans les Dettes', () => {
+	const { i, depot, creerBien, acheter } = avecMateriel();
+	const four = valeur(creerBien('Four')).id;
+	valeur(
+		acheter(
+			3000,
+			{ compteId: null, modePaiement: null, tiers: 'Fournisseur fictif' },
+			{ immobilisationId: four }
+		)
+	);
+	expect(depot.operations.journal().creancesDettes).toMatchObject([
+		{ sens: 'dette', montant: 3000_00 }
+	]);
+	expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+});
+
+it('changer la Nature d’un achat déjà saisi suffit, et l’inverse aussi', () => {
+	const { i, depot, creerBien, saisie } = avecMateriel();
+	const four = valeur(creerBien('Four')).id;
+	const ordinaire = { natureId: i.natureId };
+	const id = valeur(i.app.operations.creer(i.ctx(), saisie(3000, {}, ordinaire))).id;
+	const lire = () => depot.operations.parId(id)!;
+	const modifier = (ligne: object) =>
+		i.app.operations.modifier(i.ctx(), {
+			id,
+			version: lire().version,
+			saisie: saisie(3000, {}, ligne)
+		});
+	valeur(modifier({ immobilisationId: four }));
+	expect(lire().lignes[0]!.immobilisationId).toBe(four);
+	valeur(modifier(ordinaire));
+	expect(lire().lignes[0]!.immobilisationId).toBeNull();
+});
+
+describe('B2', () => {
+	it('durée de 1 à 50 ans', () => {
+		const { creerBien } = avecMateriel();
+		for (const dureeAnnees of [0, 51, 2.5]) {
+			expect(code(creerBien('Four', { dureeAnnees }))).toBe('bien_invalide');
+		}
+	});
+
+	it('la mise en service ne précède pas le premier achat, mais peut attendre', () => {
+		const { creerBien, acheter } = avecMateriel();
+		const tot = valeur(creerBien('Four', { miseEnService: '2026-10-04' })).id;
+		expect(code(acheter(100, {}, { immobilisationId: tot }))).toBe('mise_en_service_anterieure');
+		const attend = valeur(creerBien('Sono', { miseEnService: null })).id;
+		expect(code(acheter(100, {}, { immobilisationId: attend }))).toBe('ok');
+	});
+
+	it('les remboursements ne dépassent pas les achats', () => {
+		const { i, creerBien, acheter } = avecMateriel();
+		const four = valeur(creerBien('Four')).id;
+		const achat = valeur(acheter(100, {}, { immobilisationId: four })).id;
+		const recette = { intention: 'recette' };
+		expect(code(acheter(150, recette, { immobilisationId: four }))).toBe('cout_negatif');
+		valeur(acheter(40, recette, { immobilisationId: four }));
+		expect(code(i.app.operations.annuler(i.ctx(), achat))).toBe('cout_negatif');
+	});
+});
+
+describe('la fiche', () => {
+	it('les Natures calculées naissent avec le premier bien, une seule fois', () => {
+		const { depot, creerBien } = avecMateriel();
+		const codes = () => depot.parametrage.natures().flatMap((n) => n.codeSysteme ?? []);
+		expect(codes()).toHaveLength(4);
+		valeur(creerBien('Four'));
+		valeur(creerBien('Sono'));
+		expect(codes()).toHaveLength(7);
+	});
+
+	it('un nom déjà pris par l’association lui reste', () => {
+		const { i, depot, creerBien } = avecMateriel();
+		const groupeId = depot.parametrage.groupes()[0]!.id;
+		valeur(
+			i.app.parametrage.creerNature(i.ctx(), { libelle: 'amortissement', groupeId, neutre: false })
+		);
+		valeur(creerBien('Four'));
+		const nature = depot.parametrage.natures().find((n) => n.codeSysteme === 'amortissement');
+		expect(nature?.libelle).toBe('Amortissement (calcul de l’outil)');
+	});
+
+	it('ne se range pas dans une Action désactivée', () => {
+		const { i, creerBien } = avecMateriel();
+		valeur(i.app.parametrage.activerAction(i.ctx(), i.actionId, false));
+		expect(code(creerBien('Four'))).toBe('element_introuvable');
+	});
+
+	it('un nom ne sert qu’une fois, un bien sans facture se retire', () => {
+		const { i, creerBien, acheter } = avecMateriel();
+		const four = valeur(creerBien('Four')).id;
+		expect(code(creerBien('four'))).toBe('libelle_deja_utilise');
+		valeur(i.app.biens.retirer(i.ctx(), four));
+		const autre = valeur(creerBien('Four')).id;
+		valeur(acheter(100, {}, { immobilisationId: autre }));
+		expect(code(i.app.biens.retirer(i.ctx(), autre))).toBe('element_utilise');
+	});
+});
+
+it('une Nature utilisée garde son rôle', () => {
+	const { i, depot, materiel, creerBien, acheter } = avecMateriel();
+	const modifier = (partiel: object) => {
+		const n = depot.parametrage.natures().find((x) => x.id === materiel)!;
+		return i.app.parametrage.modifierNature(i.ctx(), { ...n, ...partiel });
+	};
+	valeur(modifier({ role: null }));
+	valeur(modifier({ role: 'immobilisation' }));
+	const four = valeur(creerBien('Four')).id;
+	valeur(acheter(100, {}, { immobilisationId: four }));
+	expect(code(modifier({ role: null }))).toBe('role_fige');
+	expect(code(modifier({ libelle: 'Gros matériel' }))).toBe('ok');
+});
+
+it('B4 : un bien compté dans un Exercice clôturé n’accepte plus de dépense', () => {
+	const { i, depot, creerBien, acheter, exercice } = avecMateriel();
+	const four = valeur(creerBien('Four')).id;
+	valeur(acheter(3000, {}, { immobilisationId: four }));
+	i.horloge.instant = '2027-10-05T10:00:00.000Z';
+	valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+	valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+	const r = acheter(100, { date: '2027-09-05' }, { immobilisationId: four });
+	expect(code(r)).toBe('bien_fige');
+	expect(r).toMatchObject({ erreur: { details: { champ: 'lignes.0.bien' } } });
+	expect(depot.operations.journal().operations).toHaveLength(1);
+
+	// Un remboursement tardif s'accepte, et s'annule s'il était faux.
+	const rembourse = { intention: 'recette', date: '2027-09-05' };
+	const erreur = valeur(acheter(50, rembourse, { immobilisationId: four })).id;
+	expect(code(i.app.operations.annuler(i.ctx(), erreur))).toBe('ok');
+});

@@ -6,6 +6,7 @@ import {
 	GROUPE_SYSTEME,
 	GROUPES_TYPE,
 	type GroupeType,
+	NATURES_BIENS,
 	NATURES_SYSTEME,
 	NATURES_TYPE,
 	rangGroupe
@@ -18,6 +19,7 @@ import {
 	deplacer,
 	controlerParent,
 	libelleDisponible,
+	controlerRole,
 	libelleNatureDisponible,
 	prochainOrdre,
 	soldeAncre,
@@ -27,6 +29,7 @@ import {
 	type Compte,
 	type Groupe,
 	type Nature,
+	type RoleNature,
 	type TypeCompte
 } from '#lib/domaine/parametrage.ts';
 import {
@@ -67,6 +70,7 @@ export type EntreeNature = {
 	neutre: boolean;
 	numeroDepense?: string | null;
 	numeroRecette?: string | null;
+	role?: RoleNature | null;
 };
 /** Les propositions lues à l'écran, par leur `signature` : une ou plusieurs. */
 export type EntreeConfirmation = readonly string[];
@@ -94,6 +98,24 @@ function assurerSocle(o: Outils) {
 			codeSysteme: n.code,
 			numeroDepense: n.numeroDepense,
 			numeroRecette: n.numeroRecette
+		});
+	}
+}
+
+/** Avant le premier bien : les Lignes calculées ont besoin d'une Nature. Un nom déjà pris reste à l'association. */
+export function assurerNaturesDesBiens(o: Outils) {
+	const depot = o.depots.parametrage;
+	for (const { code, ...n } of NATURES_BIENS) {
+		const natures = depot.natures();
+		if (natures.some((x) => x.codeSysteme === code)) continue;
+		const socle = natures.find((x) => x.codeSysteme !== null);
+		if (socle === undefined) return;
+		const libre = libelleDisponible(n.libelle, natures).ok;
+		depot.creerNature({
+			...n,
+			libelle: libre ? n.libelle : `${n.libelle} (calcul de l’outil)`,
+			groupeId: socle.groupeId,
+			codeSysteme: code
 		});
 	}
 }
@@ -457,6 +479,12 @@ export function creerParametrage(socle: Socle, executer: Executer, lire: Lire) {
 			if (!groupe.ok) return groupe;
 			const numeros = numerosDe(e, nature.valeur);
 			if (!numeros.ok) return numeros;
+			const role = controlerRole(
+				nature.valeur,
+				{ neutre: e.neutre, role: e.role ?? null },
+				o.depots.parametrage.natureUtilisee(id)
+			);
+			if (!role.ok) return role;
 			o.depots.parametrage.modifierNature(id, e);
 			o.depots.parametrage.numeroterNature(id, numeros.valeur);
 			o.noter({

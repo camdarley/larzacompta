@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { SommeASolder } from '#lib/domaine/creances/index.ts';
 	import type { FicheChequeRecu } from '#lib/domaine/cheques/vues.ts';
+	import { designe } from '#lib/domaine/parametrage.ts';
 	import { exerciceDeDate } from '#lib/domaine/etats/soldes.ts';
 	import { centimes, formaterMontant, lireMontant, type Centimes } from '#lib/domaine/montant.ts';
 	import { aideRattachement, rattachable } from '#lib/domaine/operations/validation.ts';
@@ -73,7 +74,9 @@
 	const options = (l: readonly { id: number; libelle: string; actif: boolean }[]) =>
 		l.filter((x) => x.actif).map(({ id, libelle }): OptionRecherche => ({ id, libelle }));
 
-	const natures = $derived(options(contexte.natures.filter((n) => n.codeSysteme === null)));
+	const natures = $derived(
+		options(contexte.natures.filter((n) => n.codeSysteme === null && !designe(n)))
+	);
 	const actions = $derived(optionsActions(contexte.actions));
 	const exerciceDeLaDate = $derived(exerciceDeDate(contexte.exercices, saisie.date));
 	const rattachables = $derived(

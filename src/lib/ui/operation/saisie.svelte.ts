@@ -23,6 +23,8 @@ export type LigneEtat = {
 	natureId: number | null;
 	actionId: number | null;
 	rattachementId: number | null;
+	/** Bien durable financé, si la Nature en suit un (B1). */
+	bienId: number | null;
 	note: string;
 	noteOuverte: boolean;
 	rattachementOuvert: boolean;
@@ -46,6 +48,7 @@ function ligneVide(partiel: Partial<LigneEtat> = {}): LigneEtat {
 		natureId: null,
 		actionId: null,
 		rattachementId: null,
+		bienId: null,
 		note: '',
 		noteOuverte: false,
 		rattachementOuvert: false,
@@ -399,6 +402,7 @@ export class Saisie {
 				actionId: l.actionId,
 				rattachementId:
 					l.exerciceRattachementId === exerciceCourantId ? null : l.exerciceRattachementId,
+				bienId: l.immobilisationId ?? null,
 				note: l.note ?? '',
 				noteOuverte: l.note !== null,
 				rattachementOuvert: l.exerciceRattachementId !== exerciceCourantId

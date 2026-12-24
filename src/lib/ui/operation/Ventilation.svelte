@@ -10,6 +10,7 @@
 	import Pastille from '#lib/ui/Pastille.svelte';
 	import SelecteurRecherche, { type OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
 	import { afficherToast } from '#lib/ui/toasts.svelte.ts';
+	import BienLigne, { type NouveauBien } from './BienLigne.svelte';
 	import type { LigneEtat, Saisie } from './saisie.svelte.ts';
 
 	type Props = {
@@ -28,6 +29,12 @@
 		ligneDeRecette: boolean;
 		/** Versement SumUp : les deux Lignes se nomment, le premier regard suffit. */
 		etiquettes?: readonly string[];
+		/** Absent : aucune Nature proposée ne suit un bien. */
+		biens?: {
+			options: readonly OptionRecherche[];
+			natures: ReadonlySet<number>;
+			creer: (b: NouveauBien) => Promise<number | Record<string, string>>;
+		};
 	};
 
 	let {
@@ -42,7 +49,8 @@
 		creerNature,
 		creerAction,
 		ligneDeRecette,
-		etiquettes = []
+		etiquettes = [],
+		biens
 	}: Props = $props();
 
 	/** La date a pu changer : rattachée à son propre Exercice, la Ligne n'a rien à dire. */
@@ -69,6 +77,7 @@
 		copie.actionId = l.actionId;
 		copie.rattachementId = l.rattachementId;
 		copie.rattachementOuvert = l.rattachementOuvert;
+		copie.bienId = l.bienId;
 		copie.note = l.note;
 		copie.noteOuverte = l.noteOuverte;
 		focusMontant(copie);
@@ -204,6 +213,19 @@
 						<Pastille etat="rattachee" texte="Sur {rattache(l.rattachementId)?.libelle}" />
 					{/if}
 				</p>
+			{/if}
+
+			{#if biens && l.natureId !== null && biens.natures.has(l.natureId)}
+				<div class="complement">
+					<BienLigne
+						ligne={l}
+						nom={nom.toLocaleLowerCase('fr')}
+						biens={biens.options}
+						date={saisie.date}
+						erreur={erreurs[`lignes.${i}.bien`]}
+						creer={biens.creer}
+					/>
+				</div>
 			{/if}
 
 			{#if l.rattachementOuvert && rattachables !== null}

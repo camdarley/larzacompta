@@ -203,6 +203,16 @@ const MESSAGES = {
 	saisie_invalide: 'Vérifiez les champs signalés.',
 	solde_depart_requis: 'Indiquez ce solde, même s’il vaut 0.',
 	champ_requis: 'Ce champ est à remplir.',
+	bien_requis: 'Choisissez le bien que cette dépense finance, ou créez-le.',
+	bien_invalide: 'Écrivez une durée de 1 à 50 ans, en années entières.',
+	bien_fige:
+		'Ce bien compte déjà dans un Exercice clôturé. Pour une dépense de plus, créez un autre bien.',
+	mise_en_service_anterieure:
+		'« {bien} » serait mis en service avant son premier achat, daté du {date}. Corrigez l’une des deux dates.',
+	cout_negatif:
+		'Les remboursements de « {bien} » dépasseraient ses achats. Vérifiez le montant ou le bien choisi.',
+	subvention_requise: 'Choisissez la subvention reçue, ou créez-la.',
+	role_fige: 'Cette Nature a déjà servi. Pour suivre autre chose, créez une nouvelle Nature.',
 	montant_invalide: 'Ce montant n’est pas lisible. Écrivez par exemple 1 000,50 ou 220+180.',
 	quantite_invalide: 'Écrivez une quantité entière, par exemple 12.',
 	date_invalide: 'Cette date n’est pas lisible. Écrivez-la sous la forme 12/03/2026.',

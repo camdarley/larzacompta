@@ -1,0 +1,87 @@
+import type { AffectationJ, BienJ, SubventionJ } from '#lib/domaine/journal.ts';
+import { centimes } from '#lib/domaine/montant.ts';
+import type { DepotBiens } from '../../application/ports.ts';
+import type { Base } from './connexion.ts';
+
+type BienBrut = {
+	id: number;
+	libelle: string;
+	mise_en_service: string | null;
+	duree_annees: number;
+	action_id: number | null;
+	sortie_le: string | null;
+	sortie_motif: 'vente' | 'rebut' | null;
+	sortie_note: string | null;
+	vente_operation_id: number | null;
+};
+
+type AffectationBrute = {
+	id: number;
+	subvention_id: number;
+	immobilisation_id: number;
+	depuis: string;
+	montant_centimes: number;
+};
+
+const versBien = (b: BienBrut): BienJ => ({
+	id: b.id,
+	libelle: b.libelle,
+	miseEnService: b.mise_en_service,
+	dureeAnnees: b.duree_annees,
+	actionId: b.action_id,
+	sortie:
+		b.sortie_le === null || b.sortie_motif === null
+			? null
+			: {
+					le: b.sortie_le,
+					motif: b.sortie_motif,
+					note: b.sortie_note,
+					venteOperationId: b.vente_operation_id
+				}
+});
+
+const versAffectation = (a: AffectationBrute): AffectationJ => ({
+	id: a.id,
+	immobilisationId: a.immobilisation_id,
+	depuis: a.depuis,
+	montant: centimes(a.montant_centimes)
+});
+
+/** Seul chemin vers `immobilisation`, `subvention` et `subvention_affectation` (AD-7). */
+export function creerDepotBiens(base: Base): DepotBiens {
+	const r = {
+		biens: base.prepare('SELECT * FROM immobilisation ORDER BY id'),
+		subventions: base.prepare('SELECT id, libelle FROM subvention ORDER BY id'),
+		affectations: base.prepare('SELECT * FROM subvention_affectation ORDER BY depuis, id'),
+		creerBien: base.prepare(`
+			INSERT INTO immobilisation (libelle, mise_en_service, duree_annees, action_id, cree_le, cree_par)
+			VALUES (@libelle, @miseEnService, @dureeAnnees, @actionId, @creeLe, @creePar)
+		`),
+		supprimerBien: base.prepare('DELETE FROM immobilisation WHERE id = ?'),
+		utilise: base
+			.prepare(
+				`SELECT EXISTS (SELECT 1 FROM ligne WHERE immobilisation_id = @id)
+				     OR EXISTS (SELECT 1 FROM subvention_affectation WHERE immobilisation_id = @id)`
+			)
+			.pluck()
+	};
+	return {
+		biens: () => (r.biens.all() as BienBrut[]).map(versBien),
+		subventions() {
+			const affectations = r.affectations.all() as AffectationBrute[];
+			return (r.subventions.all() as { id: number; libelle: string }[]).map((s): SubventionJ => ({
+				...s,
+				affectations: affectations.filter((a) => a.subvention_id === s.id).map(versAffectation)
+			}));
+		},
+		creerBien: ({ libelle, miseEnService, dureeAnnees, actionId, creeLe, creePar }) =>
+			Number(
+				r.creerBien.run({ libelle, miseEnService, dureeAnnees, actionId, creeLe, creePar })
+					.lastInsertRowid
+			),
+		supprimerBien(id) {
+			r.supprimerBien.run(id);
+		},
+		bienUtilise: (id) => r.utilise.get({ id }) === 1
+	};
+}

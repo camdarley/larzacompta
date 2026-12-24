@@ -284,7 +284,9 @@ export function brouillonRejet(c: ChequeRecuJ, d: RejetDecide): Brouillon {
 		natureId: l.natureId,
 		actionId: l.actionId,
 		exerciceRattachementId: l.exerciceRattachementId,
-		note: null
+		note: null,
+		immobilisationId: l.immobilisationId ?? null,
+		subventionId: l.subventionId ?? null
 	}));
 	return {
 		genre: 'standard',

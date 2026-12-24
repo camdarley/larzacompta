@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { lireMontant, centimes } from '#lib/domaine/montant.ts';
 import { lireNumero } from '#lib/domaine/numeros.ts';
+import { ROLES_NATURE } from '#lib/domaine/parametrage.ts';
 
 const libelle = z.string().trim().min(1, 'champ_requis').max(120, 'champ_requis');
 const identifiantEntier = z.coerce.number().int().positive();
@@ -54,13 +55,26 @@ export const schemaCompteExistant = schemaCompte.extend({ id: identifiantEntier 
 
 export const schemaGroupe = z.object({ libelle });
 
-export const schemaNature = z.object({
+const nature = z.object({
 	libelle,
 	groupeId: identifiantEntier,
 	neutre: caseACocher,
+	/** Vide : une Nature ordinaire. */
+	role: z
+		.union([z.literal('').transform(() => null), z.enum(ROLES_NATURE)])
+		.nullable()
+		.default(null),
 	numeroDepense: numeroFacultatif,
 	numeroRecette: numeroFacultatif
 });
+
+/** Un rôle sort la Nature du résultat. */
+const horsResultat = <T extends { neutre: boolean; role: unknown }>(n: T): T => ({
+	...n,
+	neutre: n.neutre || n.role !== null
+});
+
+export const schemaNature = nature.transform(horsResultat);
 
 export const schemaAction = z.object({
 	libelle,
@@ -71,7 +85,9 @@ export const schemaAction = z.object({
 });
 
 export const schemaGroupeExistant = schemaGroupe.extend({ id: identifiantEntier });
-export const schemaNatureExistante = schemaNature.extend({ id: identifiantEntier });
+export const schemaNatureExistante = nature
+	.extend({ id: identifiantEntier })
+	.transform(horsResultat);
 export const schemaActionExistante = schemaAction.extend({ id: identifiantEntier });
 
 export const schemaId = z.object({ id: identifiantEntier });

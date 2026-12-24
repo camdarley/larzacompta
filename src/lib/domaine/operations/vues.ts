@@ -7,7 +7,7 @@ import type { SoldeDeSomme } from '../creances/index.ts';
 import type { EtatReglement } from '../creances/sommes.ts';
 import type { DateCivile, Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
-import type { LigneReleveJ, OperationJ } from '../journal.ts';
+import type { BienJ, LigneReleveJ, OperationJ } from '../journal.ts';
 import type { Centimes } from '../montant.ts';
 import type { Action, Compte, Groupe, Nature } from '../parametrage.ts';
 import type { PieceVue } from '../pieces/index.ts';
@@ -56,6 +56,7 @@ export type ContexteSaisie = {
 	/** Sessions ouvertes : un Côté sur leur caisse s'y rattache (C12). */
 	sessions: SessionDeSaisie[];
 	natures: Nature[];
+	biens: BienJ[];
 	actions: Action[];
 	groupes: Groupe[];
 	exercices: Exercice[];

@@ -73,7 +73,7 @@ import { completerNumeros } from '#lib/domaine/etats/projection.ts';
 import { serialiserCloture } from '#lib/domaine/etats/cloture.ts';
 import { verifierJournal, type Violation } from '#lib/domaine/etats/verification.ts';
 import { controlerSuite, totalFacture, type Facture } from '#lib/domaine/factures/index.ts';
-import { piecesManquantes } from '#lib/domaine/pieces/index.ts';
+import { naturesSansPiece, piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { chequesAbsents } from '#lib/domaine/releve/cheques.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Socle } from '../executer.ts';
@@ -156,13 +156,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 	const { depots } = socle;
 
 	const nomApe = () => depots.parametrage.association()?.nom ?? '';
-	const neutres = () =>
-		new Set(
-			depots.parametrage
-				.natures()
-				.filter((n) => n.neutre)
-				.map((n) => n.id)
-		);
+	const neutres = () => naturesSansPiece(depots.parametrage.natures());
 
 	function debutsReleve() {
 		const debuts = new Map<number, string>();

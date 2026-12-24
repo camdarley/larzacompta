@@ -11,6 +11,7 @@
 		sensManquant,
 		signature
 	} from '#lib/domaine/numeros.ts';
+	import type { RoleNature } from '#lib/domaine/parametrage.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import CaseACocher from '#lib/ui/CaseACocher.svelte';
@@ -69,11 +70,14 @@
 		parametre,
 		libelle: saisie.libelle ?? nature?.libelle ?? '',
 		neutre: nature?.neutre ?? false,
+		role: saisie.role ?? nature?.role ?? '',
 		depense: saisie.numeroDepense ?? nature?.numeroDepense ?? '',
 		recette: saisie.numeroRecette ?? nature?.numeroRecette ?? ''
 	});
 	let libelle = $derived(depart.libelle);
-	let neutre = $derived(depart.neutre);
+	let role = $derived(depart.role);
+	let coche = $derived(depart.neutre);
+	const neutre = $derived(coche || role !== '');
 	let numeroDepense = $derived(depart.depense);
 	let numeroRecette = $derived(depart.recette);
 	let modifie = $state(false);
@@ -84,7 +88,9 @@
 			(n) => n.trim() === '' || !controlerNumero(n.trim(), usage, '').ok
 		)
 	);
-	const suggestion = $derived(proposerNumeros({ libelle, neutre }));
+	const suggestion = $derived(
+		proposerNumeros({ libelle, neutre, role: role === '' ? null : (role as RoleNature) })
+	);
 	const texteSuggestion = $derived(aRevoir ? decrireNumeros(suggestion) : '');
 
 	function reprendreSuggestion() {
@@ -165,7 +171,7 @@
 					</td>
 					<td>{nomGroupe(n.groupeId)}</td>
 					<td class="t-caption t-muted">
-						{#if n.neutre}Hors résultat{/if}
+						{#if n.role === 'immobilisation'}Biens durables{:else if n.neutre}Hors résultat{/if}
 						{#if !n.actif}Désactivée{/if}
 					</td>
 				</tr>
@@ -203,13 +209,28 @@
 				valeur={saisie.groupeId ?? String(nature?.groupeId ?? groupes[0]?.valeur ?? '')}
 				erreur={erreurs.groupeId}
 			/>
-			<CaseACocher
-				name="neutre"
-				bind:coche={neutre}
-				aide="Reçu puis rendu, par exemple : la somme reste hors du résultat."
-			>
-				Somme neutre
-			</CaseACocher>
+			<ChampListe
+				etiquette="Ce que suit cette Nature"
+				name="role"
+				options={[
+					{ valeur: '', libelle: 'Des recettes ou des dépenses' },
+					{ valeur: 'immobilisation', libelle: 'Des biens durables' }
+				]}
+				bind:valeur={role}
+				erreur={erreurs.role}
+				aide={role === 'immobilisation'
+					? 'Le coût d’un bien se répartit sur ses années d’usage.'
+					: undefined}
+			/>
+			{#if role === ''}
+				<CaseACocher
+					name="neutre"
+					bind:coche
+					aide="Reçu puis rendu, par exemple : la somme reste hors du résultat."
+				>
+					Somme neutre
+				</CaseACocher>
+			{/if}
 			<fieldset class="numeros">
 				<legend class="t-label">Plan comptable</legend>
 				<div class="paire">

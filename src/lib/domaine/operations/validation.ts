@@ -5,7 +5,7 @@ import type { DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import { exerciceDeDate } from '../etats/soldes.ts';
 import type { Genre, ModePaiement, Origine, PhaseSession } from '../journal.ts';
-import type { Ancre, Compte } from '../parametrage.ts';
+import type { Ancre, Compte, RoleNature } from '../parametrage.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 
 export type CoteSaisi = {
@@ -25,6 +25,8 @@ export type LigneSaisie = {
 	/** Null : l'Exercice de l'Opération (O6). */
 	exerciceRattachementId: number | null;
 	note: string | null;
+	immobilisationId?: number | null;
+	subventionId?: number | null;
 };
 
 export type Brouillon = {
@@ -50,8 +52,10 @@ export type ReferencesSaisie = {
 	exercices: readonly Exercice[];
 	ancres: readonly Ancre[];
 	comptes: readonly Pick<Compte, 'id' | 'actif'>[];
-	natures: readonly { id: number; actif: boolean }[];
+	natures: readonly { id: number; actif: boolean; role?: RoleNature | null }[];
 	actions: readonly { id: number; actif: boolean }[];
+	biens?: readonly { id: number }[];
+	subventions?: readonly { id: number }[];
 };
 
 /** Ce que l'Opération portait déjà : une référence inactive y reste permise (O11). */
@@ -159,6 +163,21 @@ function controlerRattachements(
 	return succes(lignes);
 }
 
+/** B1 : un bien ou une subvention se désigne si la Nature le suit, et seulement alors. */
+function controlerDesigne(l: LigneSaisie, i: number, r: ReferencesSaisie): Resultat<true> {
+	const role = r.natures.find((n) => n.id === l.natureId)?.role ?? null;
+	const bien = role === 'immobilisation';
+	const subvention = role === 'subvention_investissement';
+	if ((l.immobilisationId != null && !bien) || (l.subventionId != null && !subvention)) {
+		return invalide();
+	}
+	if (!bien && !subvention) return succes(true);
+	const [id, connus] = bien ? [l.immobilisationId, r.biens] : [l.subventionId, r.subventions];
+	const champ = `lignes.${i}.${bien ? 'bien' : 'subvention'}`;
+	if (id == null) return echec(bien ? 'bien_requis' : 'subvention_requise', { champ });
+	return connus?.some((x) => x.id === id) ? succes(true) : echec('element_introuvable', { champ });
+}
+
 /** O11 : refusée sur une nouvelle Ligne, conservée sur l'existant. */
 function controlerReferences(
 	b: Brouillon,
@@ -177,6 +196,8 @@ function controlerReferences(
 		if (!nature.actif && !existant.natureIds.includes(l.natureId)) {
 			return echec('reference_inactive', { champ: `lignes.${i}.natureId` });
 		}
+		const designe = controlerDesigne(l, i, r);
+		if (!designe.ok) return designe;
 		if (l.actionId === null) continue;
 		const action = r.actions.find((a) => a.id === l.actionId);
 		if (action === undefined) return echec('element_introuvable');

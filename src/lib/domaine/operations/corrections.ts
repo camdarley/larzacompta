@@ -41,7 +41,15 @@ export function deplacerRattachements<L extends { exerciceRattachementId: number
 function memeAnalytique(avant: OperationJ, apres: Brouillon) {
 	const lignes = (l: readonly (typeof apres.lignes)[number][]) =>
 		JSON.stringify(
-			l.map((x) => [x.montant, x.estReduction, x.natureId, x.actionId, x.note ?? null])
+			l.map((x) => [
+				x.montant,
+				x.estReduction,
+				x.natureId,
+				x.actionId,
+				x.note ?? null,
+				x.immobilisationId ?? null,
+				x.subventionId ?? null
+			])
 		);
 	const cotes = (c: readonly (typeof apres.cotes)[number][]) =>
 		JSON.stringify(c.map((x) => [x.compteId, x.date, x.montant]));

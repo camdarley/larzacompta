@@ -23,6 +23,17 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'biens-durables',
+		titre: 'Acheter un bien durable',
+		paragraphes: [
+			'Un four, une sono ou une remorque servent plusieurs années. Classé en bien durable, un tel achat ne pèse pas en entier sur l’année où vous le payez : son coût se répartit sur ses années d’usage. Un petit achat, vite usé ou peu coûteux, reste une dépense ordinaire.',
+			'Créez d’abord une Nature dans Réglages, « Plan de comptes », et choisissez « Des biens durables » dans « Ce que suit cette Nature ». Matériel ou Mobilier conviennent, par exemple.',
+			'Saisissez ensuite la Dépense avec cette Nature, payée ou pas encore réglée. L’outil demande quel bien elle finance : choisissez-le, ou écrivez son nom pour le créer. Le four, sa livraison et son installation peuvent faire trois factures pour un seul bien.',
+			'La mise en service est le jour où le bien commence à servir. La durée d’usage, de 1 à 50 ans, se décide avec une personne comptable, comme le choix entre bien durable et dépense ordinaire.',
+			'Un achat déjà saisi en dépense ordinaire se corrige tant que son Exercice est ouvert : ouvrez l’Opération et changez sa Nature.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -383,6 +394,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Nature',
 		ancre: 'nature',
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
+	},
+	{
+		terme: 'Bien durable',
+		ancre: 'bien',
+		definition:
+			'Achat qui sert plusieurs années, comme un four. Son coût se répartit sur sa durée d’usage.'
 	},
 	{
 		terme: 'Balance des comptes',

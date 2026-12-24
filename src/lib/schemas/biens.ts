@@ -1,0 +1,25 @@
+/** Biens durables, partagés par les écrans et les endpoints JSON (AD-19). */
+import { z } from 'zod';
+import { DUREE_MAX } from '#lib/domaine/biens/index.ts';
+import { dateValide } from '#lib/domaine/dates.ts';
+
+const vide = z.literal('').transform(() => null);
+
+export const schemaBien = z.object({
+	libelle: z
+		.string({ message: 'champ_requis' })
+		.trim()
+		.min(1, 'champ_requis')
+		.max(120, 'champ_requis'),
+	/** Vide : pas encore en service. */
+	miseEnService: z
+		.union([vide, z.string().refine(dateValide, 'date_invalide')])
+		.nullable()
+		.default(null),
+	dureeAnnees: z.coerce
+		.number({ message: 'bien_invalide' })
+		.int('bien_invalide')
+		.min(1, 'bien_invalide')
+		.max(DUREE_MAX, 'bien_invalide'),
+	actionId: z.union([vide, z.coerce.number().int().positive()]).nullable().default(null)
+});

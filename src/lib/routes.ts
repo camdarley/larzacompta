@@ -124,6 +124,8 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/api/natures/[id]/retirer': 'parametrer',
 	'/api/actions': 'parametrer',
 	'/api/actions/[id]/retirer': 'parametrer',
+	'/api/biens': 'saisir',
+	'/api/biens/[id]/retirer': 'saisir',
 	'/api/palette': 'consulter',
 	'/api/reconnexion': 'publique'
 };
