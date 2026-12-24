@@ -501,6 +501,8 @@ export type DepotBiens = {
 	supprimerBien(id: number): void;
 	/** Une Ligne le désigne, même celle d'une Opération annulée. */
 	bienUtilise(id: number): boolean;
+	/** `null` : le bien revient. */
+	sortirBien(id: number, s: BienJ['sortie']): void;
 	creerSubvention(s: { libelle: string; creeLe: Instant; creePar: number }): number;
 	renommerSubvention(id: number, libelle: string): void;
 	supprimerSubvention(id: number): void;

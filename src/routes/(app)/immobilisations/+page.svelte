@@ -18,6 +18,7 @@
 	let { data, form } = $props();
 
 	const rangees = $derived(data.suivi?.rangees ?? []);
+	const sortis = $derived(data.suivi?.sortis ?? []);
 	const subventions = $derived(data.suivi?.subventions ?? []);
 	const choisie = $derived(
 		subventions.find((s) => String(s.id) === page.url.searchParams.get('subvention'))
@@ -45,13 +46,13 @@
 {/if}
 
 <div class="corps">
-	{#if rangees.length === 0}
+	{#if rangees.length === 0 && sortis.length === 0}
 		<EtatVide
 			icone={Warehouse}
 			titre="Aucun bien durable"
 			phrase="Un bien se crée en saisissant sa Dépense, avec une Nature qui suit des biens durables."
 		/>
-	{:else}
+	{:else if rangees.length > 0}
 		<Tableau legende="Biens durables">
 			<thead>
 				<tr>
@@ -72,9 +73,7 @@
 							<span class="t-caption t-muted">{b.action ?? 'Sans Action'}</span>
 						</td>
 						<td>
-							{#if b.sortieLe}
-								<span class="t-caption">Sorti le {formaterDateCourte(b.sortieLe)}</span>
-							{:else if b.sansAchat}
+							{#if b.sansAchat}
 								<Pastille etat="a_completer" texte="Sans facture" />
 							{:else if b.miseEnService}
 								{formaterDateCourte(b.miseEnService)}
@@ -102,6 +101,34 @@
 				</tfoot>
 			{/if}
 		</Tableau>
+	{/if}
+
+	{#if sortis.length > 0}
+		<section aria-labelledby="titre-sortis">
+			<h2 id="titre-sortis" class="t-heading">Vendus ou mis au rebut</h2>
+			<Tableau legende="Biens sortis dans l’année">
+				<thead>
+					<tr>
+						<th scope="col">Bien</th>
+						<th scope="col">Sortie</th>
+						<th scope="col" class="droite">Part de l’année</th>
+						<th scope="col" class="droite">Valeur restante, en dépense</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each sortis as b (b.id)}
+						<tr>
+							<td class="principale"><a href={lien(b.id)}>{b.libelle}</a></td>
+							<td>
+								{b.motif === 'vente' ? 'Vendu' : 'Mis au rebut'} le {formaterDateCourte(b.le)}
+							</td>
+							<td class="montant">{formaterMontant(b.part)}</td>
+							<td class="montant">{formaterMontant(b.restant)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</Tableau>
+		</section>
 	{/if}
 
 	{#if subventions.length > 0}

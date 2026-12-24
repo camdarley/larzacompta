@@ -454,3 +454,137 @@ describe('FR-48 : subvention d’investissement', () => {
 		expect(code(i.app.biens.retirerSubvention(i.ctx(), autre))).toBe('ok');
 	});
 });
+
+describe('FR-47 : vendre un bien ou le mettre au rebut', () => {
+	function enService() {
+		const m = avecMateriel();
+		const { i } = m;
+		const id = valeur(m.creerBien('Four', { actionId: null })).id;
+		valeur(m.acheter(3000, {}, { immobilisationId: id }));
+		i.horloge.instant = '2027-04-10T10:00:00.000Z';
+		const sortir = (partiel: object = {}) =>
+			i.app.biens.sortir(i.ctx(), {
+				id,
+				le: '2027-04-05',
+				motif: 'rebut',
+				note: null,
+				venteOperationId: null,
+				...partiel
+			});
+		const vendre = (euros: number) =>
+			valeur(
+				m.acheter(
+					euros,
+					{ intention: 'recette', libelle: 'Vente du four', date: '2027-04-05' },
+					{ natureId: i.natureId }
+				)
+			).id;
+		const fiche = () => valeur(i.app.biens.fiche(i.ctx(), id));
+		const verifier = () => expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+		return { ...m, id, sortir, vendre, fiche, verifier };
+	}
+
+	it('la part s’arrête à la date, le reste compte en une fois, et la sortie s’annule', () => {
+		const { i, id, exercice, sortir, fiche, resultat, verifier } = enService();
+		valeur(sortir());
+		// Six mois amortis, le reste perdu : tout le coût est dans l'année.
+		expect(resultat()).toBe(-3000_00);
+		expect(fiche().sortie).toMatchObject({ restant: 2700_00, vente: null, figeePar: null });
+		const suivi = valeur(i.app.biens.liste(i.ctx(), exercice));
+		expect(suivi.rangees).toEqual([]);
+		expect(suivi.sortis).toMatchObject([{ part: 300_00, restant: 2700_00 }]);
+		verifier();
+		valeur(i.app.biens.annulerSortie(i.ctx(), id));
+		expect(resultat()).toBe(-543_33);
+		expect(fiche().sortie).toBeNull();
+	});
+
+	it('la vente est une recette ordinaire, et la fiche montre l’écart', () => {
+		const { i, sortir, vendre, fiche, resultat } = enService();
+		const vente = vendre(2000);
+		expect(fiche().recettes).toMatchObject([{ id: vente, prix: 2000_00 }]);
+		expect(code(sortir({ venteOperationId: vente }))).toBe('vente_invalide');
+		valeur(sortir({ motif: 'vente', venteOperationId: vente }));
+		expect(resultat()).toBe(-1000_00);
+		expect(fiche().sortie!.vente).toMatchObject({ prix: 2000_00, ecart: -700_00 });
+		valeur(i.app.operations.annuler(i.ctx(), vente));
+		expect(fiche().sortie!.vente).toBeNull();
+	});
+
+	it('refuse une date impossible et une dépense après la sortie', () => {
+		const { id, sortir, acheter, creerBien, i } = enService();
+		expect(code(sortir({ le: '2027-04-11' }))).toBe('sortie_future');
+		expect(code(sortir({ le: '2026-10-04' }))).toBe('sortie_avant_service');
+		const vide = valeur(creerBien('Sono')).id;
+		expect(code(sortir({ id: vide }))).toBe('sortie_sans_achat');
+		valeur(sortir());
+		expect(code(acheter(10, { date: '2027-04-06' }, { immobilisationId: id }))).toBe('bien_sorti');
+		expect(
+			code(
+				i.app.biens.modifier(i.ctx(), {
+					id,
+					libelle: 'Four',
+					miseEnService: '2027-04-06',
+					dureeAnnees: 5,
+					actionId: null
+				})
+			)
+		).toBe('mise_en_service_apres_sortie');
+	});
+
+	it('hors de tout Exercice, elle ne compterait nulle part', () => {
+		const { i, sortir } = enService();
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		expect(code(sortir({ le: '2027-10-02' }))).toBe('sortie_hors_exercice');
+	});
+
+	it('une recette ne donne le prix que d’un bien', () => {
+		const { i, creerBien, acheter, sortir, vendre, fiche } = enService();
+		const sono = valeur(creerBien('Sono')).id;
+		valeur(acheter(500, {}, { immobilisationId: sono }));
+		const vente = vendre(1000);
+		valeur(sortir({ motif: 'vente', venteOperationId: vente }));
+		const double = sortir({ id: sono, motif: 'vente', venteOperationId: vente });
+		expect(code(double)).toBe('vente_deja_choisie');
+		expect(valeur(i.app.biens.fiche(i.ctx(), sono)).recettes).toEqual([]);
+		expect(fiche().recettes).toHaveLength(1);
+	});
+
+	it('jeté sans avoir servi, puis clôturé : son Action ne change plus', () => {
+		const { i, creerBien, acheter, exercice, sortir, verifier } = enService();
+		const sono = valeur(creerBien('Sono', { miseEnService: null })).id;
+		valeur(acheter(500, {}, { immobilisationId: sono }));
+		valeur(sortir({ id: sono }));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		const suivant = valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		const change = i.app.biens.modifier(i.ctx(), {
+			id: sono,
+			libelle: 'Sono',
+			miseEnService: null,
+			dureeAnnees: 5,
+			actionId: null
+		});
+		expect(code(change)).toBe('bien_deja_compte');
+		// Un remboursement tardif se saisit, et l'écran de l'année le montre.
+		const rendu = { intention: 'recette', libelle: 'Avoir', date: '2027-10-05' };
+		valeur(acheter(50, rendu, { immobilisationId: sono, reduction: true }));
+		const suivi = valeur(i.app.biens.liste(i.ctx(), suivant));
+		expect(suivi.sortis).toMatchObject([{ libelle: 'Sono', restant: -50_00 }]);
+		verifier();
+	});
+
+	it('close, elle garde sa date mais reçoit encore sa vente', () => {
+		const { i, id, exercice, sortir, vendre, fiche, verifier } = enService();
+		const vente = vendre(500);
+		valeur(sortir({ motif: 'vente' }));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		expect(code(i.app.biens.annulerSortie(i.ctx(), id))).toBe('sortie_close');
+		expect(code(sortir({ motif: 'rebut' }))).toBe('sortie_close');
+		valeur(sortir({ motif: 'vente', venteOperationId: vente }));
+		expect(fiche().sortie).toMatchObject({ figeePar: exercice.libelle, vente: { prix: 500_00 } });
+		verifier();
+	});
+});

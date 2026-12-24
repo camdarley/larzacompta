@@ -51,6 +51,16 @@ describe('gel des biens (B4)', () => {
 		permis('UPDATE immobilisation SET duree_annees = 6, action_id = 1 WHERE id = 2');
 	});
 
+	it('immobilisation_figee : un bien sorti sans avoir servi compte aussi', () => {
+		base.exec(`
+			UPDATE exercice SET statut = 'ouvert' WHERE id = 1;
+			UPDATE immobilisation SET mise_en_service = NULL, sortie_le = '2026-05-01',
+				sortie_motif = 'rebut' WHERE id = 1;
+			UPDATE exercice SET statut = 'cloture' WHERE id = 1;
+		`);
+		refus('UPDATE immobilisation SET duree_annees = 6 WHERE id = 1', 'bien_fige');
+	});
+
 	it('immobilisation_sortie_verrou : ni poser, ni retirer une sortie dans un Exercice clos', () => {
 		refus(
 			`UPDATE immobilisation SET sortie_le = '2026-05-01', sortie_motif = 'rebut' WHERE id = 1`,

@@ -34,7 +34,8 @@ export function violationsBiens(
 	for (const b of j.biens) {
 		const nom = `Bien ${b.id}`;
 		const cout = coutDuBien(j, b.id);
-		const [premier] = achatsDuBien(j, b.id);
+		const achats = achatsDuBien(j, b.id);
+		const [premier] = achats;
 		if (cout < 0) v.push({ invariant: 'B2', message: `${nom} : coût négatif.` });
 		if (premier && b.miseEnService !== null && b.miseEnService < premier.date) {
 			v.push({ invariant: 'B2', message: `${nom} : mis en service avant son premier achat.` });
@@ -51,6 +52,10 @@ export function violationsBiens(
 					message: `${nom} : la somme de ses parts ne suit pas son coût.`
 				});
 			}
+		}
+		const { sortie } = b;
+		if (sortie !== null && achats.some((a) => a.montant > 0 && a.date > sortie.le)) {
+			v.push({ invariant: 'B5', message: `${nom} : acheté après sa sortie.` });
 		}
 	}
 	v.push(...excesDeFinancement(j).map((message) => ({ invariant: 'B3', message })));

@@ -8,6 +8,7 @@
 	import Bouton from '#lib/ui/Bouton.svelte';
 	import ChampMontant from '#lib/ui/ChampMontant.svelte';
 	import Champ from '#lib/ui/Champ.svelte';
+	import ChampZone from '#lib/ui/ChampZone.svelte';
 	import ChampListe from '#lib/ui/ChampListe.svelte';
 	import EnTete from '#lib/ui/EnTete.svelte';
 	import { creerEnvoi } from '#lib/ui/envoi.svelte.ts';
@@ -27,7 +28,9 @@
 	const affectation = $derived(
 		page.url.searchParams.get('affecter') !== null && f.disponibles.length > 0 && f.aFinancer > 0
 	);
-	const fermer = () => changerUrl({ modifier: null, affecter: null });
+	const sortie = $derived(page.url.searchParams.get('sortir') !== null && f.achats.length > 0);
+	const fermer = () => changerUrl({ modifier: null, affecter: null, sortir: null });
+	const sortieFigee = $derived(f.sortie?.figeePar ?? null);
 	const envoi = creerEnvoi({ apres: fermer });
 	let modifie = $state(false);
 	const saisie = $derived((form?.saisie ?? {}) as Record<string, string>);
@@ -38,6 +41,7 @@
 	const montantPropose = $derived(
 		formaterSaisie(Math.min(choisie?.reste ?? 0, f.aFinancer) as Centimes)
 	);
+	let motif = $derived(saisie.motif ?? b.sortie?.motif ?? 'vente');
 	const financee = $derived(f.financements.length > 0);
 	const net = (a: { part: Centimes; reprise: Centimes }) => (a.part - a.reprise) as Centimes;
 	const duree = $derived(`${b.dureeAnnees} ${b.dureeAnnees === 1 ? 'an' : 'ans'}`);
@@ -54,6 +58,11 @@
 			<Bouton variante="secondaire" href={urlAvec({ modifier: '1' })} conserverFocus>
 				Modifier
 			</Bouton>
+			{#if f.achats.length > 0 && b.sortie === null}
+				<Bouton variante="secondaire" href={urlAvec({ sortir: '1' })} conserverFocus>
+					Vendre ou mettre au rebut
+				</Bouton>
+			{/if}
 		{/if}
 	{/snippet}
 </EnTete>
@@ -100,6 +109,63 @@
 			<dd>{duree}</dd>
 		</div>
 	</dl>
+
+	{#if b.sortie && f.sortie}
+		<section aria-labelledby="titre-sortie">
+			<h2 id="titre-sortie" class="t-heading">
+				{b.sortie.motif === 'vente' ? 'Vendu' : 'Mis au rebut'} le {formaterDateLongue(b.sortie.le)}
+			</h2>
+			<dl class="fiche">
+				<div>
+					<dt class="t-label t-muted">Valeur restante, comptée en dépense</dt>
+					<dd class="montant-lg">{formaterMontant(f.sortie.restant)}</dd>
+				</div>
+				{#if f.sortie.subvention !== 0}
+					<div>
+						<dt class="t-label t-muted">Reste de subvention, compté en recette</dt>
+						<dd class="montant-lg">{formaterMontant(f.sortie.subvention)}</dd>
+					</div>
+				{/if}
+				{#if f.sortie.vente}
+					<div>
+						<dt class="t-label t-muted">Prix de vente</dt>
+						<dd class="montant-lg">
+							<a
+								href={urlAvec({ op: String(f.sortie.vente.operationId) })}
+								data-sveltekit-reset="false">{formaterMontant(f.sortie.vente.prix)}</a
+							>
+						</dd>
+					</div>
+					<div>
+						<dt class="t-label t-muted">{f.sortie.vente.ecart < 0 ? 'Perte' : 'Gain'}</dt>
+						<dd class="montant-lg">
+							{formaterMontant(Math.abs(f.sortie.vente.ecart) as Centimes)}
+						</dd>
+					</div>
+				{/if}
+			</dl>
+			{#if b.sortie.motif === 'vente' && !f.sortie.vente}
+				<p class="t-caption t-muted">
+					Saisissez le prix comme une recette ordinaire, puis choisissez-la ici pour lire le gain ou
+					la perte.
+				</p>
+			{/if}
+			{#if b.sortie.note}<p>{b.sortie.note}</p>{/if}
+			{#if data.peutSaisir}
+				<div class="boutons">
+					<Bouton variante="secondaire" href={urlAvec({ sortir: '1' })} conserverFocus>
+						Modifier la sortie
+					</Bouton>
+					{#if sortieFigee === null}
+						<form method="post" action="?/annulerSortie" use:enhance>
+							<input type="hidden" name="id" value={b.id} />
+							<Bouton variante="discret" type="submit">Annuler la sortie</Bouton>
+						</form>
+					{/if}
+				</div>
+			{/if}
+		</section>
+	{/if}
 
 	{#if f.plan.length > 0}
 		<section aria-labelledby="titre-plan">
@@ -198,6 +264,74 @@
 </div>
 
 {#if data.peutSaisir}
+	<Panneau
+		ouvert={sortie}
+		titre={b.sortie ? 'Modifier la sortie' : 'Vendre ou mettre au rebut'}
+		{fermer}
+		bind:modifie
+	>
+		<form
+			id="form-sortie"
+			class="pile"
+			method="post"
+			action="?/sortir"
+			use:enhance={envoi.soumettre}
+		>
+			<input type="hidden" name="id" value={b.id} />
+			{#if sortieFigee}
+				<p class="t-caption t-muted">
+					{sortieFigee} est clôturé et compte cette sortie : sa date et son motif ne changent plus.
+				</p>
+				<input type="hidden" name="le" value={b.sortie?.le} />
+				<input type="hidden" name="motif" value={b.sortie?.motif} />
+			{:else}
+				<ChampListe
+					etiquette="Motif"
+					name="motif"
+					options={[
+						{ valeur: 'vente', libelle: 'Vendu' },
+						{ valeur: 'rebut', libelle: 'Cassé, donné ou jeté' }
+					]}
+					bind:valeur={motif}
+					erreur={erreurs.motif}
+				/>
+				<Champ
+					etiquette="Date"
+					name="le"
+					type="date"
+					required
+					valeur={saisie.le ?? b.sortie?.le ?? ''}
+					erreur={erreurs.le}
+					aide="Ce qui reste de son coût compte ce jour-là, en dépense."
+				/>
+			{/if}
+			{#if motif === 'vente'}
+				<ChampListe
+					etiquette="Recette de la vente"
+					name="venteOperationId"
+					options={[
+						{ valeur: '', libelle: 'Pas encore saisie' },
+						...f.recettes.map((r) => ({
+							valeur: String(r.id),
+							libelle: `${formaterDateCourte(r.date)}, ${r.libelle}, ${formaterMontant(r.prix)}`
+						}))
+					]}
+					valeur={saisie.venteOperationId ?? String(b.sortie?.venteOperationId ?? '')}
+					erreur={erreurs.venteOperationId}
+					aide="Le prix se saisit comme une recette ordinaire, une par bien vendu. Vous pourrez la choisir plus tard."
+				/>
+			{/if}
+			<ChampZone
+				etiquette="Note"
+				name="note"
+				lignes={2}
+				valeur={saisie.note ?? b.sortie?.note ?? ''}
+			/>
+		</form>
+		{#snippet pied()}
+			<Bouton type="submit" form="form-sortie" occupe={envoi.occupe}>Enregistrer</Bouton>
+		{/snippet}
+	</Panneau>
 	<Panneau ouvert={affectation} titre="Affecter une subvention" {fermer} bind:modifie>
 		<form
 			id="form-affectation"
@@ -318,6 +452,12 @@
 	.pile {
 		display: grid;
 		gap: var(--espace-4);
+	}
+
+	.boutons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--espace-2);
 	}
 
 	.fiche {

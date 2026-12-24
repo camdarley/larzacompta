@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formaterDateCourte } from '#lib/domaine/dates.ts';
 	import { goto, refreshAll } from '$app/navigation';
 	import { ChevronDown, Ellipsis } from '@lucide/svelte';
 	import { untrack } from 'svelte';
@@ -413,7 +414,12 @@
 
 	let biensCrees = $state<OptionRecherche[]>([]);
 	const optionsBiens = $derived([
-		...contexte.biens.map((b) => ({ id: b.id, libelle: b.libelle })),
+		// Un remboursement ou une facture oubliée arrive parfois après la sortie.
+		...contexte.biens.map((b) => ({
+			id: b.id,
+			libelle: b.libelle,
+			...(b.sortie === null ? {} : { detail: `sorti le ${formaterDateCourte(b.sortie.le)}` })
+		})),
 		...biensCrees.filter((b) => !contexte.biens.some((x) => x.id === b.id))
 	]);
 

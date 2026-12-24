@@ -44,6 +44,15 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'sortie-bien',
+		titre: 'Vendre un bien durable ou le mettre au rebut',
+		paragraphes: [
+			'Ouvrez le bien dans « Immobilisations » et choisissez « Vendre ou mettre au rebut ». Sa part s’arrête ce jour-là. Ce qui restait de son coût compte en dépense la même année, et ce qui restait de sa subvention en recette.',
+			'Le prix de vente se saisit comme une recette ordinaire. Choisissez-la ensuite sur la fiche du bien, qui montre alors le gain ou la perte.',
+			'Tant que l’Exercice de la sortie est ouvert, « Annuler la sortie » remet le bien comme avant.'
+		]
+	},
+	{
 		id: 'subvention-investissement',
 		titre: 'Subvention reçue pour un bien durable',
 		paragraphes: [

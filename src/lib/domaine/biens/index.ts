@@ -49,17 +49,16 @@ export const coutDuBien = (j: Achats, bienId: number, le?: DateCivile): Centimes
 			.map((a) => a.montant)
 	);
 
-/** B4 : le dernier Exercice clôturé qui connaît le bien en service. Même règle que le trigger `immobilisation_figee`. */
+/** B4 : le dernier Exercice clôturé qui connaît le bien en service ou sorti. Même règle que le trigger `immobilisation_figee`. */
 export const exerciceQuiFige = (
 	j: Achats & { exercices: readonly Exercice[] },
-	b: Pick<BienJ, 'id' | 'miseEnService'>
+	b: Pick<BienJ, 'id' | 'miseEnService' | 'sortie'>
 ): Exercice | null =>
 	j.exercices.findLast(
 		(e) =>
 			e.statut === 'cloture' &&
 			e.fin !== null &&
-			b.miseEnService !== null &&
-			b.miseEnService <= e.fin &&
+			[b.miseEnService, b.sortie?.le].some((d) => d != null && d <= (e.fin as DateCivile)) &&
 			achatsDuBien(j, b.id).some((a) => a.date <= (e.fin as DateCivile))
 	) ?? null;
 
@@ -86,6 +85,13 @@ export function controlerCouts(
 		const admis = (e: Exercice) =>
 			Math.max(coutDuBien(avant, id), coutDuBien(apres, id, e.fin as DateCivile));
 		if (fige !== null && cout > admis(fige)) return echec('bien_fige', { bienId: id });
+		const { sortie } = bien;
+		if (
+			sortie !== null &&
+			achatsDuBien(apres, id).some((a) => a.montant > 0 && a.date > sortie.le)
+		) {
+			return echec('bien_sorti', { bien: bien.libelle, date: formaterDateLongue(sortie.le) });
+		}
 		const premier = achatsDuBien(apres, id)[0];
 		if (premier && bien.miseEnService !== null && bien.miseEnService < premier.date) {
 			return echec('mise_en_service_anterieure', {

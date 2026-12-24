@@ -6,6 +6,8 @@ import {
 	miseEnServicePlausible
 } from '#lib/domaine/biens/index.ts';
 import { clotureQuiCompte, deciderAffectation } from '#lib/domaine/biens/subventions.ts';
+import { formaterDateLongue } from '#lib/domaine/dates.ts';
+import { clotureDeLaSortie, deciderSortie, type Sortie } from '#lib/domaine/biens/sortie.ts';
 import { formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
 import { ficheBien, suiviBiens, type FicheBien, type SuiviBiens } from '#lib/domaine/biens/vues.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
@@ -39,10 +41,16 @@ function controlerGel(o: Outils, avant: BienJ, e: EntreeBien): Resultat<true> {
 	) {
 		return succes(true);
 	}
+	if (avant.sortie !== null && e.miseEnService !== null && e.miseEnService > avant.sortie.le) {
+		return echec('mise_en_service_apres_sortie', {
+			champ: 'miseEnService',
+			date: formaterDateLongue(avant.sortie.le)
+		});
+	}
 	const j = o.depots.operations.journal();
 	const fige = exerciceQuiFige(j, avant);
 	if (fige !== null) return echec('bien_deja_compte', { exercice: fige.libelle });
-	const vise = exerciceQuiFige(j, { id: avant.id, miseEnService: e.miseEnService });
+	const vise = exerciceQuiFige(j, { ...avant, miseEnService: e.miseEnService });
 	return vise === null
 		? succes(true)
 		: echec('mise_en_service_close', { champ: 'miseEnService', exercice: vise.libelle });
@@ -119,6 +127,48 @@ export function creerBiens({ depots }: Socle, executer: Executer, lire: Lire) {
 				entiteId: id,
 				resume: `a supprimé le bien durable « ${bien.libelle} ».`,
 				avant: bien
+			});
+			return succes(true);
+		}
+	};
+
+	const casSortir: CasUsage<Sortie & { id: number }, true> = {
+		droit: 'saisir',
+		faire(o, { id, ...sortie }) {
+			const j = o.depots.operations.journal();
+			const bien = j.biens.find((b) => b.id === id);
+			if (bien === undefined) return echec('element_introuvable');
+			const natures = o.depots.parametrage.natures();
+			const decision = deciderSortie(j, natures, bien, sortie, o.ctx.aujourdhui);
+			if (!decision.ok) return decision;
+			o.depots.biens.sortirBien(id, sortie);
+			const quoi = sortie.motif === 'vente' ? 'vendu' : 'mis au rebut';
+			o.noter({
+				evenement: 'bien.sorti',
+				entiteType: 'immobilisation',
+				entiteId: id,
+				resume: `a noté le bien durable « ${bien.libelle} » ${quoi} le ${formaterDateLongue(sortie.le)}.`,
+				avant: bien.sortie,
+				apres: sortie
+			});
+			return succes(true);
+		}
+	};
+
+	const casAnnulerSortie: CasUsage<number, true> = {
+		droit: 'saisir',
+		faire(o, id) {
+			const bien = o.depots.biens.biens().find((b) => b.id === id);
+			if (bien === undefined || bien.sortie === null) return echec('element_introuvable');
+			const fige = clotureDeLaSortie(o.depots.exercices.lister(), bien);
+			if (fige !== null) return echec('sortie_close', { exercice: fige.libelle });
+			o.depots.biens.sortirBien(id, null);
+			o.noter({
+				evenement: 'bien.sortie_annulee',
+				entiteType: 'immobilisation',
+				entiteId: id,
+				resume: `a annulé la sortie du bien durable « ${bien.libelle} ».`,
+				avant: bien.sortie
 			});
 			return succes(true);
 		}
@@ -234,6 +284,8 @@ export function creerBiens({ depots }: Socle, executer: Executer, lire: Lire) {
 	};
 
 	return {
+		sortir: (ctx: Ctx, e: Sortie & { id: number }) => executer(casSortir, ctx, e),
+		annulerSortie: (ctx: Ctx, id: number) => executer(casAnnulerSortie, ctx, id),
 		creerSubvention: (ctx: Ctx, libelle: string) => executer(casCreerSubvention, ctx, libelle),
 		renommerSubvention: (ctx: Ctx, e: { id: number; libelle: string }) =>
 			executer(casRenommerSubvention, ctx, e),
@@ -264,7 +316,13 @@ export function creerBiens({ depots }: Socle, executer: Executer, lire: Lire) {
 				const bien = j.biens.find((b) => b.id === id);
 				return bien === undefined
 					? null
-					: ficheBien(j, bien, depots.parametrage.actions(), !depots.biens.bienUtilise(id));
+					: ficheBien(
+							j,
+							bien,
+							depots.parametrage.actions(),
+							depots.parametrage.natures(),
+							!depots.biens.bienUtilise(id)
+						);
 			});
 			if (!r.ok) return r;
 			return r.valeur === null ? echec('element_introuvable') : succes(r.valeur);

@@ -4,8 +4,11 @@ import type { Exercice } from '../exercices.ts';
 import type { BienJ, GrandJournal } from '../journal.ts';
 import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import type { AnneeDuPlan } from './amortissement.ts';
-import { montantSubvention, planDuBien, positionsDe } from './amortissement.ts';
+import { lignesCalculees, montantSubvention, planDuBien, positionsDe } from './amortissement.ts';
 import { clotureQuiCompte, resteAAffecter, resteAFinancer, retenuDe } from './subventions.ts';
+import type { Nature } from '../parametrage.ts';
+import { bilanSortie, debutDeLaSortie, recettesDeVente } from './sortie.ts';
+import type { BilanSortie, MotifSortie, RecetteDeVente } from './sortie.ts';
 import { achatsDuBien, coutDuBien, exerciceQuiFige, type AchatDuBien } from './index.ts';
 
 export type RangeeBien = {
@@ -14,7 +17,6 @@ export type RangeeBien = {
 	action: string | null;
 	miseEnService: DateCivile | null;
 	dureeAnnees: number;
-	sortieLe: DateCivile | null;
 	cout: Centimes;
 	/** Part comptée dans l'Exercice regardé, dont l'année entière compte. */
 	part: Centimes;
@@ -24,6 +26,16 @@ export type RangeeBien = {
 };
 
 export type TotauxBiens = Pick<RangeeBien, 'cout' | 'part' | 'amorti' | 'reste'>;
+export type RangeeSortie = {
+	id: number;
+	libelle: string;
+	le: DateCivile;
+	motif: MotifSortie;
+	part: Centimes;
+	/** Valeur restante, comptée en dépense l'année de la sortie. */
+	restant: Centimes;
+};
+
 export type RangeeSubvention = {
 	id: number;
 	libelle: string;
@@ -38,6 +50,7 @@ export type RangeeSubvention = {
 export type SuiviBiens = {
 	rangees: RangeeBien[];
 	totaux: TotauxBiens;
+	sortis: RangeeSortie[];
 	subventions: RangeeSubvention[];
 };
 
@@ -53,14 +66,29 @@ export function suiviBiens(
 	subventionUtilisee: (id: number) => boolean
 ): SuiviBiens {
 	const fin = e.fin as DateCivile;
+	const comptes = new Set(lignesCalculees(j, e).map((l) => l.bienId));
+	const sortis: RangeeSortie[] = [];
 	const rangees = j.biens
 		.flatMap((b): RangeeBien[] => {
 			const achats = achatsDuBien(j, b.id);
 			const [premier] = achats;
 			const p = positionsDe(j, b, e);
 			if (p === null || (premier !== undefined && premier.date > fin)) return [];
-			// Sorti avant cet Exercice, il ne reste rien à y lire.
-			if (p.avant.sorti) return [];
+			// Sorti avant cet Exercice, il n'y figure que si une somme tardive y compte encore.
+			if (p.avant.sorti && !comptes.has(b.id)) return [];
+			const part = sommeCentimes([p.apres.amorti, -p.avant.amorti as Centimes]);
+			if (p.apres.sorti && b.sortie !== null) {
+				const { le, motif } = b.sortie;
+				sortis.push({
+					id: b.id,
+					libelle: b.libelle,
+					le,
+					motif,
+					part,
+					restant: sommeCentimes([p.apres.perdu, -p.avant.perdu as Centimes])
+				});
+				return [];
+			}
 			const cout = coutDuBien(j, b.id, fin);
 			return [
 				{
@@ -69,13 +97,10 @@ export function suiviBiens(
 					action: nomDe(actions, b.actionId),
 					miseEnService: b.miseEnService,
 					dureeAnnees: b.dureeAnnees,
-					sortieLe: b.sortie !== null && b.sortie.le <= fin ? b.sortie.le : null,
 					cout,
-					part: sommeCentimes([p.apres.amorti, -p.avant.amorti as Centimes]),
+					part,
 					amorti: p.apres.amorti,
-					reste: p.apres.sorti
-						? (0 as Centimes)
-						: sommeCentimes([cout, -p.apres.amorti as Centimes]),
+					reste: sommeCentimes([cout, -p.apres.amorti as Centimes]),
 					sansAchat: premier === undefined
 				}
 			];
@@ -90,6 +115,7 @@ export function suiviBiens(
 			amorti: total('amorti'),
 			reste: total('reste')
 		},
+		sortis: sortis.sort((a, b) => (a.le < b.le ? -1 : a.le > b.le ? 1 : a.id - b.id)),
 		subventions: suiviSubventions(j, fin, subventionUtilisee)
 	};
 }
@@ -135,12 +161,15 @@ export type FicheBien = {
 	/** L'Exercice clôturé qui fige sa date, sa durée et son Action (B4). */
 	figePar: string | null;
 	supprimable: boolean;
+	sortie: BilanSortie | null;
+	recettes: RecetteDeVente[];
 };
 
 export const ficheBien = (
 	j: GrandJournal,
 	bien: BienJ,
 	actions: Noms,
+	natures: readonly Pick<Nature, 'id' | 'neutre'>[],
 	supprimable: boolean
 ): FicheBien => ({
 	financements: j.subventions.flatMap((s) =>
@@ -163,5 +192,13 @@ export const ficheBien = (
 	achats: achatsDuBien(j, bien.id),
 	plan: planDuBien(j, bien),
 	figePar: exerciceQuiFige(j, bien)?.libelle ?? null,
+	sortie: bilanSortie(j, natures, bien),
+	recettes: recettesDeVente(
+		j,
+		bien.id,
+		natures,
+		bien.sortie?.venteOperationId ?? null,
+		debutDeLaSortie(j.exercices, bien)
+	),
 	supprimable
 });

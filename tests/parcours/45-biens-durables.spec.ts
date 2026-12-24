@@ -206,6 +206,45 @@ test('une subvention suit le bien qu’elle finance', async ({ page }) => {
 	await expect(page.getByRole('columnheader', { name: 'Coût net' })).toHaveCount(0);
 });
 
+test('un bien se vend, son prix se choisit, et la sortie s’annule', async ({ page }) => {
+	await aller(page, '/operations?op=nouvelle');
+	const p = panneau(page);
+	await p.getByText('Recette', { exact: true }).click();
+	await depense(page, { libelle: 'Vente du four', montant: '1000', nature: 'Buvette' });
+	await enregistrer(page).click();
+	await p.waitFor({ state: 'detached' });
+
+	await aller(page, '/immobilisations');
+	await page.getByRole('link', { name: 'Four' }).click();
+	await page.getByRole('link', { name: 'Vendre ou mettre au rebut' }).click();
+	const jour = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Paris' });
+	await p.getByLabel('Date').fill('2030-01-01');
+	await enregistrer(page).click();
+	await expect(p.getByText(/Un bien sort le jour venu|Aucun Exercice/)).toBeVisible();
+	await p.getByLabel('Date').fill(jour);
+	const recette = p.getByLabel('Recette de la vente');
+	const option = (await recette.locator('option').allTextContents()).find((o) =>
+		o.includes('Vente du four')
+	)!;
+	await recette.selectOption({ label: option.trim() });
+	await axeSansViolation(page);
+	await enregistrer(page).click();
+	await p.waitFor({ state: 'detached' });
+	await expect(page.getByRole('heading', { name: /^Vendu le/ })).toBeVisible();
+	await expect(page.getByText('Perte', { exact: true })).toBeVisible();
+	await axeSansViolation(page);
+	await page.setViewportSize({ width: 320, height: 720 });
+	await sansDefilementHorizontal(page);
+	await page.setViewportSize({ width: 1280, height: 900 });
+
+	await aller(page, '/immobilisations');
+	await expect(page.getByRole('row', { name: /^Four Vendu le/ })).toBeVisible();
+	await axeSansViolation(page);
+	await page.getByRole('link', { name: 'Four' }).click();
+	await page.getByRole('button', { name: 'Annuler la sortie' }).click();
+	await expect(page.getByRole('heading', { name: /^Vendu le/ })).toHaveCount(0);
+});
+
 test('un·e lecteur·rice consulte sans pouvoir modifier', async ({ page, context }) => {
 	await context.addCookies([{ name: 'ape_session', value: JETONS_V1.lecteur, url: ORIGINE }]);
 	await aller(page, '/immobilisations');

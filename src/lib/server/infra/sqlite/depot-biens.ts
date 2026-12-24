@@ -62,6 +62,11 @@ export function creerDepotBiens(base: Base): DepotBiens {
 				duree_annees = @dureeAnnees, action_id = @actionId
 			WHERE id = @id
 		`),
+		sortirBien: base.prepare(`
+			UPDATE immobilisation SET sortie_le = @le, sortie_motif = @motif, sortie_note = @note,
+				vente_operation_id = @venteOperationId
+			WHERE id = @id
+		`),
 		creerSubvention: base.prepare(
 			'INSERT INTO subvention (libelle, cree_le, cree_par) VALUES (@libelle, @creeLe, @creePar)'
 		),
@@ -109,6 +114,10 @@ export function creerDepotBiens(base: Base): DepotBiens {
 			r.supprimerBien.run(id);
 		},
 		bienUtilise: (id) => r.utilise.get({ id }) === 1,
+		sortirBien(id, s) {
+			const vide = { le: null, motif: null, note: null, venteOperationId: null };
+			r.sortirBien.run({ id, ...(s ?? vide) });
+		},
 		creerSubvention: ({ libelle, creeLe, creePar }) =>
 			Number(r.creerSubvention.run({ libelle, creeLe, creePar }).lastInsertRowid),
 		renommerSubvention(id, libelle) {
