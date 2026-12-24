@@ -6,7 +6,7 @@
 	import type { BlocSuivi, RangeeSuivi, Sens } from '#lib/domaine/creances/index.ts';
 	import type { PieceDeposee } from '#lib/domaine/pieces/index.ts';
 	import { formaterDateLongue } from '#lib/domaine/dates.ts';
-	import { centimes, formaterMontant } from '#lib/domaine/montant.ts';
+	import { centimes, formaterMontant, formaterMontantSigne } from '#lib/domaine/montant.ts';
 	import { message, messageErreur } from '#lib/messages.ts';
 	import { envoyer } from '#lib/ui/api.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
@@ -341,7 +341,7 @@
 	<div class="alerte"><Bandeau ton="erreur" alerte>{erreur}</Bandeau></div>
 {/if}
 
-{#if vide}
+{#if vide && data.emprunts.length === 0}
 	<EtatVide
 		icone={Handshake}
 		titre="Rien en attente"
@@ -358,7 +358,56 @@
 {:else}
 	<div class="blocs">
 		{@render bloc('À recevoir', data.suivi.aRecevoir, 'Personne ne doit rien à l’association.')}
-		{@render bloc('À payer', data.suivi.aPayer, 'L’association ne doit rien à personne.')}
+		{@render bloc(
+			'À payer',
+			data.suivi.aPayer,
+			data.emprunts.length > 0
+				? 'Rien d’autre à payer que les emprunts ci-dessous.'
+				: 'L’association ne doit rien à personne.'
+		)}
+		{#if data.emprunts.length > 0}
+			<section class="bloc" aria-label="Emprunts">
+				<header class="tete">
+					<h2 class="t-heading">Emprunts</h2>
+				</header>
+				<Tableau legende="Emprunts">
+					<thead>
+						<tr>
+							<th scope="col">Emprunt</th>
+							<th scope="col" class="droite">Emprunté</th>
+							<th scope="col" class="droite">Capital remboursé</th>
+							<th scope="col" class="droite">Capital restant dû</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.emprunts as r (r.natureId)}
+							<tr>
+								<td class="principale">
+									<a
+										href="/operations?nature={r.natureId}{data.exercice
+											? `&exercice=${encodeURIComponent(data.exercice.libelle)}&au=${data.exercice.fin}`
+											: ''}">{r.libelle}</a
+									>
+									{#if r.reste < 0}<Pastille etat="a_regarder" texte="À vérifier" />{/if}
+								</td>
+								<td class="montant">{formaterMontant(r.recu)}</td>
+								<td class="montant">{formaterMontant(r.rembourse)}</td>
+								<td class="montant">{formaterMontantSigne(r.reste)}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</Tableau>
+				<p class="rien t-muted">Les sommes pas encore réglées sont comprises.</p>
+				{#if data.emprunts.some((r) => r.reste < 0)}
+					<p class="rien t-muted">
+						Les remboursements dépassent la somme empruntée. C’est normal si l’argent est arrivé
+						avant le premier Exercice de l’outil : lisez alors le capital restant dû sur le tableau
+						de la banque. Sinon, vérifiez que cette somme est saisie, et que les intérêts ont leur
+						propre Ligne.
+					</p>
+				{/if}
+			</section>
+		{/if}
 	</div>
 {/if}
 

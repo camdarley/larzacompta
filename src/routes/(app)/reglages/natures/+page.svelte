@@ -79,7 +79,9 @@
 	const AIDES_ROLE: Record<string, string> = {
 		immobilisation: 'Le coût d’un bien se répartit sur ses années d’usage.',
 		subvention_investissement:
-			'Reçue pour acheter un bien durable, elle compte au même rythme que lui.'
+			'Reçue pour acheter un bien durable, elle compte au même rythme que lui.',
+		emprunt:
+			'Une Nature par emprunt : la somme reçue et le capital remboursé restent hors du résultat.'
 	};
 	let coche = $derived(depart.neutre);
 	const neutre = $derived(coche || role !== '');
@@ -87,10 +89,13 @@
 	let numeroRecette = $derived(depart.recette);
 	let modifie = $state(false);
 	const usage = $derived(neutre ? 'neutre' : 'resultat');
-	/** Vide, ou d'une classe que la case « neutre » vient d'exclure. */
+	/** Vide, d'une classe que la case « neutre » vient d'exclure, ou d'une somme neutre sans rôle. */
 	const aRevoir = $derived(
 		[numeroDepense, numeroRecette].every(
-			(n) => n.trim() === '' || !controlerNumero(n.trim(), usage, '').ok
+			(n) =>
+				n.trim() === '' ||
+				(role !== '' && n.trim() === '467') ||
+				!controlerNumero(n.trim(), usage, '').ok
 		)
 	);
 	const suggestion = $derived(
@@ -177,7 +182,7 @@
 					<td>{nomGroupe(n.groupeId)}</td>
 					<td class="t-caption t-muted">
 						{#if n.role === 'immobilisation'}Biens durables{:else if n.role === 'subvention_investissement'}Subventions
-							d’investissement{:else if n.neutre}Hors résultat{/if}
+							d’investissement{:else if n.role === 'emprunt'}Emprunt{:else if n.neutre}Hors résultat{/if}
 						{#if !n.actif}Désactivée{/if}
 					</td>
 				</tr>
@@ -221,7 +226,8 @@
 				options={[
 					{ valeur: '', libelle: 'Des recettes ou des dépenses' },
 					{ valeur: 'immobilisation', libelle: 'Des biens durables' },
-					{ valeur: 'subvention_investissement', libelle: 'Des subventions d’investissement' }
+					{ valeur: 'subvention_investissement', libelle: 'Des subventions d’investissement' },
+					{ valeur: 'emprunt', libelle: 'Un emprunt' }
 				]}
 				bind:valeur={role}
 				erreur={erreurs.role}

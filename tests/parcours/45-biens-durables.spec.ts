@@ -245,6 +245,37 @@ test('un bien se vend, son prix se choisit, et la sortie s’annule', async ({ p
 	await expect(page.getByRole('heading', { name: /^Vendu le/ })).toHaveCount(0);
 });
 
+test('un emprunt montre son capital restant dû', async ({ page }) => {
+	await aller(page, '/reglages/natures?nature=nouvelle');
+	const p = panneau(page);
+	await p.getByLabel('Nom de la Nature').fill('Emprunt du four');
+	await p.getByLabel('Ce que suit cette Nature').selectOption({ label: 'Un emprunt' });
+	await expect(p.getByText('164')).toBeVisible();
+	await enregistrer(page).click();
+	await p.waitFor({ state: 'detached' });
+
+	for (const [sens, montant] of [
+		['Recette', '2000'],
+		['Dépense', '200']
+	] as const) {
+		await aller(page, '/operations?op=nouvelle');
+		await p.getByText(sens, { exact: true }).click();
+		await depense(page, { libelle: `Emprunt ${sens}`, montant, nature: 'Emprunt du four' });
+		await enregistrer(page).click();
+		await p.waitFor({ state: 'detached' });
+	}
+	await aller(page, '/creances-dettes');
+	const emprunts = page.getByRole('region', { name: 'Emprunts' });
+	await expect(emprunts.getByRole('row', { name: /^Emprunt du four/ })).toContainText('1 800,00');
+	await expect(page.getByText('L’association ne doit rien à personne.')).toHaveCount(0);
+	await axeSansViolation(page);
+	await page.setViewportSize({ width: 320, height: 720 });
+	await sansDefilementHorizontal(page);
+	await emprunts.getByRole('link', { name: 'Emprunt du four' }).click();
+	await expect(page.getByText('Emprunt Recette').first()).toBeVisible();
+	await expect(page.getByText('Emprunt Dépense').first()).toBeVisible();
+});
+
 test('un·e lecteur·rice consulte sans pouvoir modifier', async ({ page, context }) => {
 	await context.addCookies([{ name: 'ape_session', value: JETONS_V1.lecteur, url: ORIGINE }]);
 	await aller(page, '/immobilisations');

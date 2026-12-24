@@ -59,6 +59,7 @@ const TIERS = '467';
  * biens et emprunts ont leurs propres comptes, et un don versé n'est pas un don reçu.
  */
 const PROPOSITIONS: readonly [RegExp, Numeros][] = [
+	[/\binterets? (d |de l |des )?emprunts?\b/, { depense: '661', recette: null }],
 	[
 		/\b(investissement|emprunts?|reverse\w*|dons? (aux?|a)|subventions? (versee?s?|aux?))\b/,
 		{ depense: null, recette: null }

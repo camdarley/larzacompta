@@ -100,7 +100,9 @@ describe('proposer un numéro', () => {
 
 	it('ne devine pas ce que le schéma réserve aux biens et aux emprunts', () => {
 		expect(pour('Subvention d’investissement')).toEqual([null, null]);
-		expect(pour('Intérêts d’emprunt')).toEqual([null, null]);
+		expect(pour('Emprunt du four')).toEqual([null, null]);
+		expect(pour('Intérêts d’emprunt')).toEqual(['661', null]);
+		expect(pour('Intérêts de l’emprunt')).toEqual(['661', null]);
 		// Donné ou reversé : la proposition dirait le contraire.
 		for (const l of ['Dons aux associations', 'Reversement de subvention', 'Subvention versée'])
 			expect(pour(l), l).toEqual([null, null]);

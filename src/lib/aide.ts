@@ -44,6 +44,17 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'emprunt',
+		titre: 'Suivre un emprunt',
+		paragraphes: [
+			'L’argent d’un emprunt n’est pas une recette, et le rembourser n’est pas une dépense : seuls les intérêts comptent. Dans Réglages, Natures, créez une Nature par emprunt et choisissez « Un emprunt ». Créez aussi une Nature ordinaire « Intérêts d’emprunt ».',
+			'La somme reçue s’enregistre comme une recette, avec la Nature de l’emprunt. Chaque échéance est une dépense à deux Lignes. Pour 210 € dont 10 € d’intérêts : 200 € avec la Nature de l’emprunt, 10 € avec « Intérêts d’emprunt ». Seuls les 10 € comptent dans le résultat.',
+			'La part de capital et la part d’intérêts changent à chaque échéance. Elles se lisent sur le tableau d’amortissement remis par la banque avec le contrat, à la ligne de la date prélevée. À défaut, demandez-le à votre conseiller·ère.',
+			'Créances et Dettes montre le capital restant dû de chaque emprunt. S’il devient négatif, il manque la somme reçue, ou des intérêts sont comptés comme du capital.',
+			'Si l’argent est arrivé avant le premier Exercice de l’outil, continuez à saisir les échéances de la même façon : le résultat est juste. Le capital restant dû affiché, lui, ne l’est pas : lisez-le sur le tableau de la banque. N’enregistrez pas l’ancienne somme comme une recette : elle gonflerait votre compte.'
+		]
+	},
+	{
 		id: 'sortie-bien',
 		titre: 'Vendre un bien durable ou le mettre au rebut',
 		paragraphes: [
@@ -428,6 +439,11 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Amortissement',
 		ancre: 'amortissement',
 		definition: 'Part du coût d’un bien durable qui compte dans une année.'
+	},
+	{
+		terme: 'Emprunt',
+		ancre: 'emprunt',
+		definition: 'Argent prêté par une banque. Seuls ses intérêts comptent dans le résultat.'
 	},
 	{
 		terme: 'Subvention d’investissement',

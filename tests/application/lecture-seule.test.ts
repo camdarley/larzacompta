@@ -23,6 +23,7 @@ const LECTURES = [
 	'cheques.recus',
 	'cheques.remise',
 	'cheques.remises',
+	'creances.emprunts',
 	'creances.suivi',
 	'etats.action',
 	'etats.actions',
