@@ -6,6 +6,7 @@ import type { GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
 import { montantOperation } from '../operations/lecture.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 import type { Centimes } from '../montant.ts';
+import type { Nature } from '../parametrage.ts';
 
 /** 20 Mio (AD-16). L'écran dit « 20 Mo », comme EXPERIENCE.md. */
 export const TAILLE_MAX_PIECE = 20 * 1024 * 1024;
@@ -44,6 +45,12 @@ export function nomDePiece(nom: string): string {
 		.trim();
 	return (net || 'piece').slice(0, 200);
 }
+
+/** F6 : hors du résultat, un bien durable réclame quand même sa Pièce. */
+export const naturesSansPiece = (
+	natures: readonly Pick<Nature, 'id' | 'neutre' | 'role'>[]
+): ReadonlySet<number> =>
+	new Set(natures.flatMap((n) => (n.neutre && n.role !== 'immobilisation' ? [n.id] : [])));
 
 /** Une Ligne de dépense sort de l'argent : ni une réduction, ni une Nature neutre (somme rendue). */
 function estLigneDeDepense(l: LigneJ, neutres: ReadonlySet<number>) {

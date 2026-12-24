@@ -20,6 +20,10 @@ import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ } from '../journal.ts';
 import { LIBELLES_MODE_PAIEMENT } from '../journal.ts';
 import type { LigneBudget } from '../budget/index.ts';
+import { lignesCalculees, montantSubvention } from '../biens/amortissement.ts';
+import { coutDuBien } from '../biens/index.ts';
+import { bilanSortie } from '../biens/sortie.ts';
+import { partRetenue, resteAAffecter } from '../biens/subventions.ts';
 import { totalFacture, type Facture } from '../factures/index.ts';
 import { centimes, formaterCsv, sommeCentimes } from '../montant.ts';
 import { colonneDe, exerciceDuMouvement, groupeDe } from './soldes.ts';
@@ -117,9 +121,106 @@ function nomsAction(p: Pick<ParametrageEtats, 'actions'>, id: number | null): [s
 	return parent ? [parent.libelle, a?.libelle ?? ''] : [nomDe(p.actions, id), ''];
 }
 
+/** Parts d'année et sorties, calculées par l'outil : sans Opération, donc sans numéro. */
+const lignesDesBiens = (
+	j: Pick<GrandJournal, 'operations' | 'exercices' | 'biens' | 'subventions'>,
+	parExercice: (e: Exercice) => ParametrageEtats
+): string[][] =>
+	j.exercices.flatMap((e) => {
+		const calculees = lignesCalculees(j, e);
+		if (calculees.length === 0) return [];
+		const p = parExercice(e);
+		return calculees.map((l) => {
+			const nature = p.natures.find((n) => n.codeSysteme === l.genre);
+			const [action, sousAction] = nomsAction(p, l.actionId);
+			return [
+				'',
+				l.date,
+				l.libelle,
+				formaterCsv(l.montant),
+				colonneDe(l) === 'recette' ? 'Recette' : 'Dépense',
+				nature?.libelle ?? '',
+				action,
+				nomDe(p.groupes, groupeDe({ natureId: nature?.id ?? 0, actionId: l.actionId }, p) ?? null),
+				e.libelle,
+				e.libelle,
+				e.libelle,
+				sousAction,
+				nomDe(j.biens, l.bienId),
+				nomDe(j.subventions, l.subventionId)
+			];
+		});
+	});
+
+export function csvBiens(
+	j: GrandJournal,
+	p: Pick<ParametrageEtats, 'actions' | 'natures'>
+): TableCsv {
+	return {
+		entetes: [
+			'Bien durable',
+			'Coût',
+			'Mise en service',
+			'Durée en années',
+			'Action',
+			'Sortie',
+			'Motif de la sortie',
+			'Valeur restante à la sortie',
+			'N° de l’Opération de vente',
+			'Note de la sortie',
+			'Sous-action'
+		],
+		lignes: j.biens.map((b) => {
+			const bilan = bilanSortie(j, p.natures, b);
+			const [action, sousAction] = nomsAction(p, b.actionId);
+			return [
+				b.libelle,
+				formaterCsv(coutDuBien(j, b.id)),
+				b.miseEnService ?? '',
+				String(b.dureeAnnees),
+				action,
+				b.sortie?.le ?? '',
+				b.sortie === null ? '' : b.sortie.motif === 'vente' ? 'Vendu' : 'Mis au rebut',
+				bilan === null ? '' : formaterCsv(bilan.restant),
+				bilan?.vente ? String(bilan.vente.operationId) : '',
+				b.sortie?.note ?? '',
+				sousAction
+			];
+		})
+	};
+}
+
+/** Une rangée par part affectée. Sans part, une rangée quand même : la subvention existe. */
+export function csvSubventions(j: GrandJournal): TableCsv {
+	return {
+		entetes: [
+			'Subvention d’investissement',
+			'Accordé',
+			'Reste à affecter',
+			'Bien durable',
+			'Part affectée',
+			'Affectée depuis l’Exercice du'
+		],
+		lignes: j.subventions.flatMap((s) => {
+			const debut = [
+				s.libelle,
+				formaterCsv(montantSubvention(j, s.id)),
+				formaterCsv(resteAAffecter(j, s))
+			];
+			if (s.affectations.length === 0) return [[...debut, '', '', '']];
+			return s.affectations.map((a) => [
+				...debut,
+				nomDe(j.biens, a.immobilisationId),
+				formaterCsv(partRetenue(j, a)),
+				a.depuis
+			]);
+		})
+	};
+}
+
 /** Une Opération annulée sort des calculs : ses Lignes restent seulement dans `operations.csv`. */
 export function csvLignes(
-	j: Pick<GrandJournal, 'operations' | 'exercices'>,
+	j: Pick<GrandJournal, 'operations' | 'exercices' | 'biens' | 'subventions'>,
 	courant: ParametrageEtats,
 	parExercice: (e: Exercice) => ParametrageEtats = () => courant
 ): TableCsv {
@@ -139,7 +240,9 @@ export function csvLignes(
 				exercice?.libelle ?? '',
 				nomDe(j.exercices, l.exerciceRattachementId),
 				compteDans(l, op, j, parExercice)?.libelle ?? '',
-				nomsAction(p, l.actionId)[1]
+				nomsAction(p, l.actionId)[1],
+				nomDe(j.biens, l.immobilisationId ?? null),
+				nomDe(j.subventions, l.subventionId ?? null)
 			];
 		});
 	});
@@ -156,9 +259,11 @@ export function csvLignes(
 			'Exercice du mouvement',
 			'Exercice de rattachement',
 			'Compte dans le résultat de',
-			'Sous-action'
+			'Sous-action',
+			'Bien durable',
+			'Subvention d’investissement'
 		],
-		lignes
+		lignes: [...lignes, ...lignesDesBiens(j, parExercice)]
 	};
 }
 
@@ -501,6 +606,11 @@ export function lisezMoi(
 		'lignes.csv : la répartition de chaque Opération non annulée, une rangée par Ligne.',
 		'  Filtrez « Compte dans le résultat de » sur un Exercice : la somme des montants égale son résultat.',
 		'  Une somme payée d’avance compte dans l’Exercice qui suit. Vide : elle ne compte dans aucun résultat.',
+		'  Sans « N° d’Opération » : la part d’un bien durable ou de sa subvention, calculée par l’outil.',
+		'biens.csv : chaque bien durable, son coût, sa mise en service, sa durée et sa sortie.',
+		'  Le détail de son coût et ses parts de chaque année se lisent dans lignes.csv.',
+		'subventions.csv : chaque subvention d’investissement, une rangée par part affectée à un bien.',
+		'  « Accordé » et « Reste à affecter » se répètent sur chaque rangée : ne les additionnez pas.',
 		'creances-dettes.csv : chaque Créance et chaque Dette, avec l’Opération qui l’a fait naître.',
 		'  Sans « N° de l’Opération d’origine » : reprise d’avant l’outil ou saisie avant la 1.3.0, elle ne',
 		'  peut compter qu’avec son règlement, à lire dans lignes.csv.',

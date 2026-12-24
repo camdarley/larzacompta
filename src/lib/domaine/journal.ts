@@ -67,6 +67,10 @@ export type LigneJ = {
 	actionId: number | null;
 	exerciceRattachementId: number;
 	note: string | null;
+	/** Le bien durable qu'elle finance (B1). Sa Nature est alors hors du résultat. */
+	immobilisationId?: number | null;
+	/** La subvention d'investissement qu'elle fait entrer (B1). */
+	subventionId?: number | null;
 };
 
 export type PieceJ = { id: number; sha256: string; nomOriginal: string; mime: string };
@@ -212,6 +216,34 @@ export type ChequeEmisJ = {
 	annuleLe: Instant | null;
 };
 
+/** Bien durable. Son coût est la somme de ses Lignes, et sa part de chaque année se calcule (AD-26). */
+export type BienJ = {
+	id: number;
+	libelle: string;
+	/** Nul : pas encore en service, aucune part ne compte. */
+	miseEnService: DateCivile | null;
+	dureeAnnees: number;
+	/** L'Action qui porte sa part de chaque année. */
+	actionId: number | null;
+	sortie: {
+		le: DateCivile;
+		motif: 'vente' | 'rebut';
+		note: string | null;
+		venteOperationId: number | null;
+	} | null;
+};
+
+/** Part d'une subvention qui finance un bien. `depuis` : le début de l'Exercice où elle commence. */
+export type AffectationJ = {
+	id: number;
+	immobilisationId: number;
+	depuis: DateCivile;
+	montant: Centimes;
+};
+
+/** Son montant est la somme de ses Lignes. */
+export type SubventionJ = { id: number; libelle: string; affectations: AffectationJ[] };
+
 export type GrandJournal = {
 	exercices: Exercice[];
 	comptes: Compte[];
@@ -232,6 +264,8 @@ export type GrandJournal = {
 	chequesEmis: ChequeEmisJ[];
 	creancesDettes: CreanceDetteJ[];
 	relevesDemesures: RelevesDemesures;
+	biens: BienJ[];
+	subventions: SubventionJ[];
 };
 
 export function journalVide(): GrandJournal {
@@ -251,6 +285,8 @@ export function journalVide(): GrandJournal {
 		chequesRecus: [],
 		chequesEmis: [],
 		creancesDettes: [],
-		relevesDemesures: { lignes: [], constats: [] }
+		relevesDemesures: { lignes: [], constats: [] },
+		biens: [],
+		subventions: []
 	};
 }

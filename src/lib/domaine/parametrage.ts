@@ -50,13 +50,20 @@ export const CODES_SYSTEME = [
 	'ecart_caisse',
 	'ajustement',
 	'recette_especes',
-	'somme_a_rendre'
+	'somme_a_rendre',
+	'amortissement',
+	'valeur_sortie',
+	'reprise_subvention'
 ] as const;
 export type CodeSysteme = (typeof CODES_SYSTEME)[number];
 
 /** Ni désactivée, ni neutre, ni réservée à l'outil : elle compte au résultat et se choisit. */
 export const natureCourante = (n: Pick<Nature, 'actif' | 'neutre' | 'codeSysteme'>) =>
 	n.actif && !n.neutre && n.codeSysteme === null;
+
+/** Ce que suit une Nature hors du résultat. Sans rôle : une somme reçue puis rendue. */
+export const ROLES_NATURE = ['immobilisation', 'subvention_investissement', 'emprunt'] as const;
+export type RoleNature = (typeof ROLES_NATURE)[number];
 
 export type Nature = {
 	id: number;
@@ -68,6 +75,8 @@ export type Nature = {
 	/** Un numéro par sens (N1), comme pour un Compte. */
 	numeroDepense?: string | null;
 	numeroRecette?: string | null;
+	/** Sert à la saisie, jamais à un calcul : les états lisent le bien désigné par la Ligne. */
+	role?: RoleNature | null;
 };
 
 export type Action = {
@@ -79,6 +88,25 @@ export type Action = {
 	/** Sous-action : l'Action qui la contient (N2). Absent d'un paramétrage figé avant la 1.4.0. */
 	parentId?: number | null;
 };
+
+/** La Ligne doit dire quel bien ou quelle subvention : seule la saisie d'une Opération le demande. */
+export const designe = (n: Pick<Nature, 'role'>) =>
+	n.role === 'immobilisation' || n.role === 'subvention_investissement';
+
+/**
+ * Déjà utilisée, une Nature ne change pas de rôle : ses Lignes ne désigneraient aucun bien. Une somme
+ * neutre peut devenir un emprunt, et l'inverse : ses Lignes ne demandent rien de plus.
+ */
+export function controlerRole(
+	avant: Pick<Nature, 'neutre' | 'role'>,
+	apres: { neutre: boolean; role: RoleNature | null },
+	utilisee: boolean
+): Resultat<true> {
+	const [de, vers] = [avant.role ?? null, apres.role];
+	if (!utilisee || de === vers) return succes(true);
+	const libre = avant.neutre && apres.neutre && !designe(avant) && !designe(apres);
+	return libre ? succes(true) : echec('role_fige', { champ: 'role' });
+}
 
 type Rattachable = Pick<Action, 'id' | 'parentId'>;
 

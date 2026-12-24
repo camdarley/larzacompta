@@ -40,6 +40,8 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/(app)/cheques/remises/[id]': 'consulter_suivi',
 	'/(app)/cheques/remises/[id]/bordereau': 'consulter_suivi',
 	'/(app)/creances-dettes': 'consulter_suivi',
+	'/(app)/immobilisations': 'consulter_suivi',
+	'/(app)/immobilisations/[id]': 'consulter_suivi',
 	'/(app)/factures': 'saisir',
 	'/(app)/factures/nouvelle': 'saisir',
 	'/(app)/factures/apercu': 'saisir',
@@ -124,6 +126,10 @@ export const ROUTES: Readonly<Record<string, RegleRoute>> = {
 	'/api/natures/[id]/retirer': 'parametrer',
 	'/api/actions': 'parametrer',
 	'/api/actions/[id]/retirer': 'parametrer',
+	'/api/biens': 'saisir',
+	'/api/biens/[id]/retirer': 'saisir',
+	'/api/subventions': 'saisir',
+	'/api/subventions/[id]/retirer': 'saisir',
 	'/api/palette': 'consulter',
 	'/api/reconnexion': 'publique'
 };

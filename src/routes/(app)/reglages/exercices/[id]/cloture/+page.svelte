@@ -3,11 +3,13 @@
 	import {
 		CircleCheck,
 		FileExclamationPoint,
+		HandCoins,
 		Handshake,
 		Landmark,
 		Paperclip,
 		ReceiptText,
-		TriangleAlert
+		TriangleAlert,
+		Warehouse
 	} from '@lucide/svelte';
 	import { formaterHorodatage } from '#lib/domaine/dates.ts';
 	import { centimes, formaterMontant, sommeCentimes } from '#lib/domaine/montant.ts';
@@ -122,6 +124,26 @@
 					/>
 				</li>
 			{/if}
+			{#if data.biens.sansService > 0}
+				<li>
+					<TuileAFaire
+						libelle="Biens durables sans mise en service"
+						compteur={data.biens.sansService}
+						icone={Warehouse}
+						href="/immobilisations{q}"
+					/>
+				</li>
+			{/if}
+			{#if data.biens.subventions > 0}
+				<li>
+					<TuileAFaire
+						libelle="Subventions d’investissement à affecter"
+						compteur={data.biens.subventions}
+						icone={HandCoins}
+						href="/immobilisations{q}"
+					/>
+				</li>
+			{/if}
 			<li>
 				<TuileAFaire
 					libelle="Chèques reçus à remettre"
@@ -131,6 +153,12 @@
 				/>
 			</li>
 		</ul>
+		{#if data.biens.sansService > 0}
+			<p class="t-caption t-muted">
+				Un bien qui sert déjà doit avoir sa mise en service avant la clôture : {e.libelle} ne pourra plus
+				compter sa part ensuite.
+			</p>
+		{/if}
 		{#each data.ecarts as c (c.compte.id)}
 			<p class="t-label ecart">{c.compte.libelle} : {c.phraseEcart}</p>
 		{/each}

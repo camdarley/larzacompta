@@ -11,12 +11,23 @@
 		operation: OperationJ;
 		comptes: Noms;
 		natures: Noms;
+		biens: Noms;
+		subventions: Noms;
 		actions: Noms;
 		exercices: Noms;
 		exerciceCourantId: number | null;
 	};
 
-	let { operation: op, comptes, natures, actions, exercices, exerciceCourantId }: Props = $props();
+	let {
+		operation: op,
+		comptes,
+		natures,
+		biens,
+		subventions,
+		actions,
+		exercices,
+		exerciceCourantId
+	}: Props = $props();
 
 	const nom = (liste: Noms, id: number | null) => liste.find((x) => x.id === id)?.libelle ?? '';
 	const montant = $derived(montantOperation(op));
@@ -81,6 +92,12 @@
 							{nom(actions, l.actionId) ||
 								'Sans Action'}{#if colonneDe(l) === 'depense' && l.montant > 0}, réduit la dépense{/if}
 						</p>
+						{#if l.immobilisationId}
+							<p class="t-caption t-muted">Bien durable : {nom(biens, l.immobilisationId)}</p>
+						{/if}
+						{#if l.subventionId}
+							<p class="t-caption t-muted">Subvention : {nom(subventions, l.subventionId)}</p>
+						{/if}
 						{#if l.exerciceRattachementId !== exerciceCourantId}
 							<Pastille etat="rattachee" texte="Sur {nom(exercices, l.exerciceRattachementId)}" />
 						{/if}

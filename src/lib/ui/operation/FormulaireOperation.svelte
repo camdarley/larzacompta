@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formaterDateCourte } from '#lib/domaine/dates.ts';
 	import { goto, refreshAll } from '$app/navigation';
 	import { ChevronDown, Ellipsis } from '@lucide/svelte';
 	import { untrack } from 'svelte';
@@ -40,6 +41,7 @@
 	import QuestionPhase from './QuestionPhase.svelte';
 	import ResteARepartir from './ResteARepartir.svelte';
 	import { nouvelleCle, PAS_ENCORE_REGLE, Saisie, type Choix } from './saisie.svelte.ts';
+	import type { NouveauBien } from './BienLigne.svelte';
 	import Ventilation from './Ventilation.svelte';
 	import VueOperation from './VueOperation.svelte';
 
@@ -273,6 +275,10 @@
 		),
 		...naturesCreees
 	]);
+	/** Rien n'y désigne un bien : une facture de matériel se saisit en Dépense. */
+	const naturesCompensee = $derived(
+		natures.filter((n) => !naturesDeBien.has(n.id) && !naturesDeSubvention.has(n.id))
+	);
 	const actions = $derived([
 		...optionsActions(contexte.actions, [
 			...idsActions,
@@ -365,6 +371,89 @@
 		}
 		traiterEchec(r, () => Promise.resolve());
 		return null;
+	}
+
+	const naturesDeBien = $derived(
+		new Set(contexte.natures.flatMap((n) => (n.role === 'immobilisation' ? [n.id] : [])))
+	);
+	const naturesDeSubvention = $derived(
+		new Set(contexte.natures.flatMap((n) => (n.role === 'subvention_investissement' ? [n.id] : [])))
+	);
+	let subventionsCreees = $state<OptionRecherche[]>([]);
+	const optionsSubventions = $derived([
+		...contexte.subventions.map((s) => ({ id: s.id, libelle: s.libelle })),
+		...subventionsCreees.filter((s) => !contexte.subventions.some((x) => x.id === s.id))
+	]);
+
+	async function creerSubvention(texte: string): Promise<number | null> {
+		const r = await envoyer<{ id: number; libelle: string }>('/api/subventions', {
+			libelle: texte
+		});
+		if (r.type !== 'ok') {
+			traiterEchec(r, () => Promise.resolve());
+			return null;
+		}
+		const { id, libelle } = r.valeur;
+		subventionsCreees.push({ id, libelle });
+		afficherToast(`La subvention ${libelle} est créée.`, {
+			libelle: 'Annuler',
+			faire: async () => {
+				const retrait = await envoyer(`/api/subventions/${id}/retirer`);
+				if (retrait.type !== 'ok') {
+					afficherToast(
+						retrait.type === 'refus' ? messageErreur(retrait.erreur) : message('erreur_serveur')
+					);
+					return;
+				}
+				subventionsCreees = subventionsCreees.filter((x) => x.id !== id);
+				for (const l of saisie.lignes) if (l.subventionId === id) l.subventionId = null;
+			}
+		});
+		return id;
+	}
+
+	let biensCrees = $state<OptionRecherche[]>([]);
+	const optionsBiens = $derived([
+		// Un remboursement ou une facture oubliée arrive parfois après la sortie.
+		...contexte.biens.map((b) => ({
+			id: b.id,
+			libelle: b.libelle,
+			...(b.sortie === null ? {} : { detail: `sorti le ${formaterDateCourte(b.sortie.le)}` })
+		})),
+		...biensCrees.filter((b) => !contexte.biens.some((x) => x.id === b.id))
+	]);
+
+	async function creerBien(b: NouveauBien): Promise<number | Record<string, string>> {
+		const r = await envoyer<{ id: number; libelle: string }>('/api/biens', b);
+		if (r.type === 'ok') {
+			const { id, libelle } = r.valeur;
+			biensCrees.push({ id, libelle });
+			afficherToast(`Le bien ${libelle} est créé.`, {
+				libelle: 'Annuler',
+				faire: async () => {
+					const retrait = await envoyer(`/api/biens/${id}/retirer`);
+					if (retrait.type !== 'ok') {
+						afficherToast(
+							retrait.type === 'refus' ? messageErreur(retrait.erreur) : message('erreur_serveur')
+						);
+						return;
+					}
+					biensCrees = biensCrees.filter((x) => x.id !== id);
+					for (const l of saisie.lignes) if (l.bienId === id) l.bienId = null;
+				}
+			});
+			return id;
+		}
+		if (r.type === 'refus') {
+			const champs = (r.erreur.details?.champs ?? {}) as Record<string, CodeMessage>;
+			if (Object.keys(champs).length > 0) {
+				return Object.fromEntries(Object.entries(champs).map(([k, c]) => [k, message(c)]));
+			}
+			const champ = r.erreur.details?.champ;
+			return { [champ === 'dureeAnnees' ? champ : 'libelle']: messageErreur(r.erreur) };
+		}
+		traiterEchec(r, () => Promise.resolve());
+		return {};
 	}
 
 	const natureVolee = {
@@ -539,7 +628,10 @@
 				natureId: l.natureId,
 				actionId: l.actionId,
 				exerciceRattachementId: l.rattachementId,
-				note: l.note || null
+				note: l.note || null,
+				immobilisationId: l.natureId !== null && naturesDeBien.has(l.natureId) ? l.bienId : null,
+				subventionId:
+					l.natureId !== null && naturesDeSubvention.has(l.natureId) ? l.subventionId : null
 			};
 		});
 		if (!m.ok || Object.keys(erreurs).length > 0) return null;
@@ -708,6 +800,8 @@
 		if (l && plusGrande) {
 			l.natureId = plusGrande.natureId;
 			l.actionId = plusGrande.actionId;
+			l.bienId = plusGrande.immobilisationId ?? null;
+			l.subventionId = plusGrande.subventionId ?? null;
 			l.reduction = true;
 			l.suggestion = null;
 		}
@@ -985,6 +1079,8 @@
 				operation={detail.operation}
 				comptes={contexte.comptes}
 				natures={contexte.natures}
+				biens={contexte.biens}
+				subventions={contexte.subventions}
 				actions={contexte.actions}
 				exercices={contexte.exercices}
 				exerciceCourantId={exerciceDeDate(contexte.exercices, detail.operation.date)?.id ?? null}
@@ -1145,7 +1241,7 @@
 						<SelecteurRecherche
 							etiquette="Nature de la facture"
 							id="op-nature-facture"
-							options={natures}
+							options={naturesCompensee}
 							bind:valeur={saisie.natureFactureId}
 							recents={contexte.recents.natures}
 							erreur={erreurs['ligneFacture.natureId']}
@@ -1161,7 +1257,7 @@
 						<SelecteurRecherche
 							etiquette="Nature des ventes"
 							id="op-nature-ventes"
-							options={natures}
+							options={naturesCompensee}
 							bind:valeur={saisie.natureVentesId}
 							recents={contexte.recents.natures}
 							erreur={erreurs['ligneVentes.natureId']}
@@ -1316,6 +1412,12 @@
 							{erreurs}
 							ligneDeRecette={recetteSens}
 							etiquettes={repartitionSumup ? ['Brut', 'Frais'] : []}
+							biens={{ options: optionsBiens, natures: naturesDeBien, creer: creerBien }}
+							subventions={{
+								options: optionsSubventions,
+								natures: naturesDeSubvention,
+								creer: creerSubvention
+							}}
 							creerNature={(t) => creerVolee('/api/natures', t, naturesCreees, natureVolee)}
 							creerAction={(t) => creerVolee('/api/actions', t, actionsCreees, actionVolee)}
 						/>

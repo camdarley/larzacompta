@@ -3,6 +3,7 @@ import {
 	entreesMobile,
 	entreesPalette,
 	fonctionLivree,
+	fonctionsSuivies,
 	navigation,
 	rolesLivres,
 	type Fonction
@@ -27,7 +28,11 @@ describe('#lib/fonctions', () => {
 
 	it('ouvre Pièces et Créances au·à la lecteur·rice, et la Photo à qui saisit', () => {
 		const suivi = navigation('lecteur').groupes.find((g) => g.titre === 'Suivi');
-		expect(suivi?.entrees.map((e) => e.libelle)).toEqual(['Créances et Dettes', 'Pièces']);
+		expect(suivi?.entrees.map((e) => e.libelle)).toEqual([
+			'Créances et Dettes',
+			'Pièces',
+			'Immobilisations'
+		]);
 		expect(entreesMobile('tresorier').map((e) => e.libelle)).toContain('Photo');
 		expect(entreesMobile('lecteur').map((e) => e.libelle)).toContain('Pièces');
 		expect(entreesMobile('lecteur').map((e) => e.libelle)).not.toContain('Photo');
@@ -44,6 +49,7 @@ describe('#lib/fonctions', () => {
 			'creances_dettes',
 			'pieces',
 			'factures',
+			'immobilisations',
 			'actions',
 			'etats',
 			'budget',
@@ -54,6 +60,14 @@ describe('#lib/fonctions', () => {
 		const presentes = entreesPalette('tresorier').map((e) => e.fonction);
 		expect(toutes.filter((f) => !fonctionLivree(f))).toEqual([]);
 		expect([...presentes].sort()).toEqual([...toutes].sort());
+	});
+
+	it('Immobilisations n’apparaît que si l’association suit des biens', () => {
+		const libelles = (avec: boolean) =>
+			entreesPalette('tresorier', fonctionsSuivies(avec)).map((e) => e.libelle);
+		expect(libelles(true)).toContain('Immobilisations');
+		expect(libelles(false)).not.toContain('Immobilisations');
+		expect(libelles(true)).toHaveLength(libelles(false).length + 1);
 	});
 
 	it('ouvre Banque en lecture, et garde le Pointage à qui saisit', () => {

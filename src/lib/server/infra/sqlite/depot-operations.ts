@@ -24,7 +24,12 @@ import type {
 import { journalVide } from '#lib/domaine/journal.ts';
 import { centimes, MONTANT_MAX } from '#lib/domaine/montant.ts';
 import type { BrouillonValide } from '#lib/domaine/operations/validation.ts';
-import type { DepotExercices, DepotOperations, DepotParametrage } from '../../application/ports.ts';
+import type {
+	DepotBiens,
+	DepotExercices,
+	DepotOperations,
+	DepotParametrage
+} from '../../application/ports.ts';
 import type { Base } from './connexion.ts';
 
 type OperationBrute = {
@@ -62,6 +67,8 @@ type LigneBrute = {
 	action_id: number | null;
 	exercice_rattachement_id: number;
 	note: string | null;
+	immobilisation_id: number | null;
+	subvention_id: number | null;
 };
 type PieceBrute = {
 	operation_id: number;
@@ -173,7 +180,9 @@ const versLigne = (l: LigneBrute): LigneJ => ({
 	natureId: l.nature_id,
 	actionId: l.action_id,
 	exerciceRattachementId: l.exercice_rattachement_id,
-	note: l.note
+	note: l.note,
+	immobilisationId: l.immobilisation_id,
+	subventionId: l.subvention_id
 });
 
 const versPiece = (p: PieceBrute): PieceJ => ({
@@ -223,7 +232,8 @@ function grouper<T, K>(valeurs: readonly T[], cle: (v: T) => K): Map<K, T[]> {
 export function creerDepotOperations(
 	base: Base,
 	parametrage: DepotParametrage,
-	exercices: DepotExercices
+	exercices: DepotExercices,
+	biens: Pick<DepotBiens, 'biens' | 'subventions'>
 ): DepotOperations {
 	const r = {
 		operations: base.prepare('SELECT * FROM operation ORDER BY date, id'),
@@ -308,8 +318,9 @@ export function creerDepotOperations(
 		supprimerCote: base.prepare('DELETE FROM cote WHERE id = ?'),
 		creerLigne: base.prepare(`
 			INSERT INTO ligne
-				(operation_id, ordre, montant_centimes, est_reduction, nature_id, action_id, exercice_rattachement_id, note)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				(operation_id, ordre, montant_centimes, est_reduction, nature_id, action_id,
+				 exercice_rattachement_id, note, immobilisation_id, subvention_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`),
 		supprimerLignes: base.prepare('DELETE FROM ligne WHERE operation_id = ?'),
 
@@ -344,7 +355,9 @@ export function creerDepotOperations(
 				l.natureId,
 				l.actionId,
 				l.exerciceRattachementId,
-				l.note
+				l.note,
+				l.immobilisationId ?? null,
+				l.subventionId ?? null
 			);
 		});
 	}
@@ -515,7 +528,9 @@ export function creerDepotOperations(
 					.map(versChequeRecu)
 					.filter((c) => !sorties.has(c.operationId)),
 				chequesEmis: (r.chequesEmis.all() as ChequeEmisBrut[]).map(versChequeEmis),
-				creancesDettes: chargerCreances()
+				creancesDettes: chargerCreances(),
+				biens: biens.biens(),
+				subventions: biens.subventions()
 			};
 		},
 

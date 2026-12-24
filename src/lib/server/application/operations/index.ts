@@ -79,6 +79,8 @@ import {
 } from '#lib/domaine/creances/abandon.ts';
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Depots } from '../ports.ts';
+import { biensTouches, controlerCouts } from '#lib/domaine/biens/index.ts';
+import { controlerFinancement, subventionsTouchees } from '#lib/domaine/biens/subventions.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import {
@@ -107,7 +109,7 @@ import {
 } from '#lib/domaine/recherche/index.ts';
 import { sansNumero } from '#lib/domaine/numeros.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
-import { porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
+import { naturesSansPiece, porteUneDepense, vuesPieces } from '#lib/domaine/pieces/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { inscrireChequeEmis, retirerChequeEmis, suivreChequeEmis } from '../cheques/registre.ts';
 import { rattacherPieces } from '../pieces/index.ts';
@@ -183,9 +185,28 @@ function referencesSaisie(o: Pick<Outils, 'depots'>): ReferencesSaisie {
 		ancres: p.ancres(),
 		comptes: p.comptes(),
 		natures: p.natures(),
-		actions: p.actions()
+		actions: p.actions(),
+		biens: o.depots.biens.biens(),
+		subventions: o.depots.biens.subventions()
 	};
 }
+
+/** B2 à B4 : coût et subvention se lisent sur toutes leurs Lignes, une fois celle-ci écrite. */
+const controlerBiens = (
+	o: Pick<Outils, 'depots'>,
+	avant: GrandJournal,
+	lignes: BrouillonValide['lignes']
+): Resultat<true> => {
+	const ids = biensTouches(lignes);
+	const subventions = subventionsTouchees(lignes);
+	if (ids.length === 0 && subventions.length === 0) return succes(true);
+	const apres = o.depots.operations.journal();
+	const r = controlerCouts(avant, apres, ids);
+	if (r.ok) return controlerFinancement(apres, ids, subventions);
+	if (r.erreur.code !== 'bien_fige') return r;
+	const rang = lignes.findIndex((l) => l.immobilisationId === r.erreur.details?.bienId);
+	return echec('bien_fige', { champ: `lignes.${rang}.bien` });
+};
 
 const coteIdsPointes = (o: Pick<Outils, 'depots'>, op: OperationJ) =>
 	cotesPointes({ pointages: o.depots.operations.journal().pointages }, op);
@@ -239,9 +260,10 @@ export function ecrireOperation(
 		return echec('montant_invalide', { champ: 'montant' });
 	}
 	const acces = o.ctx.acces as NonNullable<Ctx['acces']>;
+	const avant = o.depots.operations.journal();
 	const id = o.depots.operations.creer({
 		...decision.valeur,
-		cotes: rattacherCotes(o.depots.operations.journal(), decision.valeur, options.phases),
+		cotes: rattacherCotes(avant, decision.valeur, options.phases),
 		creeLe: o.ctx.maintenant,
 		creePar: acces.id
 	});
@@ -252,6 +274,8 @@ export function ecrireOperation(
 		resume: `a enregistré ${options.nom ?? nomDeForme(brouillon, sommes)} « ${brouillon.libelle} » de ${formaterMontant(montantDeForme(brouillon))}.`,
 		apres: { ...decision.valeur, cle: options.cle }
 	});
+	const biens = controlerBiens(o, avant, decision.valeur.lignes);
+	if (!biens.ok) return biens;
 	if (naissance !== null) {
 		const nee = faireNaitre(o, id, decision.valeur, naissance);
 		if (!nee.ok) return nee;
@@ -311,7 +335,9 @@ export function brouillonDe(op: OperationJ): BrouillonValide {
 			natureId: l.natureId,
 			actionId: l.actionId,
 			exerciceRattachementId: l.exerciceRattachementId,
-			note: l.note
+			note: l.note,
+			immobilisationId: l.immobilisationId ?? null,
+			subventionId: l.subventionId ?? null
 		}))
 	};
 }
@@ -540,6 +566,8 @@ export function ecrireModification(
 	if (!depot.modifier(e.id, e.version, apres)) {
 		return echec('modification_concurrente');
 	}
+	const biens = controlerBiens(o, j, [...validation.valeur.lignes, ...avant.lignes]);
+	if (!biens.ok) return biens;
 	o.noter({
 		evenement: 'operation.modifiee',
 		entiteType: 'operation',
@@ -581,6 +609,8 @@ export function annulerOperation(
 	const somme = annulerSomme(o, id);
 	if (!somme.ok) return somme;
 	depot.annuler(id, o.ctx.maintenant, (o.ctx.acces as NonNullable<Ctx['acces']>).id);
+	const biens = controlerBiens(o, j, op.lignes);
+	if (!biens.ok) return biens;
 	o.noter({
 		evenement: 'operation.annulee',
 		entiteType: 'operation',
@@ -932,6 +962,8 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					natures: sansNumero(n.natures),
 					comptes: sansNumero(comptesTenus(n.comptes)),
 					groupes: depots.parametrage.groupes(),
+					biens: depots.biens.biens(),
+					subventions: depots.biens.subventions(),
 					sessions: sessionsDeSaisie(depots.operations.journal()),
 					exercices: depots.exercices.lister(),
 					recents: recents(depots.operations.journal()),
@@ -992,10 +1024,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 							libelle
 						})),
 					pieces,
-					estDepense: porteUneDepense(
-						operation,
-						new Set(natures.filter((n) => n.neutre).map((n) => n.id))
-					),
+					estDepense: porteUneDepense(operation, naturesSansPiece(natures)),
 					soldes: sommesSoldees(operation, j),
 					aRendre: estARendre(operation, sommesLiees(operation.id, j.creancesDettes).naissance),
 					sommeNee: j.creancesDettes.find((c) => c.operationId === operation.id)?.id ?? null,

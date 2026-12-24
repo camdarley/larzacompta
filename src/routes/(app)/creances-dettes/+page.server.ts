@@ -25,6 +25,7 @@ export async function load({ locals, parent }) {
 	const option = (n: (typeof natures)[number]) => ({ valeur: String(n.id), libelle: n.libelle });
 	return {
 		suivi: exiger(app.creances.suivi(ctx, exercice)),
+		emprunts: exiger(app.creances.emprunts(ctx, exercice)),
 		reprise: saisir ? reprise(exiger(app.exercices.lister(ctx))) : null,
 		// Saisir exige le droit : un·e lecteur·rice n'a pas besoin de cette liste.
 		actions: saisir

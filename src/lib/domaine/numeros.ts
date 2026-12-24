@@ -59,6 +59,7 @@ const TIERS = '467';
  * biens et emprunts ont leurs propres comptes, et un don versé n'est pas un don reçu.
  */
 const PROPOSITIONS: readonly [RegExp, Numeros][] = [
+	[/\binterets? (d |de l |des )?emprunts?\b/, { depense: '661', recette: null }],
 	[
 		/\b(investissement|emprunts?|reverse\w*|dons? (aux?|a)|subventions? (versee?s?|aux?))\b/,
 		{ depense: null, recette: null }
@@ -83,9 +84,23 @@ const PROPOSITIONS: readonly [RegExp, Numeros][] = [
 	[/\binterets?\b/, { depense: null, recette: '768' }]
 ];
 
-export function proposerNumeros(n: Pick<Nature, 'libelle' | 'neutre'>): Numeros {
-	if (n.neutre) return { depense: TIERS, recette: TIERS };
+const memeCompte = (numero: string): Numeros => ({ depense: numero, recette: numero });
+
+/** Un four, une sono : matériel, à défaut d'un nom plus précis. */
+const BIENS: readonly [RegExp, string][] = [
+	[/\b(travaux|agencements?|amenagements?|installations?)\b/, '2181'],
+	[/\b(informatiques?|ordinateurs?|imprimantes?|bureautique)\b/, '2183'],
+	[/\b(mobiliers?|meubles?)\b/, '2184']
+];
+
+export function proposerNumeros(n: Pick<Nature, 'libelle' | 'neutre' | 'role'>): Numeros {
 	const libelle = sansAccent(n.libelle);
+	if (n.role === 'immobilisation') {
+		return memeCompte(BIENS.find(([motif]) => motif.test(libelle))?.[1] ?? '2154');
+	}
+	if (n.role === 'subvention_investissement') return memeCompte('131');
+	if (n.role === 'emprunt') return memeCompte('164');
+	if (n.neutre) return memeCompte(TIERS);
 	const trouve = PROPOSITIONS.find(([motif]) => motif.test(libelle));
 	return trouve?.[1] ?? { depense: null, recette: null };
 }
@@ -110,7 +125,14 @@ export type NumeroPropose =
 export function numerosProposes(
 	natures: readonly Pick<
 		Nature,
-		'id' | 'libelle' | 'neutre' | 'codeSysteme' | 'actif' | 'numeroDepense' | 'numeroRecette'
+		| 'id'
+		| 'libelle'
+		| 'neutre'
+		| 'role'
+		| 'codeSysteme'
+		| 'actif'
+		| 'numeroDepense'
+		| 'numeroRecette'
 	>[],
 	comptes: readonly Pick<Compte, 'id' | 'libelle' | 'type' | 'actif' | 'numero'>[]
 ): NumeroPropose[] {

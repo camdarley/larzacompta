@@ -51,6 +51,31 @@ export const NATURES_SYSTEME: readonly NatureSysteme[] = [
 	{ code: 'somme_a_rendre', libelle: 'Somme à rendre', neutre: true, ...numeros('467') }
 ];
 
+/** Lignes calculées des biens durables : créées avec le premier bien, inutiles sans lui. */
+export const NATURES_BIENS: readonly NatureSysteme[] = [
+	{
+		code: 'amortissement',
+		libelle: 'Amortissement',
+		neutre: false,
+		numeroDepense: '6811',
+		numeroRecette: null
+	},
+	{
+		code: 'valeur_sortie',
+		libelle: 'Valeur restante d’un bien sorti',
+		neutre: false,
+		numeroDepense: '652',
+		numeroRecette: null
+	},
+	{
+		code: 'reprise_subvention',
+		libelle: 'Part de subvention d’investissement',
+		neutre: false,
+		numeroDepense: null,
+		numeroRecette: '747'
+	}
+];
+
 export type NatureType = { libelle: string; groupe: GroupeType };
 
 export const NATURES_TYPE: readonly NatureType[] = [

@@ -40,7 +40,7 @@ export type EtatTresorerie = {
 
 type JournalTresorerie = Pick<
 	GrandJournal,
-	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes'
+	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes' | 'biens' | 'subventions'
 >;
 
 /** Un Compte ancré plus tard n'existait pas encore. Un Compte désactivé à zéro ne dit plus rien. */

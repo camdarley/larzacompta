@@ -1,7 +1,13 @@
 import { error } from '@sveltejs/kit';
 import { peut } from '#lib/domaine/droits.ts';
 import { exerciceSelectionne } from '#lib/domaine/exercices.ts';
-import { entreesMobile, entreesPalette, fonctionLivree, navigation } from '#lib/fonctions.ts';
+import {
+	entreesMobile,
+	entreesPalette,
+	fonctionLivree,
+	fonctionsSuivies,
+	navigation
+} from '#lib/fonctions.ts';
 import { message } from '#lib/messages.ts';
 import { application } from '#lib/server/composition.ts';
 import { accesRequis, exiger } from '#lib/server/http.ts';
@@ -57,6 +63,9 @@ export function load({ locals, url }) {
 
 	const exercice = exerciceSelectionne(exercices, url.searchParams.get('exercice'));
 
+	const biens = peut(acces.role, 'consulter_suivi') && exiger(app.biens.suivis(ctx));
+	const suivies = fonctionsSuivies(biens);
+
 	return {
 		acces: {
 			nomAffiche: acces.nomAffiche,
@@ -78,9 +87,9 @@ export function load({ locals, url }) {
 		raccourcis: acces.preferences.raccourcis,
 		panneau,
 		theme: acces.preferences.theme,
-		nav: navigation(acces.role),
+		nav: navigation(acces.role, suivies),
 		entreesMobile: entreesMobile(acces.role),
-		entreesPalette: entreesPalette(acces.role),
+		entreesPalette: entreesPalette(acces.role, suivies),
 		exercices: [...exercices].sort((a, b) => b.anneeDebut - a.anneeDebut),
 		exercice
 	};

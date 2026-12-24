@@ -203,6 +203,43 @@ const MESSAGES = {
 	saisie_invalide: 'Vérifiez les champs signalés.',
 	solde_depart_requis: 'Indiquez ce solde, même s’il vaut 0.',
 	champ_requis: 'Ce champ est à remplir.',
+	bien_requis: 'Choisissez le bien que cette dépense finance, ou créez-le.',
+	bien_invalide: 'Écrivez une durée de 1 à 50 ans, en années entières.',
+	bien_fige:
+		'Ce bien compte déjà dans un Exercice clôturé. Pour une dépense de plus, créez un autre bien.',
+	bien_deja_compte:
+		'{exercice} est clôturé et compte déjà une part de ce bien : sa mise en service, sa durée et son Action ne changent plus. Son nom, si.',
+	mise_en_service_close:
+		'Cette date tombe dans {exercice}, qui est clôturé. Choisissez une date dans un Exercice ouvert.',
+	mise_en_service_lointaine:
+		'Cette date est trop lointaine. Laissez-la vide si le bien ne sert pas encore.',
+	mise_en_service_anterieure:
+		'« {bien} » serait mis en service avant son premier achat, daté du {date}. Corrigez l’une des deux dates.',
+	cout_negatif:
+		'Les remboursements de « {bien} » dépasseraient ses achats. Vérifiez le montant ou le bien choisi.',
+	bien_sorti: '« {bien} » est sorti le {date} : il n’accepte plus de dépense après cette date.',
+	sortie_close: '{exercice} est clôturé et compte cette sortie : elle ne change plus.',
+	sortie_exercice_clos:
+		'Cette date tombe dans {exercice}, qui est clôturé. Choisissez une date dans un Exercice ouvert.',
+	sortie_future: 'Un bien sort le jour venu : choisissez une date passée ou celle d’aujourd’hui.',
+	sortie_hors_exercice: 'Aucun Exercice ne contient cette date.',
+	sortie_avant_service: 'Ce bien est en service depuis le {date} : il ne peut pas sortir avant.',
+	mise_en_service_apres_sortie: 'Ce bien est sorti le {date} : il a servi avant.',
+	sortie_avant_achat: 'Une facture de ce bien date du {date} : il ne peut pas sortir avant.',
+	sortie_sans_achat: 'Aucune facture ne finance ce bien. Supprimez-le plutôt.',
+	vente_deja_choisie: 'Cette recette donne déjà le prix de « {bien} ». Une recette par bien vendu.',
+	vente_invalide: 'Choisissez la recette de cette vente dans la liste.',
+	affectation_subvention: 'Il reste {montant} à affecter sur « {subvention} ».',
+	affectation_cout: 'Il reste {montant} à financer sur « {bien} ».',
+	affectation_comptee: '{exercice} est clôturé et compte déjà cette part : elle ne se retire plus.',
+	subvention_affectee:
+		'« {subvention} » finance déjà des biens pour {montant}. Retirez d’abord sa part, sur la fiche du bien.',
+	subvention_negative:
+		'Les remboursements de « {subvention} » dépasseraient ce qui a été accordé. Vérifiez le montant ou la subvention choisie.',
+	bien_finance:
+		'« {bien} » coûterait moins que les {montant} de subventions qui le financent. Retirez d’abord une part, sur sa fiche.',
+	subvention_requise: 'Choisissez la subvention reçue, ou créez-la.',
+	role_fige: 'Cette Nature a déjà servi. Pour suivre autre chose, créez une nouvelle Nature.',
 	montant_invalide: 'Ce montant n’est pas lisible. Écrivez par exemple 1 000,50 ou 220+180.',
 	quantite_invalide: 'Écrivez une quantité entière, par exemple 12.',
 	date_invalide: 'Cette date n’est pas lisible. Écrivez-la sous la forme 12/03/2026.',

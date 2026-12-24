@@ -23,7 +23,8 @@ import {
 } from '#lib/domaine/etats/controle.ts';
 import { etatTresorerie } from '#lib/domaine/etats/tresorerie.ts';
 import { dettesSansPiece } from '#lib/domaine/creances/index.ts';
-import { piecesManquantes } from '#lib/domaine/pieces/index.ts';
+import { biensARegarder } from '#lib/domaine/biens/vues.ts';
+import { naturesSansPiece, piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { parametrageCourant, parametrageDe } from '../etats/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import { AVANT_TOUT, reajusterEcartOuverture } from '../caisses/ecart.ts';
@@ -262,12 +263,7 @@ export function creerExercices(socle: Socle, executer: Executer, lire: Lire) {
 				const j = socle.depots.operations.journal();
 				const e = j.exercices.find((x) => x.id === id && x.statut !== 'repere');
 				if (e === undefined) return null;
-				const neutres = new Set(
-					socle.depots.parametrage
-						.natures()
-						.filter((n) => n.neutre)
-						.map((n) => n.id)
-				);
+				const neutres = naturesSansPiece(socle.depots.parametrage.natures());
 				const suivant = j.exercices.find((x) => x.anneeDebut === e.anneeDebut + 1) ?? null;
 				const figes = parametrageDe(socle.depots, e).comptes;
 				const cartes = cartesComptes(j, e, ctx.aujourdhui, figes);
@@ -286,6 +282,7 @@ export function creerExercices(socle: Socle, executer: Executer, lire: Lire) {
 					// Clôturé, il ne les laisserait plus compléter.
 					aCompleter: sommesACompleter(j, e),
 					cheques: chequesARemettre(j, e),
+					biens: biensARegarder(j, e),
 					refus: decision.ok ? null : decision.erreur,
 					cloture: cloture && {
 						le: cloture.clotureLe,

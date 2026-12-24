@@ -22,7 +22,8 @@ function exiger<T>(r: { ok: true; valeur: T } | { ok: false; erreur: { code: str
 	return r.valeur;
 }
 
-export async function preparerInstanceV1(d: string) {
+/** `biens` ajoute un bien durable, à régler : aucun solde ne bouge. */
+export async function preparerInstanceV1(d: string, avec: { biens?: boolean } = {}) {
 	const j = chargerDansDossier(d);
 	const base = ouvrirBase(join(d, 'base.sqlite'));
 	const app = composer({ base, fichiers: creerFichiers(join(d, 'fichiers')) });
@@ -100,10 +101,56 @@ export async function preparerInstanceV1(d: string) {
 	exiger(await app.factures.creerAvoir(ctx, annulee));
 	const brouillon = exiger(app.factures.creer(ctx, { ...saisie, tiersNom: 'Mairie fictive' })).id;
 
+	let bien: number | null = null;
+	if (avec.biens) {
+		const natureId = exiger(
+			app.parametrage.creerNature(ctx, {
+				libelle: 'Équipement',
+				groupeId: depots.parametrage.groupes()[0]!.id,
+				neutre: true,
+				role: 'immobilisation'
+			})
+		);
+		bien = exiger(
+			app.biens.creer(ctx, {
+				libelle: 'Friteuse',
+				miseEnService: ctx.aujourdhui,
+				dureeAnnees: 5,
+				actionId: j.kermesse
+			})
+		).id;
+		exiger(
+			app.operations.creer(ctx, {
+				forme: 'standard',
+				intention: 'depense',
+				libelle: 'Friteuse fictive',
+				reference: null,
+				modePaiement: null,
+				note: null,
+				tiers: 'Matériel Fictif',
+				compteId: null,
+				date: ctx.aujourdhui,
+				montant: c(3000_00),
+				lignes: [
+					{
+						montant: c(3000_00),
+						contraire: false,
+						reduction: false,
+						natureId,
+						actionId: null,
+						exerciceRattachementId: null,
+						note: null,
+						immobilisationId: bien
+					}
+				]
+			} as never)
+		);
+	}
+
 	const remise = depots.operations.journal().remises[0]!.id;
 	const fin = exercice.fin;
 	base.close();
-	return { ...j, session, remise, validee, annulee, brouillon, exerciceId: exercice.id, fin };
+	return { ...j, bien, session, remise, validee, annulee, brouillon, exerciceId: exercice.id, fin };
 }
 
 export type InstanceV1 = Awaited<ReturnType<typeof preparerInstanceV1>>;
@@ -131,6 +178,12 @@ export const ecransLecteur = (v: InstanceV1): EcranV1[] => [
 	lecteur('lecture-pieces', '/pieces'),
 	lecteur('lecture-pieces-toutes', '/pieces/toutes'),
 	lecteur('lecture-piece', '/pieces/toutes?piece=1'),
+	...(v.bien === null
+		? []
+		: [
+				lecteur('lecture-immobilisations', '/immobilisations'),
+				lecteur('lecture-bien', `/immobilisations/${v.bien}`)
+			]),
 	lecteur('lecture-actions', '/actions'),
 	lecteur('lecture-action', `/actions/${v.kermesse}`),
 	lecteur('lecture-etats', '/etats'),
@@ -172,6 +225,13 @@ export const ecransV1 = (v: InstanceV1): EcranV1[] => [
 	tresorier('facture-brouillon', `/factures/${v.brouillon}`),
 	tresorier('facture-validee', `/factures/${v.validee}`),
 	tresorier('facture-avoir', `/factures/${v.validee}/avoir`),
+	...(v.bien === null
+		? []
+		: [
+				tresorier('immobilisations', '/immobilisations'),
+				tresorier('bien', `/immobilisations/${v.bien}`),
+				tresorier('bien-modifier', `/immobilisations/${v.bien}?modifier=1`)
+			]),
 	tresorier('actions', '/actions'),
 	tresorier('action', `/actions/${v.kermesse}`),
 	tresorier('etats', '/etats'),

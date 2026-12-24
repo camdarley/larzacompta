@@ -23,6 +23,58 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'biens-durables',
+		titre: 'Acheter un bien durable',
+		paragraphes: [
+			'Un four, une sono ou une remorque servent plusieurs années. Classé en bien durable, un tel achat ne pèse pas en entier sur l’année où vous le payez : son coût se répartit sur ses années d’usage. Un petit achat, vite usé ou peu coûteux, reste une dépense ordinaire.',
+			'Créez d’abord une Nature dans Réglages, « Plan de comptes », et choisissez « Des biens durables » dans « Ce que suit cette Nature ». Matériel ou Mobilier conviennent, par exemple.',
+			'Saisissez ensuite la Dépense avec cette Nature, payée ou pas encore réglée. L’outil demande quel bien elle finance : choisissez-le, ou écrivez son nom pour le créer. Le four, sa livraison et son installation peuvent faire trois factures pour un seul bien.',
+			'La mise en service est le jour où le bien commence à servir. La durée d’usage, de 1 à 50 ans, se décide avec une personne comptable, comme le choix entre bien durable et dépense ordinaire.',
+			'Un achat déjà saisi en dépense ordinaire se corrige tant que son Exercice est ouvert : ouvrez l’Opération et changez sa Nature.'
+		]
+	},
+	{
+		id: 'amortissement',
+		titre: 'Part de chaque année d’un bien durable',
+		paragraphes: [
+			'L’outil calcule seul ce que chaque Exercice compte du coût d’un bien : c’est son Amortissement. Une friteuse de 3 000 € qui sert 5 ans compte 600 € par année pleine. La première année compte au prorata, à partir de la mise en service. Vous n’avez rien à saisir, et le total des années vaut toujours le coût.',
+			'« Immobilisations » montre, pour l’Exercice choisi, le coût de chaque bien, la part de l’année, ce qui est déjà amorti et ce qui reste. Ouvrez un bien pour voir son plan, année par année, et les factures qui forment son coût.',
+			'Cette part figure au Compte de résultat et dans l’Action du bien, sous la Nature Amortissement. Aucun argent ne bouge : la trésorerie a baissé le jour de l’achat. L’année en cours montre déjà sa part entière.',
+			'Une fois un Exercice clôturé, la mise en service, la durée et l’Action des biens qu’il compte ne changent plus. Une dépense de plus, comme une grosse réparation, crée un autre bien.'
+		]
+	},
+	{
+		id: 'emprunt',
+		titre: 'Suivre un emprunt',
+		paragraphes: [
+			'L’argent d’un emprunt n’est pas une recette, et le rembourser n’est pas une dépense : seuls les intérêts comptent. Dans Réglages, Natures, créez une Nature par emprunt et choisissez « Un emprunt ». Créez aussi une Nature ordinaire « Intérêts d’emprunt ».',
+			'La somme reçue s’enregistre comme une recette, avec la Nature de l’emprunt. Chaque échéance est une dépense à deux Lignes. Pour 210 € dont 10 € d’intérêts : 200 € avec la Nature de l’emprunt, 10 € avec « Intérêts d’emprunt ». Seuls les 10 € comptent dans le résultat.',
+			'La part de capital et la part d’intérêts changent à chaque échéance. Elles se lisent sur le tableau d’amortissement remis par la banque avec le contrat, à la ligne de la date prélevée. À défaut, demandez-le à votre conseiller·ère.',
+			'Créances et Dettes montre le capital restant dû de chaque emprunt. S’il devient négatif, il manque la somme reçue, ou des intérêts sont comptés comme du capital.',
+			'Si l’argent est arrivé avant le premier Exercice de l’outil, continuez à saisir les échéances de la même façon : le résultat est juste. Le capital restant dû affiché, lui, ne l’est pas : lisez-le sur le tableau de la banque. N’enregistrez pas l’ancienne somme comme une recette : elle gonflerait votre compte.'
+		]
+	},
+	{
+		id: 'sortie-bien',
+		titre: 'Vendre un bien durable ou le mettre au rebut',
+		paragraphes: [
+			'Ouvrez le bien dans « Immobilisations » et choisissez « Vendre ou mettre au rebut ». Sa part s’arrête ce jour-là. Ce qui restait de son coût compte en dépense la même année, et ce qui restait de sa subvention en recette.',
+			'Le prix de vente se saisit comme une recette ordinaire. Choisissez-la ensuite sur la fiche du bien, qui montre alors le gain ou la perte.',
+			'Tant que l’Exercice de la sortie est ouvert, « Annuler la sortie » remet le bien comme avant.'
+		]
+	},
+	{
+		id: 'subvention-investissement',
+		titre: 'Subvention reçue pour un bien durable',
+		paragraphes: [
+			'Une subvention qui paie un équipement ne compte pas en une fois : elle suit le bien qu’elle finance. Avec 1 800 € pour une friteuse de 3 000 € sur 5 ans, une année pleine compte 600 € de coût et 360 € de subvention, soit 240 € à la charge de l’association.',
+			'Dans Réglages, Natures, choisissez « Des subventions d’investissement » pour la Nature qui la suit. Saisissez ensuite la recette : l’outil demande quelle subvention elle fait entrer. Accordée mais pas encore reçue, elle s’enregistre avec « Pas encore réglé » et figure dans les Créances.',
+			'Ouvrez alors le bien dans « Immobilisations » et choisissez « Affecter une subvention ». Une subvention peut financer plusieurs biens. Ce qui n’est affecté à aucun bien reste hors du résultat, et la liste le signale.',
+			'Si la subvention dépasse le coût de ses biens, l’excédent n’a pas de bien à financer. Demandez à qui l’a versée si vous le gardez. S’il faut le rendre, saisissez une dépense avec la même Nature et la même subvention. S’il reste à l’association, répartissez la recette en deux Lignes, l’excédent avec une Nature de subvention ordinaire.',
+			'Une part se retire tant qu’aucun Exercice clôturé ne la compte. Ajoutée après une clôture, elle rattrape les années passées dans le premier Exercice encore ouvert.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -383,6 +435,28 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Nature',
 		ancre: 'nature',
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
+	},
+	{
+		terme: 'Amortissement',
+		ancre: 'amortissement',
+		definition: 'Part du coût d’un bien durable qui compte dans une année.'
+	},
+	{
+		terme: 'Emprunt',
+		ancre: 'emprunt',
+		definition: 'Argent prêté par une banque. Seuls ses intérêts comptent dans le résultat.'
+	},
+	{
+		terme: 'Subvention d’investissement',
+		ancre: 'subvention-investissement',
+		definition:
+			'Subvention reçue pour acheter un bien durable : elle compte au même rythme que lui.'
+	},
+	{
+		terme: 'Bien durable',
+		ancre: 'bien',
+		definition:
+			'Achat qui sert plusieurs années, comme un four. Son coût se répartit sur sa durée d’usage.'
 	},
 	{
 		terme: 'Balance des comptes',

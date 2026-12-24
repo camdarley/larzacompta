@@ -161,6 +161,15 @@ export function joursEntre(a: DateCivile, b: DateCivile): number {
 	return nombre(b) - nombre(a);
 }
 
+/** De `a` à `b`, `b` exclu, en mois de 30 jours : l'usage de l'amortissement. */
+export function jours360(a: DateCivile, b: DateCivile): number {
+	const nombre = (d: DateCivile) => {
+		const { annee, mois, jour } = parties(d);
+		return annee * 360 + mois * 30 + Math.min(jour, 30);
+	};
+	return nombre(b) - nombre(a);
+}
+
 export function ajouterJours(date: DateCivile, jours: number): DateCivile {
 	let { annee, mois, jour } = parties(date);
 	let reste = jours;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	ACTIONS_TYPE,
 	GROUPES_TYPE,
+	NATURES_BIENS,
 	NATURES_SYSTEME,
 	NATURES_TYPE,
 	proposerListeType
@@ -137,13 +138,15 @@ describe('liste type', () => {
 	});
 
 	it('porte les quatre Natures système, dont une neutre', () => {
-		expect(NATURES_SYSTEME.map((n) => n.code).sort()).toEqual([...CODES_SYSTEME].sort());
+		expect([...NATURES_SYSTEME, ...NATURES_BIENS].map((n) => n.code).sort()).toEqual(
+			[...CODES_SYSTEME].sort()
+		);
 		expect(NATURES_SYSTEME.filter((n) => n.neutre).map((n) => n.code)).toEqual(['somme_a_rendre']);
 	});
 
 	it('ne contient aucune donnée propre à une association', () => {
-		const mots = [...NATURES_TYPE, ...ACTIONS_TYPE, ...NATURES_SYSTEME].flatMap((e) =>
-			e.libelle.toLowerCase().split(/[\s’']+/)
+		const mots = [...NATURES_TYPE, ...ACTIONS_TYPE, ...NATURES_SYSTEME, ...NATURES_BIENS].flatMap(
+			(e) => e.libelle.toLowerCase().split(/[\s’']+/)
 		);
 		// Les noms interdits sont cherchés dans tout le dépôt par tests/projet/donnees-reelles.test.ts.
 		expect(mots.filter((m) => /\d/.test(m))).toEqual([]);

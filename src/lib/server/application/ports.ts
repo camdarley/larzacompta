@@ -4,11 +4,14 @@ import type { DateCivile, Instant } from '#lib/domaine/dates.ts';
 import type { Role } from '#lib/domaine/droits.ts';
 import type { Exercice, NouvelExercice } from '#lib/domaine/exercices.ts';
 import type {
+	BienJ,
 	CoupureJ,
 	GrandJournal,
 	LiaisonJ,
 	OperationJ,
 	PhaseSession,
+	AffectationJ,
+	SubventionJ,
 	TypeComptage,
 	TypeLiaison
 } from '#lib/domaine/journal.ts';
@@ -34,6 +37,7 @@ import type {
 	Compte,
 	Groupe,
 	Nature,
+	RoleNature,
 	TypeCompte
 } from '#lib/domaine/parametrage.ts';
 import type { ReglageCsv, TableauCsv } from '#lib/domaine/releve/csv.ts';
@@ -200,8 +204,12 @@ export type DepotParametrage = {
 		codeSysteme: CodeSysteme | null;
 		numeroDepense?: string | null;
 		numeroRecette?: string | null;
+		role?: RoleNature | null;
 	}): number;
-	modifierNature(id: number, n: { libelle: string; groupeId: number; neutre: boolean }): void;
+	modifierNature(
+		id: number,
+		n: { libelle: string; groupeId: number; neutre: boolean; role?: RoleNature | null }
+	): void;
 	numeroterNature(id: number, n: Numeros): void;
 	activerNature(id: number, actif: boolean): void;
 	supprimerNature(id: number): void;
@@ -482,7 +490,30 @@ export type DepotBudget = {
 	retirer(exerciceId: number, p: PositionBudget): void;
 };
 
+export type EntreeBien = Pick<BienJ, 'libelle' | 'miseEnService' | 'dureeAnnees' | 'actionId'>;
+
+/** Seul chemin vers `immobilisation`, `subvention` et `subvention_affectation` (AD-7). */
+export type DepotBiens = {
+	biens(): BienJ[];
+	subventions(): SubventionJ[];
+	creerBien(b: EntreeBien & { creeLe: Instant; creePar: number }): number;
+	modifierBien(id: number, b: EntreeBien): void;
+	supprimerBien(id: number): void;
+	/** Une Ligne le désigne, même celle d'une Opération annulée. */
+	bienUtilise(id: number): boolean;
+	/** `null` : le bien revient. */
+	sortirBien(id: number, s: BienJ['sortie']): void;
+	creerSubvention(s: { libelle: string; creeLe: Instant; creePar: number }): number;
+	renommerSubvention(id: number, libelle: string): void;
+	supprimerSubvention(id: number): void;
+	subventionUtilisee(id: number): boolean;
+	/** Une part de plus pour le même bien et le même Exercice s'ajoute à la première. */
+	affecter(a: Omit<AffectationJ, 'id'> & { subventionId: number }): void;
+	retirerAffectation(id: number): void;
+};
+
 export type Depots = {
+	biens: DepotBiens;
 	acces: DepotAcces;
 	journal: DepotJournal;
 	parametrage: DepotParametrage;

@@ -44,7 +44,9 @@ import {
 import {
 	cheminPiece,
 	cheminFacture,
+	csvBiens,
 	csvBudget,
+	csvSubventions,
 	csvChequesEmis,
 	csvChequesRecus,
 	csvFactures,
@@ -72,8 +74,9 @@ import { balance, noeudsBalance } from '#lib/domaine/etats/balance.ts';
 import { completerNumeros } from '#lib/domaine/etats/projection.ts';
 import { serialiserCloture } from '#lib/domaine/etats/cloture.ts';
 import { verifierJournal, type Violation } from '#lib/domaine/etats/verification.ts';
+import { violationsBiens } from '#lib/domaine/biens/verification.ts';
 import { controlerSuite, totalFacture, type Facture } from '#lib/domaine/factures/index.ts';
-import { piecesManquantes } from '#lib/domaine/pieces/index.ts';
+import { naturesSansPiece, piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { chequesAbsents } from '#lib/domaine/releve/cheques.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import type { CasUsage, Ctx, Executer, Lire, Socle } from '../executer.ts';
@@ -156,13 +159,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 	const { depots } = socle;
 
 	const nomApe = () => depots.parametrage.association()?.nom ?? '';
-	const neutres = () =>
-		new Set(
-			depots.parametrage
-				.natures()
-				.filter((n) => n.neutre)
-				.map((n) => n.id)
-		);
+	const neutres = () => naturesSansPiece(depots.parametrage.natures());
 
 	function debutsReleve() {
 		const debuts = new Map<number, string>();
@@ -291,6 +288,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				(e) => parametrageDe(o.depots, e),
 				new Set(o.depots.journal.entitesDe('session.rouverte'))
 			);
+			violations.push(...violationsBiens(j, o.depots.parametrage.natures()));
 			for (const e of j.exercices.filter((x) => x.statut === 'cloture')) {
 				const cloture = o.depots.exercices.cloture(e.id);
 				if (cloture === null) {
@@ -486,6 +484,8 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 					'LISEZMOI.txt': lisezMoi(nomApe(), formaterDateLongue(ctx.aujourdhui), j.exercices),
 					'operations.csv': csv(csvOperations(j, p)),
 					'lignes.csv': csv(csvLignes(j, p, parExercice)),
+					'biens.csv': csv(csvBiens(j, p)),
+					'subventions.csv': csv(csvSubventions(j)),
 					'creances-dettes.csv': csv(csvCreancesDettes(j, p, parExercice)),
 					'reglements.csv': csv(csvReglements(j)),
 					'pointages.csv': csv(csvPointages(j, p)),

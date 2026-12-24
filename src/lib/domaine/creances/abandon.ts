@@ -74,6 +74,8 @@ type LigneSource = Pick<
 	'montant' | 'estReduction' | 'natureId' | 'actionId'
 > & {
 	exerciceRattachementId?: number | null;
+	immobilisationId?: number | null;
+	subventionId?: number | null;
 	/** Rattachée à un Exercice d'avant : elle n'a jamais compté, son abandon non plus. */
 	anterieure?: boolean;
 };
@@ -140,7 +142,9 @@ export function lignesOpposees(
 							l.exerciceRattachementId != null && (l.anterieure || aVenir(l.exerciceRattachementId))
 								? l.exerciceRattachementId
 								: null,
-						note: null
+						note: null,
+						immobilisationId: l.immobilisationId ?? null,
+						subventionId: l.subventionId ?? null
 					}
 				]
 	);

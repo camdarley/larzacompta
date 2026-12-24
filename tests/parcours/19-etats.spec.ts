@@ -533,6 +533,7 @@ test('5.7 : un ZIP lisible sans l’outil', async ({ page }) => {
 	const archive = unzipSync(await octets(d));
 	expect(Object.keys(archive).sort()).toEqual([
 		'LISEZMOI.txt',
+		'biens.csv',
 		'budget.csv',
 		'cheques-emis.csv',
 		'cheques-recus.csv',
@@ -545,7 +546,8 @@ test('5.7 : un ZIP lisible sans l’outil', async ({ page }) => {
 		'pointages.csv',
 		'reglements.csv',
 		'remises.csv',
-		'sessions.csv'
+		'sessions.csv',
+		'subventions.csv'
 	]);
 	for (const csv of ['operations.csv', 'lignes.csv', 'pointages.csv']) {
 		expect([...(archive[csv] as Uint8Array).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);

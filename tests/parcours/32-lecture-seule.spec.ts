@@ -31,7 +31,7 @@ let v: InstanceV1;
 
 test.beforeAll(async () => {
 	dossier = mkdtempSync(join(tmpdir(), 'ape-lecture-'));
-	v = await preparerInstanceV1(dossier);
+	v = await preparerInstanceV1(dossier, { biens: true });
 	serveur = await demarrerServeur(dossier, PORT);
 });
 
@@ -114,6 +114,7 @@ test('la navigation montre les écrans du rôle, et barre-mobile ses cinq entré
 		'Chèques',
 		'Créances et Dettes',
 		'Pièces',
+		'Immobilisations',
 		'Actions',
 		'États',
 		'Journal',
@@ -239,7 +240,9 @@ const actionsDeFormulaire = () =>
 			const source = readFileSync(f, 'utf8');
 			const bloc = source.split(/export const actions\b/)[1];
 			if (bloc === undefined) return [];
-			const noms = [...bloc.matchAll(/^\t([a-zA-Z]+)(?:: |\()/gm)].map((m) => m[1] as string);
+			const noms = [...bloc.matchAll(/^\t(?:async )?([a-zA-Z]+)(?:: |\()/gm)].map(
+				(m) => m[1] as string
+			);
 			return (noms.length > 0 ? noms : ['default']).map((nom) => ({ ...routeDe(f), nom }));
 		})
 		.filter(
@@ -274,7 +277,12 @@ test('chaque écriture appelée directement est refusée côté serveur', async 
 				id: '1',
 				sens: 'creance',
 				tiers: 'Mairie fictive',
-				motif: 'Essai',
+				motif: 'vente',
+				libelle: 'Essai',
+				dureeAnnees: '5',
+				bienId: '1',
+				subventionId: '1',
+				le: '2026-10-01',
 				montant: '100,00',
 				date: '2026-10-01',
 				note: ''

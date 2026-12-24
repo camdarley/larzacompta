@@ -3,6 +3,7 @@
  * Une somme ajoutée ici n'a pas d'Opération d'origine : seule celle qui la solde porte des Lignes.
  * « Pas encore réglé », dans le `panneau` Opération, en fait naître une qui compte tout de suite.
  */
+import { suiviEmprunts, type RangeeEmprunt } from '#lib/domaine/emprunts.ts';
 import {
 	deciderCreance,
 	deciderReglements,
@@ -329,6 +330,16 @@ export function creerCreances(socle: Socle, executer: Executer, lire: Lire) {
 		 * Reste dû à la fin de l'Exercice regardé : tout ce qui est né et tout ce qui est payé dans
 		 * cet Exercice y est, et un Exercice passé garde ses chiffres.
 		 */
+		/** Capital restant dû de chaque emprunt, à la même date que le suivi. */
+		emprunts(ctx: Ctx, exercice: Exercice | null): Resultat<RangeeEmprunt[]> {
+			return lire(ctx, 'consulter_suivi', () =>
+				suiviEmprunts(
+					depots.operations.journal(),
+					depots.parametrage.natures(),
+					exercice?.fin ?? dateProposee(ctx.aujourdhui, exercice)
+				)
+			);
+		},
 		suivi(ctx: Ctx, exercice: Exercice | null): Resultat<SuiviCreances> {
 			return lire(ctx, 'consulter_suivi', () => {
 				const j = depots.operations.journal();

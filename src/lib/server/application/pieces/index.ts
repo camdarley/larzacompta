@@ -8,6 +8,7 @@ import {
 	depensesRecentesSansPiece,
 	filtrerPieces,
 	nomDePiece,
+	naturesSansPiece,
 	piecesManquantes,
 	trierPieces,
 	vuesPieces,
@@ -125,13 +126,7 @@ export function rattacherPieces(
 export function creerPieces(socle: Socle, executer: Executer, lire: Lire) {
 	const depots = socle.depots;
 
-	const neutres = () =>
-		new Set(
-			depots.parametrage
-				.natures()
-				.filter((n) => n.neutre)
-				.map((n) => n.id)
-		);
+	const neutres = () => naturesSansPiece(depots.parametrage.natures());
 
 	const vues = (j: GrandJournal) =>
 		vuesPieces(depots.pieces.lister(), depots.pieces.liens(), j, depots.pieces.liensSommes());

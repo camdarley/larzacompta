@@ -14,6 +14,7 @@ export type Fonction =
 	| 'creances_dettes'
 	| 'pieces'
 	| 'factures'
+	| 'immobilisations'
 	| 'actions'
 	| 'etats'
 	| 'budget'
@@ -31,6 +32,7 @@ const LIVREES: ReadonlySet<Fonction> = new Set<Fonction>([
 	'creances_dettes',
 	'pieces',
 	'factures',
+	'immobilisations',
 	'actions',
 	'etats',
 	'budget',
@@ -38,6 +40,10 @@ const LIVREES: ReadonlySet<Fonction> = new Set<Fonction>([
 	'journal',
 	'aide'
 ]);
+
+/** Sans bien ni Nature qui en suive, l'association n'a pas besoin de cet écran. */
+export const fonctionsSuivies = (avecBiens: boolean): ReadonlySet<Fonction> =>
+	avecBiens ? LIVREES : new Set([...LIVREES].filter((f) => f !== 'immobilisations'));
 
 /** Rôles proposés à la création d'un Accès. Compteur·se au jalon 2, Lecteur·rice au jalon 3. */
 const ROLES_LIVRES: readonly Role[] = ['tresorier', 'lecteur', 'compteur'];
@@ -61,6 +67,7 @@ export type NomIcone =
 	| 'pieces'
 	| 'photo'
 	| 'factures'
+	| 'immobilisations'
 	| 'actions'
 	| 'etats'
 	| 'budget'
@@ -146,6 +153,13 @@ const SUIVI: Entree[] = [
 		href: '/factures',
 		droit: 'saisir',
 		icone: 'factures'
+	},
+	{
+		fonction: 'immobilisations',
+		libelle: 'Immobilisations',
+		href: '/immobilisations',
+		droit: 'consulter_suivi',
+		icone: 'immobilisations'
 	}
 ];
 

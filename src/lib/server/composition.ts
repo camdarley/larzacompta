@@ -11,6 +11,7 @@ import {
 	type Ctx,
 	type Socle
 } from './application/executer.ts';
+import { creerBiens } from './application/biens/index.ts';
 import { creerBudget } from './application/budget/index.ts';
 import { creerCaisses } from './application/caisses/index.ts';
 import { creerCheques } from './application/cheques/index.ts';
@@ -49,6 +50,7 @@ import { sourceCsv } from './infra/sources/csv.ts';
 import { estOfx, sourceOfx } from './infra/sources/ofx.ts';
 import { ouvrirBase, type Base } from './infra/sqlite/connexion.ts';
 import { creerDepotAcces } from './infra/sqlite/depot-acces.ts';
+import { creerDepotBiens } from './infra/sqlite/depot-biens.ts';
 import { creerDepotBudget } from './infra/sqlite/depot-budget.ts';
 import { creerDepotCaisses } from './infra/sqlite/depot-caisses.ts';
 import { creerDepotCheques } from './infra/sqlite/depot-cheques.ts';
@@ -87,13 +89,15 @@ export function composer(options: OptionsComposition) {
 	const horloge: Horloge = options.horloge ?? { maintenant: () => new Date().toISOString() };
 	const parametrage = creerDepotParametrage(options.base);
 	const exercices = creerDepotExercices(options.base);
+	const biens = creerDepotBiens(options.base);
 	const socle: Socle = {
 		depots: {
 			acces: creerDepotAcces(options.base),
 			journal: creerDepotJournal(options.base),
 			parametrage,
 			exercices,
-			operations: creerDepotOperations(options.base, parametrage, exercices),
+			operations: creerDepotOperations(options.base, parametrage, exercices, biens),
+			biens,
 			pointage: creerDepotPointage(options.base),
 			pieces: creerDepotPieces(options.base),
 			creances: creerDepotCreances(options.base),
@@ -145,6 +149,7 @@ export function composer(options: OptionsComposition) {
 		pieces: creerPieces(socle, executer, lire),
 		creances: creerCreances(socle, executer, lire),
 		factures: creerFactures(socle, executer, lire),
+		biens: creerBiens(socle, executer, lire),
 		budget: creerBudget(socle, executer, lire),
 		caisses: creerCaisses(socle, executer, lire),
 		cheques: creerCheques(socle, executer, lire),

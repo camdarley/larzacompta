@@ -8,7 +8,7 @@ import type { CreanceDetteJ, GrandJournal } from '../journal.ts';
 import { centimes, type Centimes } from '../montant.ts';
 import type { Brouillon } from '../operations/validation.ts';
 import type { Nature } from '../parametrage.ts';
-import { natureCourante } from '../parametrage.ts';
+import { designe, natureCourante } from '../parametrage.ts';
 import { totalRegle } from './index.ts';
 import { estNee, signer } from './sommes.ts';
 
@@ -49,12 +49,14 @@ export const sommesACompleter = (
  * Dette.
  */
 export const natureDeCompletion = (
-	n: Pick<Nature, 'actif' | 'neutre' | 'codeSysteme'>,
+	n: Pick<Nature, 'actif' | 'neutre' | 'codeSysteme' | 'role'>,
 	c: { sens: CreanceDetteJ['sens']; factureId?: number | null }
 ) =>
 	natureCourante(n) ||
 	(n.actif &&
 		n.neutre &&
+		// Un bien ou une subvention se désigne : cela se fait à la saisie d'une Opération.
+		!designe(n) &&
 		c.factureId == null &&
 		(n.codeSysteme === null || (n.codeSysteme === 'somme_a_rendre' && c.sens === 'dette')));
 

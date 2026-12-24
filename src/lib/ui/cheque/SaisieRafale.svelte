@@ -13,6 +13,7 @@
 	import { nouvelleCle } from '#lib/ui/operation/saisie.svelte.ts';
 	import { demanderReconnexion } from '#lib/ui/reconnexion.svelte.ts';
 	import SelecteurRecherche, { type OptionRecherche } from '#lib/ui/SelecteurRecherche.svelte';
+	import { designe } from '#lib/domaine/parametrage.ts';
 	import { optionsActions } from '#lib/ui/options-actions.ts';
 	import { changerUrl } from '#lib/ui/url.ts';
 
@@ -47,7 +48,9 @@
 	): OptionRecherche[] => l.filter((x) => x.actif).map(({ id, libelle }) => ({ id, libelle }));
 
 	const actions = $derived(optionsActions(contexte.actions));
-	const natures = $derived(options(contexte.natures.filter((n) => n.codeSysteme === null)));
+	const natures = $derived(
+		options(contexte.natures.filter((n) => n.codeSysteme === null && !designe(n)))
+	);
 	const ouvert = $derived(contexte.exercices.some((e) => e.statut === 'ouvert'));
 
 	/** La Nature suit l'Action : elle reste à vue, et se corrige. */

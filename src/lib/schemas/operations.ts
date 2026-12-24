@@ -43,7 +43,9 @@ const ligne = z.object({
 	natureId: identifiant,
 	actionId: facultatifId,
 	exerciceRattachementId: facultatifId,
-	note: texteLibre(500)
+	note: texteLibre(500),
+	immobilisationId: facultatifId,
+	subventionId: facultatifId
 });
 
 export const schemaStandard = z.object({

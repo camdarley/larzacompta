@@ -27,6 +27,8 @@ export type LigneVentilee = {
 	actionId: number | null;
 	exerciceRattachementId: number | null;
 	note: string | null;
+	immobilisationId?: number | null;
+	subventionId?: number | null;
 };
 
 export type SaisieStandard = EnTeteSaisie & {
@@ -56,7 +58,9 @@ export function ligneDeSaisie(l: LigneVentilee, intention: Intention): LigneSais
 		natureId: l.natureId,
 		actionId: l.actionId,
 		exerciceRattachementId: l.exerciceRattachementId,
-		note: l.note
+		note: l.note,
+		immobilisationId: l.immobilisationId ?? null,
+		subventionId: l.subventionId ?? null
 	};
 }
 

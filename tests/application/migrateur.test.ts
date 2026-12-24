@@ -43,12 +43,15 @@ describe('migrateur', () => {
 			'0006_retouches.sql',
 			'0007_a_regler.sql',
 			'0008_plan_de_comptes.sql',
-			'0009_recette_especes.sql'
+			'0009_recette_especes.sql',
+			'0010_biens.sql',
+			'0011_parts_de_subvention.sql',
+			'0012_sortie_figee.sql'
 		]);
 		const compter = (type: string) =>
 			base.prepare(`SELECT count(*) FROM sqlite_master WHERE type = ?`).pluck().get(type);
 		expect(compter('table')).toBeGreaterThanOrEqual(25);
-		expect(compter('trigger')).toBe(46);
+		expect(compter('trigger')).toBe(51);
 		expect(base.prepare('SELECT nom FROM schema_migrations').pluck().all()).toEqual([
 			'0001_jalon_1.sql',
 			'0002_corrections_jalon_1.sql',
@@ -58,7 +61,10 @@ describe('migrateur', () => {
 			'0006_retouches.sql',
 			'0007_a_regler.sql',
 			'0008_plan_de_comptes.sql',
-			'0009_recette_especes.sql'
+			'0009_recette_especes.sql',
+			'0010_biens.sql',
+			'0011_parts_de_subvention.sql',
+			'0012_sortie_figee.sql'
 		]);
 		// Une base neuve n'a rien à protéger.
 		expect(existsSync(copies())).toBe(false);
@@ -86,7 +92,11 @@ describe('migrateur', () => {
 		`);
 		const lire = () => ({
 			operations: base.prepare('SELECT * FROM operation').all(),
-			lignes: base.prepare('SELECT * FROM ligne').all(),
+			lignes: base
+				.prepare(
+					'SELECT id, ordre, montant_centimes, nature_id, exercice_rattachement_id FROM ligne'
+				)
+				.all(),
 			cotes: base
 				.prepare('SELECT id, operation_id, compte_id, date, montant_centimes FROM cote')
 				.all()
