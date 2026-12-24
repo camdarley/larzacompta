@@ -6,7 +6,7 @@ import { cleSaisie, phasesChoisies, piecesDeposees, schemaStandard } from './ope
 
 const texte = (max: number) => z.string().trim().min(1, 'champ_requis').max(max, 'champ_requis');
 
-const montantTexte = z
+export const montantTexte = z
 	.string({ message: 'champ_requis' })
 	.trim()
 	.min(1, 'champ_requis')

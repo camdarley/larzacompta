@@ -145,6 +145,67 @@ test('la fiche se corrige, et la part mène du Compte de résultat au bien', asy
 	await expect(page).toHaveURL(/\/immobilisations\/\d+/);
 });
 
+test('une subvention suit le bien qu’elle finance', async ({ page }) => {
+	await aller(page, '/reglages/natures?nature=nouvelle');
+	const n = panneau(page);
+	await n.getByLabel('Nom de la Nature').fill('Aide à l’équipement');
+	await n
+		.getByLabel('Ce que suit cette Nature')
+		.selectOption({ label: 'Des subventions d’investissement' });
+	await enregistrer(page).click();
+	await n.waitFor({ state: 'detached' });
+
+	await aller(page, '/operations?op=nouvelle');
+	const p = panneau(page);
+	await p.getByText('Recette', { exact: true }).click();
+	await depense(page, {
+		libelle: 'Aide de la mairie',
+		montant: '1540',
+		nature: 'Aide à l’équipement'
+	});
+	await enregistrer(page).click();
+	await expect(p.getByText('Choisissez la subvention reçue, ou créez-la.')).toBeVisible();
+	const subvention = p.getByRole('combobox', { name: 'Subvention de la ligne 1' });
+	await subvention.fill('Mairie fictive');
+	await p.getByRole('option', { name: 'Créer la subvention Mairie fictive' }).click();
+	await expect(subvention).toHaveValue('Mairie fictive');
+	await axeSansViolation(page);
+	await enregistrer(page).click();
+	await p.waitFor({ state: 'detached' });
+
+	await aller(page, '/immobilisations');
+	const rangee = page.getByRole('row', { name: /^Mairie fictive/ });
+	await expect(rangee).toContainText('À affecter');
+	await axeSansViolation(page);
+	await rangee.getByRole('link', { name: 'Renommer Mairie fictive' }).click();
+	await page.getByLabel('Nom de la subvention').fill('Mairie du Lac');
+	await enregistrer(page).click();
+	await expect(page.getByRole('row', { name: /^Mairie du Lac/ })).toBeVisible();
+
+	await page.getByRole('link', { name: 'Four' }).click();
+	await page.getByRole('link', { name: 'Affecter une subvention' }).click();
+	const a = panneau(page);
+	await expect(a.getByLabel('Montant')).toHaveValue(/^1.540,00$/);
+	await a.getByLabel('Montant').fill('2000');
+	const affecter = a.getByRole('button', { name: 'Affecter', exact: true });
+	await affecter.click();
+	await expect(a.getByText(/Il reste 1.540,00.* à affecter/)).toBeVisible();
+	await axeSansViolation(page);
+	await a.getByLabel('Montant').fill('1540');
+	await affecter.click();
+	await a.waitFor({ state: 'detached' });
+	await expect(page.getByRole('columnheader', { name: 'Coût net' })).toBeVisible();
+	// 3 080 € sur 4 ans, à moitié financés.
+	const pleine = page.getByRole('row').filter({ hasText: '770,00' }).first();
+	await expect(pleine).toContainText('385,00');
+	await page.setViewportSize({ width: 320, height: 720 });
+	await sansDefilementHorizontal(page);
+	await page.setViewportSize({ width: 1280, height: 900 });
+
+	await page.getByRole('button', { name: 'Retirer la part de Mairie du Lac' }).click();
+	await expect(page.getByRole('columnheader', { name: 'Coût net' })).toHaveCount(0);
+});
+
 test('un·e lecteur·rice consulte sans pouvoir modifier', async ({ page, context }) => {
 	await context.addCookies([{ name: 'ape_session', value: JETONS_V1.lecteur, url: ORIGINE }]);
 	await aller(page, '/immobilisations');

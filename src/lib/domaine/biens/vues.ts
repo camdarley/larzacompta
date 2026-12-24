@@ -1,10 +1,11 @@
 /** Formes de lecture des biens durables, partagées par l'application et l'interface (AD-1). */
-import type { DateCivile } from '../dates.ts';
+import { ajouterJours, type DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { BienJ, GrandJournal } from '../journal.ts';
-import { sommeCentimes, type Centimes } from '../montant.ts';
+import { centimes, sommeCentimes, type Centimes } from '../montant.ts';
 import type { AnneeDuPlan } from './amortissement.ts';
-import { planDuBien, positionsDe } from './amortissement.ts';
+import { montantSubvention, planDuBien, positionsDe } from './amortissement.ts';
+import { clotureQuiCompte, resteAAffecter, resteAFinancer, retenuDe } from './subventions.ts';
 import { achatsDuBien, coutDuBien, exerciceQuiFige, type AchatDuBien } from './index.ts';
 
 export type RangeeBien = {
@@ -23,14 +24,34 @@ export type RangeeBien = {
 };
 
 export type TotauxBiens = Pick<RangeeBien, 'cout' | 'part' | 'amorti' | 'reste'>;
-export type SuiviBiens = { rangees: RangeeBien[]; totaux: TotauxBiens };
+export type RangeeSubvention = {
+	id: number;
+	libelle: string;
+	montant: Centimes;
+	affecte: Centimes;
+	reste: Centimes;
+	/** Jamais saisie, ou sa recette est annulée. */
+	sansRecette: boolean;
+	/** Aucune recette ne la désigne, aucun bien ne la reçoit. */
+	supprimable: boolean;
+};
+export type SuiviBiens = {
+	rangees: RangeeBien[];
+	totaux: TotauxBiens;
+	subventions: RangeeSubvention[];
+};
 
 type Noms = readonly { id: number; libelle: string }[];
 const nomDe = (liste: Noms, id: number | null) =>
 	id === null ? null : (liste.find((x) => x.id === id)?.libelle ?? null);
 
 /** À la fin de l'Exercice regardé. Un bien acheté plus tard n'y est pas encore. */
-export function suiviBiens(j: GrandJournal, e: Exercice, actions: Noms): SuiviBiens {
+export function suiviBiens(
+	j: GrandJournal,
+	e: Exercice,
+	actions: Noms,
+	subventionUtilisee: (id: number) => boolean
+): SuiviBiens {
 	const fin = e.fin as DateCivile;
 	const rangees = j.biens
 		.flatMap((b): RangeeBien[] => {
@@ -68,11 +89,44 @@ export function suiviBiens(j: GrandJournal, e: Exercice, actions: Noms): SuiviBi
 			part: total('part'),
 			amorti: total('amorti'),
 			reste: total('reste')
-		}
+		},
+		subventions: suiviSubventions(j, fin, subventionUtilisee)
 	};
 }
 
+/** À la fin de l'Exercice regardé. Une subvention accordée plus tard n'y est pas encore. */
+function suiviSubventions(
+	j: GrandJournal,
+	fin: DateCivile,
+	utilisee: (id: number) => boolean
+): RangeeSubvention[] {
+	return j.subventions
+		.flatMap((s): RangeeSubvention[] => {
+			const montant = montantSubvention(j, s.id, ajouterJours(fin, 1));
+			const supprimable = !utilisee(s.id);
+			const sansRecette = montantSubvention(j, s.id) === 0;
+			if (montant === 0 && !sansRecette) return [];
+			const affecte = centimes(Math.min(montant, retenuDe(j, s)));
+			const reste = sommeCentimes([montant, -affecte as Centimes]);
+			return [{ id: s.id, libelle: s.libelle, montant, affecte, reste, sansRecette, supprimable }];
+		})
+		.sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'));
+}
+
+export type PartDeSubvention = {
+	id: number;
+	libelle: string;
+	montant: Centimes;
+	/** L'Exercice clôturé qui la compte déjà : elle ne se retire plus. */
+	figeePar: string | null;
+};
+
 export type FicheBien = {
+	financements: PartDeSubvention[];
+	/** Ce que son coût laisse à financer. */
+	aFinancer: Centimes;
+	/** Subventions qui ont encore une part à donner. */
+	disponibles: { id: number; libelle: string; reste: Centimes }[];
 	bien: BienJ;
 	action: string | null;
 	cout: Centimes;
@@ -89,6 +143,20 @@ export const ficheBien = (
 	actions: Noms,
 	supprimable: boolean
 ): FicheBien => ({
+	financements: j.subventions.flatMap((s) =>
+		s.affectations
+			.filter((a) => a.immobilisationId === bien.id)
+			.map((a) => ({
+				id: a.id,
+				libelle: s.libelle,
+				montant: a.montant,
+				figeePar: clotureQuiCompte(j, s, a)?.libelle ?? null
+			}))
+	),
+	aFinancer: resteAFinancer(j, bien.id),
+	disponibles: j.subventions
+		.map((s) => ({ id: s.id, libelle: s.libelle, reste: resteAAffecter(j, s) }))
+		.filter((s) => s.reste > 0),
 	bien,
 	action: nomDe(actions, bien.actionId),
 	cout: coutDuBien(j, bien.id),

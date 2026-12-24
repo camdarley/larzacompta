@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { listeActions } from '#lib/domaine/parametrage.ts';
-import { schemaBienExistant, schemaIdBien } from '#lib/schemas/biens.ts';
+import { schemaAffectation, schemaBienExistant, schemaIdBien } from '#lib/schemas/biens.ts';
 import { action } from '#lib/server/action.ts';
 import { application } from '#lib/server/composition.ts';
 import { accesRequis, champsDe, exiger, refus } from '#lib/server/http.ts';
@@ -26,6 +26,8 @@ export function load({ locals, params }) {
 
 export const actions = {
 	modifier: action(schemaBienExistant, (app, ctx, e) => app.biens.modifier(ctx, e)),
+	affecter: action(schemaAffectation, (app, ctx, e) => app.biens.affecter(ctx, e)),
+	desaffecter: action(schemaIdBien, (app, ctx, e) => app.biens.desaffecter(ctx, e.id)),
 	async supprimer({ request, locals }) {
 		const champs = champsDe(await request.formData());
 		const entree = valider(schemaIdBien, champs);

@@ -44,7 +44,8 @@ describe('migrateur', () => {
 			'0007_a_regler.sql',
 			'0008_plan_de_comptes.sql',
 			'0009_recette_especes.sql',
-			'0010_biens.sql'
+			'0010_biens.sql',
+			'0011_parts_de_subvention.sql'
 		]);
 		const compter = (type: string) =>
 			base.prepare(`SELECT count(*) FROM sqlite_master WHERE type = ?`).pluck().get(type);
@@ -60,7 +61,8 @@ describe('migrateur', () => {
 			'0007_a_regler.sql',
 			'0008_plan_de_comptes.sql',
 			'0009_recette_especes.sql',
-			'0010_biens.sql'
+			'0010_biens.sql',
+			'0011_parts_de_subvention.sql'
 		]);
 		// Une base neuve n'a rien à protéger.
 		expect(existsSync(copies())).toBe(false);

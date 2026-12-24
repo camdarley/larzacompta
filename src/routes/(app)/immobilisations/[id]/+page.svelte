@@ -3,9 +3,10 @@
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
 	import { formaterDateCourte, formaterDateLongue } from '#lib/domaine/dates.ts';
-	import { formaterMontant } from '#lib/domaine/montant.ts';
+	import { formaterMontant, formaterSaisie, type Centimes } from '#lib/domaine/montant.ts';
 	import Bandeau from '#lib/ui/Bandeau.svelte';
 	import Bouton from '#lib/ui/Bouton.svelte';
+	import ChampMontant from '#lib/ui/ChampMontant.svelte';
 	import Champ from '#lib/ui/Champ.svelte';
 	import ChampListe from '#lib/ui/ChampListe.svelte';
 	import EnTete from '#lib/ui/EnTete.svelte';
@@ -23,11 +24,22 @@
 		return `/immobilisations${choisi ? `?exercice=${encodeURIComponent(choisi)}` : ''}`;
 	});
 	const modification = $derived(page.url.searchParams.get('modifier') !== null);
-	const fermer = () => changerUrl({ modifier: null });
+	const affectation = $derived(
+		page.url.searchParams.get('affecter') !== null && f.disponibles.length > 0 && f.aFinancer > 0
+	);
+	const fermer = () => changerUrl({ modifier: null, affecter: null });
 	const envoi = creerEnvoi({ apres: fermer });
 	let modifie = $state(false);
 	const saisie = $derived((form?.saisie ?? {}) as Record<string, string>);
 	const erreurs = $derived(form?.erreur?.champs ?? {});
+	let subventionId = $derived(saisie.subventionId ?? String(f.disponibles[0]?.id ?? ''));
+	const choisie = $derived(f.disponibles.find((s) => String(s.id) === subventionId));
+	/** Tout ce que la subvention peut encore donner à ce bien. */
+	const montantPropose = $derived(
+		formaterSaisie(Math.min(choisie?.reste ?? 0, f.aFinancer) as Centimes)
+	);
+	const financee = $derived(f.financements.length > 0);
+	const net = (a: { part: Centimes; reprise: Centimes }) => (a.part - a.reprise) as Centimes;
 	const duree = $derived(`${b.dureeAnnees} ${b.dureeAnnees === 1 ? 'an' : 'ans'}`);
 </script>
 
@@ -97,6 +109,10 @@
 					<tr>
 						<th scope="col">Exercice</th>
 						<th scope="col" class="droite">Part de l’année</th>
+						{#if financee}
+							<th scope="col" class="droite">Subvention</th>
+							<th scope="col" class="droite">Coût net</th>
+						{/if}
 						<th scope="col" class="droite">Déjà amorti</th>
 						<th scope="col" class="droite">Reste</th>
 					</tr>
@@ -110,6 +126,10 @@
 									>{/if}
 							</td>
 							<td class="montant">{formaterMontant(a.part)}</td>
+							{#if financee}
+								<td class="montant">{formaterMontant(a.reprise)}</td>
+								<td class="montant">{formaterMontant(net(a))}</td>
+							{/if}
 							<td class="montant">{formaterMontant(a.amorti)}</td>
 							<td class="montant">{formaterMontant(a.reste)}</td>
 						</tr>
@@ -120,6 +140,42 @@
 				La première année compte au prorata, à partir de la mise en service. L’année en cours montre
 				déjà sa part entière.
 			</p>
+		</section>
+	{/if}
+
+	{#if financee || (data.peutSaisir && f.disponibles.length > 0 && f.aFinancer > 0)}
+		<section aria-labelledby="titre-financements">
+			<h2 id="titre-financements" class="t-heading">Subventions qui le financent</h2>
+			{#if financee}
+				<ul class="achats">
+					{#each f.financements as p (p.id)}
+						<li class="part">
+							<span>
+								{p.libelle}
+								{#if p.figeePar}
+									<span class="t-caption t-muted">déjà comptée dans {p.figeePar}</span>
+								{/if}
+							</span>
+							<span class="montant">{formaterMontant(p.montant)}</span>
+							{#if data.peutSaisir && p.figeePar === null}
+								<form method="post" action="?/desaffecter" use:enhance>
+									<input type="hidden" name="id" value={p.id} />
+									<Bouton variante="discret" type="submit">
+										Retirer<span class="visuellement-cache"> la part de {p.libelle}</span>
+									</Bouton>
+								</form>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if data.peutSaisir && f.disponibles.length > 0 && f.aFinancer > 0}
+				<div>
+					<Bouton variante="secondaire" href={urlAvec({ affecter: '1' })} conserverFocus>
+						Affecter une subvention
+					</Bouton>
+				</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -142,6 +198,40 @@
 </div>
 
 {#if data.peutSaisir}
+	<Panneau ouvert={affectation} titre="Affecter une subvention" {fermer} bind:modifie>
+		<form
+			id="form-affectation"
+			class="pile"
+			method="post"
+			action="?/affecter"
+			use:enhance={envoi.soumettre}
+		>
+			<input type="hidden" name="bienId" value={b.id} />
+			<ChampListe
+				etiquette="Subvention"
+				name="subventionId"
+				options={f.disponibles.map((s) => ({
+					valeur: String(s.id),
+					libelle: `${s.libelle}, ${formaterMontant(s.reste)} à affecter`
+				}))}
+				bind:valeur={subventionId}
+				erreur={erreurs.subventionId}
+			/>
+			{#key montantPropose}
+				<ChampMontant
+					etiquette="Montant"
+					name="montant"
+					required
+					valeur={saisie.montant ?? montantPropose}
+					erreur={erreurs.montant}
+					aide="Il reste {formaterMontant(f.aFinancer)} à financer sur ce bien."
+				/>
+			{/key}
+		</form>
+		{#snippet pied()}
+			<Bouton type="submit" form="form-affectation" occupe={envoi.occupe}>Affecter</Bouton>
+		{/snippet}
+	</Panneau>
 	<Panneau ouvert={modification} titre="Modifier {b.libelle}" {fermer} bind:modifie>
 		<form
 			id="form-bien"
@@ -258,6 +348,10 @@
 		min-height: var(--espace-row);
 		padding: var(--espace-2) var(--espace-3);
 		overflow-wrap: anywhere;
+	}
+
+	.achats .part {
+		grid-template-columns: minmax(0, 1fr) auto auto;
 	}
 
 	.achats li + li {

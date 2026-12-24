@@ -80,6 +80,7 @@ import {
 import type { DateCivile } from '#lib/domaine/dates.ts';
 import type { Depots } from '../ports.ts';
 import { biensTouches, controlerCouts } from '#lib/domaine/biens/index.ts';
+import { controlerFinancement, subventionsTouchees } from '#lib/domaine/biens/subventions.ts';
 import { exerciceDeDate, soldeCompte, soldeDepart } from '#lib/domaine/etats/soldes.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import {
@@ -190,16 +191,19 @@ function referencesSaisie(o: Pick<Outils, 'depots'>): ReferencesSaisie {
 	};
 }
 
-/** B2 et B4 : le coût d'un bien se lit sur toutes ses factures, une fois celle-ci écrite. */
+/** B2 à B4 : coût et subvention se lisent sur toutes leurs Lignes, une fois celle-ci écrite. */
 const controlerBiens = (
 	o: Pick<Outils, 'depots'>,
 	avant: GrandJournal,
 	lignes: BrouillonValide['lignes']
 ): Resultat<true> => {
 	const ids = biensTouches(lignes);
-	if (ids.length === 0) return succes(true);
-	const r = controlerCouts(avant, o.depots.operations.journal(), ids);
-	if (r.ok || r.erreur.code !== 'bien_fige') return r;
+	const subventions = subventionsTouchees(lignes);
+	if (ids.length === 0 && subventions.length === 0) return succes(true);
+	const apres = o.depots.operations.journal();
+	const r = controlerCouts(avant, apres, ids);
+	if (r.ok) return controlerFinancement(apres, ids, subventions);
+	if (r.erreur.code !== 'bien_fige') return r;
 	const rang = lignes.findIndex((l) => l.immobilisationId === r.erreur.details?.bienId);
 	return echec('bien_fige', { champ: `lignes.${rang}.bien` });
 };
@@ -959,6 +963,7 @@ export function creerOperations(socle: Socle, executer: Executer, lire: Lire) {
 					comptes: sansNumero(comptesTenus(n.comptes)),
 					groupes: depots.parametrage.groupes(),
 					biens: depots.biens.biens(),
+					subventions: depots.biens.subventions(),
 					sessions: sessionsDeSaisie(depots.operations.journal()),
 					exercices: depots.exercices.lister(),
 					recents: recents(depots.operations.journal()),

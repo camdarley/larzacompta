@@ -7,7 +7,7 @@
  */
 import { ajouterJours, jours360, type DateCivile } from '../dates.ts';
 import { bornesExercice, libelleExercice, type Exercice } from '../exercices.ts';
-import type { BienJ, GrandJournal, LigneJ, SubventionJ } from '../journal.ts';
+import type { AffectationJ, BienJ, GrandJournal, LigneJ, SubventionJ } from '../journal.ts';
 import { centimes, prorata, sommeCentimes, type Centimes } from '../montant.ts';
 import type { CodeSysteme } from '../parametrage.ts';
 import { coutDuBien } from './index.ts';
@@ -52,11 +52,62 @@ export const montantSubvention = (
 			.flatMap((o) => o.lignes.filter((l) => l.subventionId === id).map((l) => l.montant))
 	);
 
-/** Part d'une subvention qui finance ce bien. Rien tant qu'elle n'est pas accordée. */
+/** Des sommes ramenées ensemble sous un plafond, au prorata, sans perdre un centime. */
+function plafonner(sommes: readonly Centimes[], plafond: Centimes): Centimes[] {
+	const total = sommeCentimes(sommes);
+	if (total <= plafond) return [...sommes];
+	const cumul = (n: number) =>
+		plafond <= 0 ? 0 : prorata(plafond, sommeCentimes(sommes.slice(0, n)), total);
+	return sommes.map((_, i) => centimes(cumul(i + 1) - cumul(i)));
+}
+
+type Affectation = { s: SubventionJ; a: AffectationJ };
+
+const parAnciennete = (x: Affectation, y: Affectation) =>
+	x.a.depuis < y.a.depuis ? -1 : x.a.depuis > y.a.depuis ? 1 : x.a.id - y.a.id;
+
+/** Ce que chaque part finance d'un bien, sans dépasser le coût connu ce jour-là. */
+export function financementAvant(
+	j: Pick<GrandJournal, 'operations' | 'subventions'>,
+	bienId: number,
+	jour: DateCivile
+): Map<number, Centimes> {
+	const siennes = j.subventions
+		.flatMap((s) => s.affectations.map((a) => ({ s, a })))
+		.filter(({ a }) => a.immobilisationId === bienId && a.depuis < jour)
+		.filter(({ s }) => montantSubvention(j, s.id, jour) > 0)
+		.sort(parAnciennete);
+	const cout = coutDuBien(j, bienId, ajouterJours(jour, -1));
+	const retenues = plafonner(
+		siennes.map((x) => x.a.montant),
+		cout
+	);
+	return new Map(siennes.map((x, i) => [x.a.id, retenues[i]!]));
+}
+
+/**
+ * Part d'une subvention qui finance ce bien : ni plus que son coût, ni plus que l'accordé, à cette date.
+ * Un bien qui ne sert pas encore ne prend rien aux autres. L'écart se rattrape dès qu'il se comble.
+ */
 export function partAvant(j: JournalBiens, s: SubventionJ, b: BienJ, jour: DateCivile): Centimes {
-	const siennes = s.affectations.filter((a) => a.immobilisationId === b.id && a.depuis < jour);
-	if (siennes.length === 0 || montantSubvention(j, s.id, jour) <= 0) return ZERO;
-	return sommeCentimes(siennes.map((a) => a.montant));
+	if (!s.affectations.some((a) => a.immobilisationId === b.id && a.depuis < jour)) return ZERO;
+	const compte = (id: number) => {
+		const x = j.biens.find((y) => y.id === id);
+		const enService = x?.miseEnService != null && x.miseEnService < jour;
+		return x !== undefined && (enService || sortiAvant(x, jour));
+	};
+	const actives = s.affectations
+		.filter((a) => a.depuis < jour && compte(a.immobilisationId))
+		.map((a) => ({ s, a }))
+		.sort(parAnciennete);
+	const parBien = new Map(
+		actives.map(({ a }) => [a.immobilisationId, financementAvant(j, a.immobilisationId, jour)])
+	);
+	const parts = plafonner(
+		actives.map(({ a }) => parBien.get(a.immobilisationId)?.get(a.id) ?? ZERO),
+		montantSubvention(j, s.id, jour)
+	);
+	return sommeCentimes(parts.filter((_, i) => actives[i]!.a.immobilisationId === b.id));
 }
 
 /** Au rythme du bien : même proportion du coût, et le reste à sa sortie (B5). */
@@ -169,6 +220,8 @@ export type AnneeDuPlan = {
 	part: Centimes;
 	amorti: Centimes;
 	reste: Centimes;
+	/** Ce que les subventions du bien rendent cette année-là. */
+	reprise: Centimes;
 };
 
 /** Exercices tenus, puis ceux qui viendront, du même mois de début. */
@@ -211,7 +264,8 @@ export function planDuBien(
 			cloture: e.statut === 'cloture',
 			part: moins(p.apres.amorti, p.avant.amorti),
 			amorti: p.apres.amorti,
-			reste: p.apres.sorti ? ZERO : moins(coutAvant(j, b, suivant), p.apres.amorti)
+			reste: p.apres.sorti ? ZERO : moins(coutAvant(j, b, suivant), p.apres.amorti),
+			reprise: moins(repriseDe(p.apres), repriseDe(p.avant))
 		});
 		const termine = jours360(b.miseEnService, suivant) >= b.dureeAnnees * JOURS_PAR_AN;
 		if ((termine || p.apres.sorti) && !resteAVenir(j, b, suivant)) break;
@@ -219,6 +273,10 @@ export function planDuBien(
 	return plan;
 }
 
-/** Une facture datée plus tard se rattrape encore après la fin du plan. */
+const repriseDe = (p: PositionBien) => sommeCentimes(p.subventions.map((s) => s.reprise));
+
+/** Une facture ou une subvention datée plus tard se rattrape encore après la fin du plan. */
 const resteAVenir = (j: JournalBiens, b: BienJ, jour: DateCivile) =>
-	coutDuBien(j, b.id) !== coutAvant(j, b, jour);
+	coutDuBien(j, b.id) !== coutAvant(j, b, jour) ||
+	j.subventions.some((s) => partAvant(j, s, b, JAMAIS) !== partAvant(j, s, b, jour));
+const JAMAIS = '9999-12-31';

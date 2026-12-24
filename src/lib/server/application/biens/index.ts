@@ -5,14 +5,18 @@ import {
 	exerciceQuiFige,
 	miseEnServicePlausible
 } from '#lib/domaine/biens/index.ts';
+import { clotureQuiCompte, deciderAffectation } from '#lib/domaine/biens/subventions.ts';
+import { formaterMontant, type Centimes } from '#lib/domaine/montant.ts';
 import { ficheBien, suiviBiens, type FicheBien, type SuiviBiens } from '#lib/domaine/biens/vues.ts';
 import type { Exercice } from '#lib/domaine/exercices.ts';
 import type { BienJ } from '#lib/domaine/journal.ts';
-import { libelleDisponible } from '#lib/domaine/parametrage.ts';
+import { designe, libelleDisponible } from '#lib/domaine/parametrage.ts';
 import { echec, succes, type Resultat } from '#lib/domaine/resultat.ts';
 import { assurerNaturesDesBiens } from '../parametrage/index.ts';
 import type { CasUsage, Ctx, Executer, Lire, Outils, Socle } from '../executer.ts';
 import type { EntreeBien } from '../ports.ts';
+
+export type EntreeAffectation = { bienId: number; subventionId: number; montant: Centimes };
 
 function controlerFiche(o: Outils, e: EntreeBien, avant?: BienJ): Resultat<true> {
 	if (!dureeValide(e.dureeAnnees)) return echec('bien_invalide', { champ: 'dureeAnnees' });
@@ -120,7 +124,122 @@ export function creerBiens({ depots }: Socle, executer: Executer, lire: Lire) {
 		}
 	};
 
+	const casCreerSubvention: CasUsage<string, { id: number; libelle: string }> = {
+		droit: 'saisir',
+		faire(o, libelle) {
+			const libre = libelleDisponible(libelle, o.depots.biens.subventions());
+			if (!libre.ok) return libre;
+			const acces = o.ctx.acces as NonNullable<Ctx['acces']>;
+			const id = o.depots.biens.creerSubvention({
+				libelle,
+				creeLe: o.ctx.maintenant,
+				creePar: acces.id
+			});
+			o.noter({
+				evenement: 'subvention.creee',
+				entiteType: 'subvention',
+				entiteId: id,
+				resume: `a créé la subvention d’investissement « ${libelle} ».`,
+				apres: { libelle }
+			});
+			return succes({ id, libelle });
+		}
+	};
+
+	const casRenommerSubvention: CasUsage<{ id: number; libelle: string }, true> = {
+		droit: 'saisir',
+		faire(o, { id, libelle }) {
+			const toutes = o.depots.biens.subventions();
+			const avant = toutes.find((s) => s.id === id);
+			if (avant === undefined) return echec('element_introuvable');
+			const libre = libelleDisponible(libelle, toutes, id);
+			if (!libre.ok) return libre;
+			o.depots.biens.renommerSubvention(id, libelle);
+			o.noter({
+				evenement: 'subvention.renommee',
+				entiteType: 'subvention',
+				entiteId: id,
+				resume: `a renommé la subvention « ${avant.libelle} » en « ${libelle} ».`,
+				avant: { libelle: avant.libelle },
+				apres: { libelle }
+			});
+			return succes(true);
+		}
+	};
+
+	const casRetirerSubvention: CasUsage<number, true> = {
+		droit: 'saisir',
+		faire(o, id) {
+			const s = o.depots.biens.subventions().find((x) => x.id === id);
+			if (s === undefined) return echec('element_introuvable');
+			if (o.depots.biens.subventionUtilisee(id)) return echec('element_utilise');
+			o.depots.biens.supprimerSubvention(id);
+			o.noter({
+				evenement: 'subvention.supprimee',
+				entiteType: 'subvention',
+				entiteId: id,
+				resume: `a supprimé la subvention d’investissement « ${s.libelle} ».`,
+				avant: s
+			});
+			return succes(true);
+		}
+	};
+
+	const casAffecter: CasUsage<EntreeAffectation, true> = {
+		droit: 'saisir',
+		faire(o, { bienId, subventionId, montant }) {
+			const j = o.depots.operations.journal();
+			const bien = j.biens.find((b) => b.id === bienId);
+			const s = j.subventions.find((x) => x.id === subventionId);
+			if (bien === undefined || s === undefined) return echec('element_introuvable');
+			const depuis = deciderAffectation(j, s, bien, montant);
+			if (!depuis.ok) return depuis;
+			o.depots.biens.affecter({
+				subventionId,
+				immobilisationId: bienId,
+				depuis: depuis.valeur,
+				montant
+			});
+			o.noter({
+				evenement: 'subvention.affectee',
+				entiteType: 'immobilisation',
+				entiteId: bienId,
+				resume: `a affecté ${formaterMontant(montant)} de « ${s.libelle} » au bien « ${bien.libelle} ».`,
+				apres: { subventionId, montant, depuis: depuis.valeur }
+			});
+			return succes(true);
+		}
+	};
+
+	const casDesaffecter: CasUsage<number, true> = {
+		droit: 'saisir',
+		faire(o, id) {
+			const j = o.depots.operations.journal();
+			const s = j.subventions.find((x) => x.affectations.some((a) => a.id === id));
+			const a = s?.affectations.find((x) => x.id === id);
+			if (s === undefined || a === undefined) return echec('element_introuvable');
+			const compte = clotureQuiCompte(j, s, a);
+			if (compte !== null) return echec('affectation_comptee', { exercice: compte.libelle });
+			const bien = o.depots.biens.biens().find((b) => b.id === a.immobilisationId);
+			o.depots.biens.retirerAffectation(id);
+			o.noter({
+				evenement: 'subvention.desaffectee',
+				entiteType: 'immobilisation',
+				entiteId: a.immobilisationId,
+				resume: `a retiré ${formaterMontant(a.montant)} de « ${s.libelle} » du bien « ${bien?.libelle ?? ''} ».`,
+				avant: a
+			});
+			return succes(true);
+		}
+	};
+
 	return {
+		creerSubvention: (ctx: Ctx, libelle: string) => executer(casCreerSubvention, ctx, libelle),
+		renommerSubvention: (ctx: Ctx, e: { id: number; libelle: string }) =>
+			executer(casRenommerSubvention, ctx, e),
+		retirerSubvention: (ctx: Ctx, id: number) => executer(casRetirerSubvention, ctx, id),
+		affecter: (ctx: Ctx, e: EntreeAffectation) => executer(casAffecter, ctx, e),
+		desaffecter: (ctx: Ctx, id: number) => executer(casDesaffecter, ctx, id),
 		/** L'entrée de navigation n'existe que si l'association suit des biens. */
 		suivis(ctx: Ctx): Resultat<boolean> {
 			return lire(
@@ -128,12 +247,15 @@ export function creerBiens({ depots }: Socle, executer: Executer, lire: Lire) {
 				'consulter_suivi',
 				() =>
 					depots.biens.biens().length > 0 ||
-					depots.parametrage.natures().some((n) => n.role === 'immobilisation')
+					depots.biens.subventions().length > 0 ||
+					depots.parametrage.natures().some(designe)
 			);
 		},
 		liste(ctx: Ctx, e: Exercice): Resultat<SuiviBiens> {
 			return lire(ctx, 'consulter_suivi', () =>
-				suiviBiens(depots.operations.journal(), e, depots.parametrage.actions())
+				suiviBiens(depots.operations.journal(), e, depots.parametrage.actions(), (id) =>
+					depots.biens.subventionUtilisee(id)
+				)
 			);
 		},
 		fiche(ctx: Ctx, id: number): Resultat<FicheBien> {

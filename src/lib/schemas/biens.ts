@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { DUREE_MAX } from '#lib/domaine/biens/index.ts';
 import { dateValide } from '#lib/domaine/dates.ts';
+import { montantTexte } from './creances.ts';
 
 const vide = z.literal('').transform(() => null);
 
@@ -22,6 +23,16 @@ export const schemaBien = z.object({
 		.min(1, 'bien_invalide')
 		.max(DUREE_MAX, 'bien_invalide'),
 	actionId: z.union([vide, z.coerce.number().int().positive()]).nullable().default(null)
+});
+
+export const schemaSubvention = schemaBien.pick({ libelle: true });
+export const schemaSubventionExistante = schemaSubvention.extend({
+	id: z.coerce.number().int().positive()
+});
+export const schemaAffectation = z.object({
+	bienId: z.coerce.number().int().positive(),
+	subventionId: z.coerce.number({ message: 'champ_requis' }).int().positive('champ_requis'),
+	montant: montantTexte
 });
 
 export const schemaIdBien = z.object({ id: z.coerce.number().int().positive() });

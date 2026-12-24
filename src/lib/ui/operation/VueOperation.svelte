@@ -12,6 +12,7 @@
 		comptes: Noms;
 		natures: Noms;
 		biens: Noms;
+		subventions: Noms;
 		actions: Noms;
 		exercices: Noms;
 		exerciceCourantId: number | null;
@@ -22,6 +23,7 @@
 		comptes,
 		natures,
 		biens,
+		subventions,
 		actions,
 		exercices,
 		exerciceCourantId
@@ -92,6 +94,9 @@
 						</p>
 						{#if l.immobilisationId}
 							<p class="t-caption t-muted">Bien durable : {nom(biens, l.immobilisationId)}</p>
+						{/if}
+						{#if l.subventionId}
+							<p class="t-caption t-muted">Subvention : {nom(subventions, l.subventionId)}</p>
 						{/if}
 						{#if l.exerciceRattachementId !== exerciceCourantId}
 							<Pastille etat="rattachee" texte="Sur {nom(exercices, l.exerciceRattachementId)}" />

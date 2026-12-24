@@ -203,6 +203,68 @@ describe('subvention et sortie', () => {
 	});
 });
 
+describe('parts plafonnées à ce qui est connu à chaque date', () => {
+	const reprises = (j: GrandJournal) => planDuBien(j, FRITEUSE).map((a) => a.reprise);
+
+	it('accordée en deux fois, elle ne compte pas avant d’être accordée', () => {
+		const j = avecAide({
+			operations: [
+				achat(1, '2026-09-01', 3000),
+				aide(2, '2026-09-10', 500),
+				aide(3, '2027-10-01', 1300)
+			]
+		});
+		expect(reprises(j)).toEqual([100_00, 620_00, 360_00, 360_00, 360_00]);
+	});
+
+	it('un bien payé en deux fois ne reprend pas plus que son coût du moment', () => {
+		const j = avecAide({
+			operations: [
+				achat(1, '2026-09-01', 1000),
+				achat(3, '2027-10-01', 2000),
+				aide(2, '2026-09-10', 1800)
+			]
+		});
+		expect(reprises(j)[0]).toBe(200_00);
+		expect(reprises(j).reduce((t, a) => t + a, 0)).toBe(1800_00);
+	});
+
+	it('réduite ensuite, elle se corrige dans l’année qui la réduit', () => {
+		const j = avecAide();
+		j.operations.push(
+			ligne(3, '2027-10-01', -300_00, { natureId: 2, subventionId: 1, estReduction: true })
+		);
+		expect(reprises(j)).toEqual([360_00, 240_00, 300_00, 300_00, 300_00]);
+		expect(balance(j, E2, P)).toMatchObject({ anomalies: [] });
+	});
+
+	it('deux biens se partagent ce qui est accordé, au centime', () => {
+		const sono: BienJ = { ...FRITEUSE, id: 2, libelle: 'Sono' };
+		const j = avecAide({
+			biens: [FRITEUSE, sono],
+			operations: [
+				achat(1, '2026-09-01', 3000),
+				ligne(2, '2026-09-01', -1000_00, { natureId: 1, immobilisationId: 2 }),
+				ligne(3, '2026-09-10', 1000_01, { natureId: 2, subventionId: 1 })
+			],
+			subventions: [
+				{
+					id: 1,
+					libelle: 'Mairie fictive',
+					affectations: [
+						{ id: 1, immobilisationId: 1, depuis: '2026-09-01', montant: c(1000_00) },
+						{ id: 2, immobilisationId: 2, depuis: '2026-09-01', montant: c(500_00) }
+					]
+				}
+			]
+		});
+		const total = [FRITEUSE, sono]
+			.flatMap((b) => planDuBien(j, b))
+			.reduce((t, a) => t + a.reprise, 0);
+		expect(total).toBe(1000_01);
+	});
+});
+
 describe('propriétés', () => {
 	const jour = fc
 		.tuple(
@@ -223,9 +285,10 @@ describe('propriétés', () => {
 		),
 		service: jour,
 		dureeAnnees: fc.integer({ min: 1, max: 12 }),
-		aide: fc.option(fc.record({ date: jour, part: fc.integer({ min: 1, max: 100 }) }), {
-			nil: null
-		}),
+		aide: fc.option(
+			fc.record({ date: jour, suite: jour, part: fc.integer({ min: 1, max: 100 }) }),
+			{ nil: null }
+		),
 		sortie: fc.option(jour, { nil: null })
 	});
 
@@ -244,14 +307,16 @@ describe('propriétés', () => {
 							? null
 							: { le: x.sortie, motif: 'rebut', note: null, venteOperationId: null }
 				};
-				const montantAide = x.aide
-					? Math.max(1, Math.floor((x.achats[0]!.montant * x.aide.part) / 100))
-					: 0;
+				const montantAide = x.aide ? Math.max(1, Math.floor((cout * x.aide.part) / 100)) : 0;
 				const operations = x.achats.map((a, i) =>
 					ligne(i + 1, a.date, -a.montant, { natureId: a.natureId, immobilisationId: 1 })
 				);
 				if (x.aide) {
-					operations.push(ligne(9, x.aide.date, montantAide, { natureId: 2, subventionId: 1 }));
+					// Accordée en deux fois : rien ne compte avant.
+					const debut = Math.floor(montantAide / 3);
+					const deux = { natureId: 2, subventionId: 1 };
+					if (debut > 0) operations.push(ligne(9, x.aide.date, debut, deux));
+					operations.push(ligne(10, x.aide.suite, montantAide - debut, deux));
 				}
 				const j = jeu({
 					operations,
@@ -271,6 +336,7 @@ describe('propriétés', () => {
 
 				if (bien.sortie === null) {
 					const plan = planDuBien(j, bien);
+					expect(plan.reduce((t, a) => t + a.reprise, 0)).toBe(montantAide);
 					expect(plan.reduce((t, a) => t + a.part, 0)).toBe(cout);
 					expect(plan.at(-1)!.reste).toBe(0);
 				}
@@ -279,6 +345,8 @@ describe('propriétés', () => {
 					const b = balance(j, e, P);
 					const { resultat } = compteDeResultat(j, e, P);
 					expect(b.anomalies).toEqual([]);
+					// Ni le bien ni la subvention ne rendent plus que ce qu'ils ont reçu à cette date.
+					expect((soldes(b)['139'] ?? 0) + (soldes(b)['131'] ?? 0)).toBeLessThanOrEqual(0);
 					expect(b.debit).toBe(b.credit);
 					expect(b.resultat).toBe(resultat);
 					expect(equationDeControle(j, e, P).difference).toBe(0);

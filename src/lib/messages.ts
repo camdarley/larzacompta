@@ -217,6 +217,15 @@ const MESSAGES = {
 		'« {bien} » serait mis en service avant son premier achat, daté du {date}. Corrigez l’une des deux dates.',
 	cout_negatif:
 		'Les remboursements de « {bien} » dépasseraient ses achats. Vérifiez le montant ou le bien choisi.',
+	affectation_subvention: 'Il reste {montant} à affecter sur « {subvention} ».',
+	affectation_cout: 'Il reste {montant} à financer sur « {bien} ».',
+	affectation_comptee: '{exercice} est clôturé et compte déjà cette part : elle ne se retire plus.',
+	subvention_affectee:
+		'« {subvention} » finance déjà des biens pour {montant}. Retirez d’abord sa part, sur la fiche du bien.',
+	subvention_negative:
+		'Les remboursements de « {subvention} » dépasseraient ce qui a été accordé. Vérifiez le montant ou la subvention choisie.',
+	bien_finance:
+		'« {bien} » coûterait moins que les {montant} de subventions qui le financent. Retirez d’abord une part, sur sa fiche.',
 	subvention_requise: 'Choisissez la subvention reçue, ou créez-la.',
 	role_fige: 'Cette Nature a déjà servi. Pour suivre autre chose, créez une nouvelle Nature.',
 	montant_invalide: 'Ce montant n’est pas lisible. Écrivez par exemple 1 000,50 ou 220+180.',

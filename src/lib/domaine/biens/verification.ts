@@ -2,7 +2,8 @@
 import type { GrandJournal } from '../journal.ts';
 import type { Nature } from '../parametrage.ts';
 import { ajouterJours } from '../dates.ts';
-import { amortiAvant, lignesCalculees, montantSubvention, perduAvant } from './amortissement.ts';
+import { amortiAvant, lignesCalculees, perduAvant } from './amortissement.ts';
+import { excesDeFinancement } from './subventions.ts';
 import { achatsDuBien, coutDuBien } from './index.ts';
 
 type Violation = { invariant: string; message: string };
@@ -51,19 +52,7 @@ export function violationsBiens(
 				});
 			}
 		}
-		const recu = j.subventions
-			.flatMap((s) => s.affectations)
-			.filter((a) => a.immobilisationId === b.id)
-			.reduce((t, a) => t + a.montant, 0);
-		if (recu > Math.max(cout, 0)) {
-			v.push({ invariant: 'B3', message: `${nom} : ses subventions dépassent son coût.` });
-		}
 	}
-	for (const s of j.subventions) {
-		const affecte = s.affectations.reduce((t, a) => t + a.montant, 0);
-		if (affecte > Math.max(montantSubvention(j, s.id), 0)) {
-			v.push({ invariant: 'B3', message: `Subvention ${s.id} : affectée au-delà de son montant.` });
-		}
-	}
+	v.push(...excesDeFinancement(j).map((message) => ({ invariant: 'B3', message })));
 	return v;
 }

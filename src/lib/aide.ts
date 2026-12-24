@@ -44,6 +44,16 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'subvention-investissement',
+		titre: 'Subvention reçue pour un bien durable',
+		paragraphes: [
+			'Une subvention qui paie un équipement ne compte pas en une fois : elle suit le bien qu’elle finance. Avec 1 800 € pour une friteuse de 3 000 € sur 5 ans, une année pleine compte 600 € de coût et 360 € de subvention, soit 240 € à la charge de l’association.',
+			'Dans Réglages, Natures, choisissez « Des subventions d’investissement » pour la Nature qui la suit. Saisissez ensuite la recette : l’outil demande quelle subvention elle fait entrer. Accordée mais pas encore reçue, elle s’enregistre avec « Pas encore réglé » et figure dans les Créances.',
+			'Ouvrez alors le bien dans « Immobilisations » et choisissez « Affecter une subvention ». Une subvention peut financer plusieurs biens. Ce qui n’est affecté à aucun bien reste hors du résultat, et la liste le signale.',
+			'Une part se retire tant qu’aucun Exercice clôturé ne la compte. Ajoutée après une clôture, elle rattrape les années passées dans le premier Exercice encore ouvert.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -409,6 +419,12 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Amortissement',
 		ancre: 'amortissement',
 		definition: 'Part du coût d’un bien durable qui compte dans une année.'
+	},
+	{
+		terme: 'Subvention d’investissement',
+		ancre: 'subvention-investissement',
+		definition:
+			'Subvention reçue pour acheter un bien durable : elle compte au même rythme que lui.'
 	},
 	{
 		terme: 'Bien durable',

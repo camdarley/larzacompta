@@ -62,6 +62,24 @@ export function creerDepotBiens(base: Base): DepotBiens {
 				duree_annees = @dureeAnnees, action_id = @actionId
 			WHERE id = @id
 		`),
+		creerSubvention: base.prepare(
+			'INSERT INTO subvention (libelle, cree_le, cree_par) VALUES (@libelle, @creeLe, @creePar)'
+		),
+		renommerSubvention: base.prepare('UPDATE subvention SET libelle = ? WHERE id = ?'),
+		supprimerSubvention: base.prepare('DELETE FROM subvention WHERE id = ?'),
+		subventionUtilisee: base
+			.prepare(
+				`SELECT EXISTS (SELECT 1 FROM ligne WHERE subvention_id = @id)
+				     OR EXISTS (SELECT 1 FROM subvention_affectation WHERE subvention_id = @id)`
+			)
+			.pluck(),
+		affecter: base.prepare(`
+			INSERT INTO subvention_affectation (subvention_id, immobilisation_id, depuis, montant_centimes)
+			VALUES (@subventionId, @immobilisationId, @depuis, @montant)
+			ON CONFLICT (subvention_id, immobilisation_id, depuis)
+			DO UPDATE SET montant_centimes = montant_centimes + excluded.montant_centimes
+		`),
+		retirerAffectation: base.prepare('DELETE FROM subvention_affectation WHERE id = ?'),
 		supprimerBien: base.prepare('DELETE FROM immobilisation WHERE id = ?'),
 		utilise: base
 			.prepare(
@@ -90,6 +108,21 @@ export function creerDepotBiens(base: Base): DepotBiens {
 		supprimerBien(id) {
 			r.supprimerBien.run(id);
 		},
-		bienUtilise: (id) => r.utilise.get({ id }) === 1
+		bienUtilise: (id) => r.utilise.get({ id }) === 1,
+		creerSubvention: ({ libelle, creeLe, creePar }) =>
+			Number(r.creerSubvention.run({ libelle, creeLe, creePar }).lastInsertRowid),
+		renommerSubvention(id, libelle) {
+			r.renommerSubvention.run(libelle, id);
+		},
+		supprimerSubvention(id) {
+			r.supprimerSubvention.run(id);
+		},
+		subventionUtilisee: (id) => r.subventionUtilisee.get({ id }) === 1,
+		affecter({ subventionId, immobilisationId, depuis, montant }) {
+			r.affecter.run({ subventionId, immobilisationId, depuis, montant });
+		},
+		retirerAffectation(id) {
+			r.retirerAffectation.run(id);
+		}
 	};
 }

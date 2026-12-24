@@ -10,6 +10,7 @@ import type {
 	LiaisonJ,
 	OperationJ,
 	PhaseSession,
+	AffectationJ,
 	SubventionJ,
 	TypeComptage,
 	TypeLiaison
@@ -500,6 +501,13 @@ export type DepotBiens = {
 	supprimerBien(id: number): void;
 	/** Une Ligne le désigne, même celle d'une Opération annulée. */
 	bienUtilise(id: number): boolean;
+	creerSubvention(s: { libelle: string; creeLe: Instant; creePar: number }): number;
+	renommerSubvention(id: number, libelle: string): void;
+	supprimerSubvention(id: number): void;
+	subventionUtilisee(id: number): boolean;
+	/** Une part de plus pour le même bien et le même Exercice s'ajoute à la première. */
+	affecter(a: Omit<AffectationJ, 'id'> & { subventionId: number }): void;
+	retirerAffectation(id: number): void;
 };
 
 export type Depots = {

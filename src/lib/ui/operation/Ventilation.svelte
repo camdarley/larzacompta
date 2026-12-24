@@ -35,6 +35,11 @@
 			natures: ReadonlySet<number>;
 			creer: (b: NouveauBien) => Promise<number | Record<string, string>>;
 		};
+		subventions?: {
+			options: readonly OptionRecherche[];
+			natures: ReadonlySet<number>;
+			creer: (libelle: string) => Promise<number | null>;
+		};
 	};
 
 	let {
@@ -50,7 +55,8 @@
 		creerAction,
 		ligneDeRecette,
 		etiquettes = [],
-		biens
+		biens,
+		subventions
 	}: Props = $props();
 
 	/** La date a pu changer : rattachée à son propre Exercice, la Ligne n'a rien à dire. */
@@ -78,6 +84,7 @@
 		copie.rattachementId = l.rattachementId;
 		copie.rattachementOuvert = l.rattachementOuvert;
 		copie.bienId = l.bienId;
+		copie.subventionId = l.subventionId;
 		copie.note = l.note;
 		copie.noteOuverte = l.noteOuverte;
 		focusMontant(copie);
@@ -225,6 +232,28 @@
 						erreur={erreurs[`lignes.${i}.bien`]}
 						creer={biens.creer}
 					/>
+				</div>
+			{/if}
+
+			{#if subventions && l.natureId !== null && subventions.natures.has(l.natureId)}
+				<div class="complement">
+					<SelecteurRecherche
+						etiquette="Subvention de la {nom.toLocaleLowerCase('fr')}"
+						id="ligne-{l.cle}-subvention"
+						options={subventions.options}
+						bind:valeur={l.subventionId}
+						placeholder={subventions.options.length === 0
+							? 'Écrivez qui la verse, pour la créer'
+							: 'Subvention'}
+						creer={subventions.creer}
+						libelleCreer={(t) => `Créer la subvention ${t}`}
+						erreur={erreurs[`lignes.${i}.subvention`]}
+						aide="Elle compte au même rythme que le bien qu’elle finance. Affectez-la ensuite dans Immobilisations."
+					>
+						{#snippet terme()}<AideTerme ancre="subvention-investissement"
+								>Subvention d’investissement</AideTerme
+							>{/snippet}
+					</SelecteurRecherche>
 				</div>
 			{/if}
 

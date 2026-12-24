@@ -300,3 +300,157 @@ describe('la fiche se corrige', () => {
 		});
 	});
 });
+
+describe('FR-48 : subvention d’investissement', () => {
+	function avecAide() {
+		const m = avecMateriel();
+		const { i } = m;
+		const natureId = valeur(
+			i.app.parametrage.creerNature(i.ctx(), {
+				libelle: 'Aide à l’équipement',
+				groupeId: i.app.socle.depots.parametrage.groupes()[0]!.id,
+				neutre: true,
+				role: 'subvention_investissement'
+			})
+		);
+		const aide = valeur(i.app.biens.creerSubvention(i.ctx(), 'Mairie fictive')).id;
+		const bien = valeur(m.creerBien('Friteuse')).id;
+		valeur(m.acheter(3000, {}, { immobilisationId: bien }));
+		const recevoir = (euros: number, partiel: object = {}) =>
+			m.acheter(
+				euros,
+				{ intention: 'recette', libelle: 'Aide', ...partiel },
+				{
+					natureId,
+					subventionId: aide
+				}
+			);
+		const affecter = (euros: number, bienId = bien) =>
+			i.app.biens.affecter(i.ctx(), {
+				bienId,
+				subventionId: aide,
+				montant: centimes(euros * 100)
+			});
+		const suivi = () => valeur(i.app.biens.liste(i.ctx(), m.exercice)).subventions[0]!;
+		return { ...m, natureId, aide, bien, recevoir, affecter, suivi };
+	}
+
+	it('hors du résultat tant qu’elle n’est pas affectée, puis au rythme du bien', () => {
+		const { i, bien, recevoir, affecter, suivi, resultat } = avecAide();
+		expect(code(affecter(1800))).toBe('affectation_subvention');
+		valeur(recevoir(1800));
+		expect(resultat()).toBe(-543_33);
+		expect(suivi()).toMatchObject({ montant: 1800_00, affecte: 0, reste: 1800_00 });
+		valeur(affecter(1800));
+		expect(resultat()).toBe(-543_33 + 326_00);
+		expect(suivi().reste).toBe(0);
+		const { plan } = valeur(i.app.biens.fiche(i.ctx(), bien));
+		expect(plan[1]).toMatchObject({ part: 600_00, reprise: 360_00 });
+		expect(plan.reduce((t, a) => t + a.reprise, 0)).toBe(1800_00);
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+	});
+
+	it('accordée mais pas encore reçue, elle est une Créance sans effet au résultat', () => {
+		const { i, exercice, recevoir, affecter, resultat } = avecAide();
+		valeur(recevoir(1800, { compteId: null, modePaiement: null, tiers: 'Mairie fictive' }));
+		expect(resultat()).toBe(-543_33);
+		const t = valeur(i.app.etats.tresorerie(i.ctx(), exercice));
+		expect(JSON.stringify(t)).toContain('180000');
+		valeur(affecter(1800));
+		expect(resultat()).toBe(-543_33 + 326_00);
+	});
+
+	it('une subvention pour deux biens, chacun à son rythme', () => {
+		const { i, creerBien, acheter, recevoir, affecter, suivi } = avecAide();
+		const sono = valeur(creerBien('Sono', { dureeAnnees: 1 })).id;
+		valeur(acheter(500, {}, { immobilisationId: sono }));
+		valeur(recevoir(1800));
+		expect(affecter(600, sono)).toMatchObject({ erreur: { code: 'affectation_cout' } });
+		valeur(affecter(200, sono));
+		valeur(affecter(100, sono));
+		valeur(affecter(1500));
+		expect(code(affecter(1))).toBe('affectation_subvention');
+		expect(suivi().reste).toBe(0);
+		const fiche = valeur(i.app.biens.fiche(i.ctx(), sono));
+		expect(fiche.financements.map((f) => f.montant)).toEqual([300_00]);
+		expect(fiche.plan[0]).toMatchObject({ part: 452_78, reprise: 271_67 });
+	});
+
+	it('B3 : ni la recette ni le coût ne descendent sous la part affectée', () => {
+		const { i, acheter, bien, recevoir, affecter } = avecAide();
+		const recette = valeur(recevoir(1800)).id;
+		valeur(affecter(1800));
+		expect(code(i.app.operations.annuler(i.ctx(), recette))).toBe('subvention_affectee');
+		const rendre = { intention: 'recette', libelle: 'Avoir du magasin' };
+		expect(
+			code(acheter(1300, rendre, { immobilisationId: bien, contraire: false, reduction: true }))
+		).toBe('bien_finance');
+		const part = valeur(i.app.biens.fiche(i.ctx(), bien)).financements[0]!;
+		valeur(i.app.biens.desaffecter(i.ctx(), part.id));
+		expect(code(i.app.operations.annuler(i.ctx(), recette))).toBe('ok');
+	});
+
+	it('après une clôture, la part comptée tient et un ajout rattrape dans l’Exercice ouvert', () => {
+		const { i, bien, exercice, recevoir, affecter } = avecAide();
+		valeur(recevoir(1800));
+		valeur(affecter(1000));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		const fiche = () => valeur(i.app.biens.fiche(i.ctx(), bien));
+		const avant = fiche().plan[0]!.reprise;
+		expect(code(i.app.biens.desaffecter(i.ctx(), fiche().financements[0]!.id))).toBe(
+			'affectation_comptee'
+		);
+		valeur(affecter(800));
+		expect(fiche().financements).toHaveLength(2);
+		expect(fiche().plan[0]!.reprise).toBe(avant);
+		expect(fiche().plan.reduce((t, a) => t + a.reprise, 0)).toBe(1800_00);
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+	});
+
+	it('réduite après une clôture, elle s’enregistre et l’Exercice ouvert la corrige', () => {
+		const { i, bien, acheter, natureId, aide, exercice, recevoir, affecter } = avecAide();
+		valeur(recevoir(1800));
+		valeur(affecter(1800));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		const rendre = acheter(
+			300,
+			{ libelle: 'Trop-perçu rendu', date: '2027-10-05' },
+			{ natureId, subventionId: aide }
+		);
+		expect(code(rendre)).toBe('ok');
+		const { plan } = valeur(i.app.biens.fiche(i.ctx(), bien));
+		expect(plan[0]!.reprise).toBe(326_00);
+		expect(plan.reduce((t, a) => t + a.reprise, 0)).toBe(1500_00);
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+	});
+
+	it('affectée à un bien qui ne servait pas encore, elle se retire même après une clôture', () => {
+		const { i, creerBien, acheter, exercice, recevoir, affecter } = avecAide();
+		const sono = valeur(creerBien('Sono', { miseEnService: null })).id;
+		valeur(acheter(500, {}, { immobilisationId: sono }));
+		valeur(recevoir(1800));
+		valeur(affecter(400, sono));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		const [part] = valeur(i.app.biens.fiche(i.ctx(), sono)).financements;
+		expect(part!.figeePar).toBeNull();
+		expect(code(i.app.biens.desaffecter(i.ctx(), part!.id))).toBe('ok');
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+	});
+
+	it('se renomme, et ne se supprime que si rien ne la désigne', () => {
+		const { i, aide, recevoir, suivi } = avecAide();
+		valeur(i.app.biens.renommerSubvention(i.ctx(), { id: aide, libelle: 'Région fictive' }));
+		expect(suivi()).toMatchObject({ libelle: 'Région fictive', supprimable: true });
+		const op = valeur(recevoir(100)).id;
+		valeur(i.app.operations.annuler(i.ctx(), op));
+		expect(code(i.app.biens.retirerSubvention(i.ctx(), aide))).toBe('element_utilise');
+		const autre = valeur(i.app.biens.creerSubvention(i.ctx(), 'Autre')).id;
+		expect(code(i.app.biens.retirerSubvention(i.ctx(), autre))).toBe('ok');
+	});
+});

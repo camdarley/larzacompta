@@ -77,6 +77,19 @@ describe('gel des biens (B4)', () => {
 			'UPDATE subvention_affectation SET montant_centimes = 1 WHERE id = 1',
 			'exercice_cloture'
 		);
+		// Rien n'était accordé dans l'Exercice clos : la part n'y a pas compté.
+		base.exec('SAVEPOINT essai');
+		permis('DELETE FROM subvention_affectation WHERE id = 1');
+		base.exec(`
+			ROLLBACK TO essai;
+			UPDATE exercice SET statut = 'ouvert' WHERE id = 1;
+			INSERT INTO nature (id, libelle, groupe_id, neutre, role)
+				VALUES (3, 'Aide', 1, 1, 'subvention_investissement');
+			INSERT INTO ligne (operation_id, ordre, montant_centimes, est_reduction, nature_id,
+				exercice_rattachement_id, subvention_id)
+				SELECT operation_id, 9, 100, 0, 3, exercice_rattachement_id, 1 FROM ligne WHERE id = 1;
+			UPDATE exercice SET statut = 'cloture' WHERE id = 1;
+		`);
 		refus('DELETE FROM subvention_affectation WHERE id = 1', 'exercice_cloture');
 		permis(`UPDATE subvention_affectation SET montant_centimes = 1 WHERE depuis = '2026-09-01'`);
 		permis(`DELETE FROM subvention_affectation WHERE depuis = '2026-09-01'`);

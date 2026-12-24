@@ -76,6 +76,11 @@
 	});
 	let libelle = $derived(depart.libelle);
 	let role = $derived(depart.role);
+	const AIDES_ROLE: Record<string, string> = {
+		immobilisation: 'Le coût d’un bien se répartit sur ses années d’usage.',
+		subvention_investissement:
+			'Reçue pour acheter un bien durable, elle compte au même rythme que lui.'
+	};
 	let coche = $derived(depart.neutre);
 	const neutre = $derived(coche || role !== '');
 	let numeroDepense = $derived(depart.depense);
@@ -171,7 +176,8 @@
 					</td>
 					<td>{nomGroupe(n.groupeId)}</td>
 					<td class="t-caption t-muted">
-						{#if n.role === 'immobilisation'}Biens durables{:else if n.neutre}Hors résultat{/if}
+						{#if n.role === 'immobilisation'}Biens durables{:else if n.role === 'subvention_investissement'}Subventions
+							d’investissement{:else if n.neutre}Hors résultat{/if}
 						{#if !n.actif}Désactivée{/if}
 					</td>
 				</tr>
@@ -214,13 +220,12 @@
 				name="role"
 				options={[
 					{ valeur: '', libelle: 'Des recettes ou des dépenses' },
-					{ valeur: 'immobilisation', libelle: 'Des biens durables' }
+					{ valeur: 'immobilisation', libelle: 'Des biens durables' },
+					{ valeur: 'subvention_investissement', libelle: 'Des subventions d’investissement' }
 				]}
 				bind:valeur={role}
 				erreur={erreurs.role}
-				aide={role === 'immobilisation'
-					? 'Le coût d’un bien se répartit sur ses années d’usage.'
-					: undefined}
+				aide={AIDES_ROLE[role]}
 			/>
 			{#if role === ''}
 				<CaseACocher
