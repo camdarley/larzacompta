@@ -23,3 +23,6 @@ export const schemaBien = z.object({
 		.max(DUREE_MAX, 'bien_invalide'),
 	actionId: z.union([vide, z.coerce.number().int().positive()]).nullable().default(null)
 });
+
+export const schemaIdBien = z.object({ id: z.coerce.number().int().positive() });
+export const schemaBienExistant = schemaBien.extend(schemaIdBien.shape);

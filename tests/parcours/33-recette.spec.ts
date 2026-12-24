@@ -40,7 +40,7 @@ test.beforeAll(async () => {
 	dossierEtats = mkdtempSync(join(tmpdir(), 'ape-recette-etats-'));
 	dossierV1 = mkdtempSync(join(tmpdir(), 'ape-recette-v1-'));
 	jeu = preparerInstanceEtats(dossierEtats);
-	v = await preparerInstanceV1(dossierV1);
+	v = await preparerInstanceV1(dossierV1, { biens: true });
 	serveurs = [
 		await demarrerServeur(dossierEtats, PORT_ETATS),
 		await demarrerServeur(dossierV1, PORT_V1)

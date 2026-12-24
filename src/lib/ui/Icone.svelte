@@ -16,7 +16,8 @@
 		ReceiptText,
 		Settings,
 		SquareCheckBig,
-		Wallet
+		Wallet,
+		Warehouse
 	} from '@lucide/svelte';
 	import type { NomIcone } from '#lib/fonctions.ts';
 
@@ -33,6 +34,7 @@
 		pieces: FileText,
 		photo: Camera,
 		factures: ClipboardCheck,
+		immobilisations: Warehouse,
 		actions: CalendarRange,
 		etats: ChartColumn,
 		budget: PiggyBank,

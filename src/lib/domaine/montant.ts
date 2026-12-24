@@ -32,6 +32,15 @@ export function sommeCentimes(valeurs: readonly Centimes[]): Centimes {
 	return centimes(total);
 }
 
+/**
+ * Seule division permise sur un montant (AD-2) : part d'un bien ou d'une subvention, au prorata.
+ * En entiers, arrondie au centime le plus proche. `montant` et `numerateur` positifs ou nuls.
+ */
+export function prorata(montant: Centimes, numerateur: number, denominateur: number): Centimes {
+	const double = 2n * BigInt(montant) * BigInt(numerateur) + BigInt(denominateur);
+	return centimes(Number(double / (2n * BigInt(denominateur))));
+}
+
 type Lexeme = { type: 'nombre'; valeur: number } | { type: 'signe'; negatif: boolean };
 
 function chiffre(c: string | undefined): number | null {

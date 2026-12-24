@@ -57,6 +57,12 @@
 	const arret = $derived(rangees.some((r) => r.cle === active) ? active : rangees[0]?.cle);
 	let corps = $state<HTMLElement | null>(null);
 
+	/** La fiche garde l'Exercice regardé, comme les autres liens. */
+	const hrefBien = (id: number | null | undefined) => {
+		const choisi = page.url.searchParams.get('exercice');
+		return `/immobilisations/${id}${choisi ? `?exercice=${encodeURIComponent(choisi)}` : ''}`;
+	};
+
 	const urlBascule = (cle: string) => {
 		const suite = basculer(ouvertes, cle);
 		return urlAvec({ ouvert: suite === '' ? null : suite });
@@ -203,7 +209,9 @@
 								<span class="date t-caption">{formaterDateCourte(r.ligne.date)}</span>
 								<a
 									class="ouvrir"
-									href={urlAvec({ op: String(r.ligne.operationId) })}
+									href={r.ligne.operationId === null
+										? hrefBien(r.ligne.bienId)
+										: urlAvec({ op: String(r.ligne.operationId) })}
 									data-sveltekit-reset="false"
 									tabindex="-1">{r.libelle}</a
 								>

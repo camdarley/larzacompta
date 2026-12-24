@@ -98,3 +98,57 @@ test('une autre facture choisit le même bien', async ({ page }) => {
 		.click();
 	await expect(p.getByRole('combobox', { name: 'Bien durable de la ligne 1' })).toHaveValue('Four');
 });
+
+test('Immobilisations montre la part de l’année, le plan et ses factures', async ({ page }) => {
+	await aller(page, '/');
+	await page.getByRole('link', { name: 'Immobilisations' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Immobilisations');
+	const four = page.getByRole('row', { name: /^Four/ });
+	await expect(four).toContainText('3 080,00');
+	await axeSansViolation(page);
+	await page.setViewportSize({ width: 320, height: 720 });
+	await sansDefilementHorizontal(page);
+	await page.setViewportSize({ width: 1280, height: 900 });
+
+	await four.getByRole('link', { name: 'Four' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Four');
+	await expect(page.getByRole('row', { name: /à venir/ }).last()).toContainText('0,00');
+	await expect(page.getByRole('link', { name: 'Livraison du four' })).toBeVisible();
+	await axeSansViolation(page);
+	await page.setViewportSize({ width: 320, height: 720 });
+	await sansDefilementHorizontal(page);
+});
+
+test('la fiche se corrige, et la part mène du Compte de résultat au bien', async ({ page }) => {
+	await aller(page, '/immobilisations');
+	await page.getByRole('link', { name: 'Four' }).click();
+	await page.getByRole('link', { name: 'Modifier' }).click();
+	const p = panneau(page);
+	await p.getByLabel('Durée d’usage, en années').fill('0');
+	await enregistrer(page).click();
+	await expect(p.getByText('Écrivez une durée de 1 à 50 ans')).toBeVisible();
+	await axeSansViolation(page);
+	await p.getByLabel('Durée d’usage, en années').fill('4');
+	await p.getByLabel('Action').selectOption({ label: 'Kermesse' });
+	await enregistrer(page).click();
+	await p.waitFor({ state: 'detached' });
+	await expect(page.getByText('4 ans')).toBeVisible();
+
+	await aller(page, '/etats');
+	const part = page.getByRole('gridcell').getByRole('link', { name: 'Four', exact: true });
+	const repliees = page.locator('tr[aria-expanded="false"]');
+	await expect(async () => {
+		if ((await part.count()) === 0) await repliees.first().click({ timeout: 1000 });
+		await expect(part).toBeVisible({ timeout: 500 });
+	}).toPass({ timeout: 15_000 });
+	await part.click();
+	await expect(page).toHaveURL(/\/immobilisations\/\d+/);
+});
+
+test('un·e lecteur·rice consulte sans pouvoir modifier', async ({ page, context }) => {
+	await context.addCookies([{ name: 'ape_session', value: JETONS_V1.lecteur, url: ORIGINE }]);
+	await aller(page, '/immobilisations');
+	await page.getByRole('link', { name: 'Four' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Four');
+	await expect(page.getByRole('link', { name: 'Modifier' })).toHaveCount(0);
+});

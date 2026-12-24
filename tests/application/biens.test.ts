@@ -90,7 +90,7 @@ describe('B1 : la dépense désigne son bien', () => {
 
 it('hors du résultat, mais la Pièce est réclamée (F6)', () => {
 	const { i, exercice, creerBien, acheter, resultat } = avecMateriel();
-	const four = valeur(creerBien('Four')).id;
+	const four = valeur(creerBien('Four', { miseEnService: null })).id;
 	const id = valeur(acheter(3000, {}, { immobilisationId: four })).id;
 	const rangees = valeur(i.app.pieces.manquantes(i.ctx(), exercice));
 	expect(rangees.map((r) => r.id)).toEqual([id]);
@@ -227,4 +227,76 @@ it('B4 : un bien compté dans un Exercice clôturé n’accepte plus de dépense
 	const rembourse = { intention: 'recette', date: '2027-09-05' };
 	const erreur = valeur(acheter(50, rembourse, { immobilisationId: four })).id;
 	expect(code(i.app.operations.annuler(i.ctx(), erreur))).toBe('ok');
+});
+
+describe('la fiche se corrige', () => {
+	const fiche = { libelle: 'Four', miseEnService: '2026-10-05', dureeAnnees: 5, actionId: null };
+
+	it('mise en service, durée et Action, tant qu’aucune clôture ne les compte', () => {
+		const { i, creerBien, acheter, exercice } = avecMateriel();
+		const id = valeur(creerBien('Four', { miseEnService: null })).id;
+		valeur(acheter(3000, {}, { immobilisationId: id }));
+		const part = () => valeur(i.app.biens.liste(i.ctx(), exercice)).totaux.part;
+		expect(part()).toBe(0);
+		valeur(i.app.biens.modifier(i.ctx(), { ...fiche, id }));
+		expect(part()).toBe(543_33);
+		expect(
+			i.app.biens.modifier(i.ctx(), { ...fiche, id, miseEnService: '2026-10-04' })
+		).toMatchObject({
+			erreur: { code: 'mise_en_service_anterieure', details: { champ: 'miseEnService' } }
+		});
+		valeur(i.app.biens.modifier(i.ctx(), { ...fiche, id, dureeAnnees: 1 }));
+		expect(valeur(i.app.biens.fiche(i.ctx(), id)).plan).toHaveLength(2);
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+	});
+
+	it('refuse une mise en service dans un avenir absurde', () => {
+		const { creerBien } = avecMateriel();
+		expect(code(creerBien('Four', { miseEnService: '9999-01-01' }))).toBe(
+			'mise_en_service_lointaine'
+		);
+	});
+
+	it('B4 : un achat remboursé avant la clôture fige aussi, comme le trigger', () => {
+		const { i, creerBien, acheter, exercice } = avecMateriel();
+		const id = valeur(creerBien('Four', { actionId: null })).id;
+		valeur(acheter(500, {}, { immobilisationId: id }));
+		const rendu = { intention: 'recette', libelle: 'Avoir' };
+		valeur(acheter(500, rendu, { immobilisationId: id, reduction: true }));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		expect(valeur(i.app.biens.fiche(i.ctx(), id)).figePar).toBe(exercice.libelle);
+		expect(code(i.app.biens.modifier(i.ctx(), { ...fiche, id, dureeAnnees: 4 }))).toBe(
+			'bien_deja_compte'
+		);
+	});
+
+	it('B4 : une clôture fige tout sauf le nom, et garde ses chiffres', () => {
+		const { i, creerBien, acheter, exercice } = avecMateriel();
+		const id = valeur(creerBien('Four', { actionId: null })).id;
+		const attend = valeur(creerBien('Sono', { miseEnService: null })).id;
+		valeur(acheter(3000, {}, { immobilisationId: id }));
+		valeur(acheter(500, {}, { immobilisationId: attend }));
+		i.horloge.instant = '2027-10-05T10:00:00.000Z';
+		valeur(i.app.exercices.ouvrirSuivant(i.ctx()));
+		valeur(i.app.exercices.cloturer(i.ctx(), exercice.id));
+		const modifier = (partiel: object) =>
+			code(i.app.biens.modifier(i.ctx(), { ...fiche, id, ...partiel }));
+		expect(modifier({ dureeAnnees: 6 })).toBe('bien_deja_compte');
+		expect(modifier({ miseEnService: null })).toBe('bien_deja_compte');
+		expect(modifier({ actionId: i.actionId })).toBe('bien_deja_compte');
+		expect(modifier({ libelle: 'Four à pain' })).toBe('ok');
+		const sono = (miseEnService: string) =>
+			code(i.app.biens.modifier(i.ctx(), { ...fiche, libelle: 'Sono', id: attend, miseEnService }));
+		expect(sono('2027-01-01')).toBe('mise_en_service_close');
+		expect(sono('2027-09-15')).toBe('ok');
+		// L'empreinte et le paramétrage figé tiennent : rien n'a bougé dans l'Exercice clos.
+		expect(valeur(i.app.etats.verifier(i.app.ctx(null)))).toEqual([]);
+		const clos = i.app.socle.depots.exercices.lister().find((e) => e.id === exercice.id)!;
+		expect(valeur(i.app.etats.compteDeResultat(i.ctx(), clos)).resultat).toMatchObject({
+			resultat: -543_33,
+			anomalies: []
+		});
+	});
 });

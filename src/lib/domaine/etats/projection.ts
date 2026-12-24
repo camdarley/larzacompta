@@ -7,6 +7,7 @@
  */
 import { resteDu } from '../creances/index.ts';
 import { estARendre, estNee, signer } from '../creances/sommes.ts';
+import { lignesCalculees, positionsDe } from '../biens/amortissement.ts';
 import { ajouterJours, instantVersDate, type DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ } from '../journal.ts';
@@ -23,6 +24,8 @@ const FIXES = {
 	tiers: { numero: '467', libelle: 'Sommes à rendre' },
 	paye_avance: { numero: '486', libelle: 'Payé d’avance' },
 	recu_avance: { numero: '487', libelle: 'Reçu d’avance' },
+	amortissements: { numero: '281', libelle: 'Amortissements' },
+	subventions_reprises: { numero: '139', libelle: 'Subventions d’investissement, part comptée' },
 	transit: { numero: '58', libelle: 'Virements en transit' }
 } as const;
 type CleFixe = keyof typeof FIXES;
@@ -58,7 +61,7 @@ export type Projection = {
 
 export type JournalProjete = Pick<
 	GrandJournal,
-	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes'
+	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes' | 'biens' | 'subventions'
 >;
 
 const fixe = (cle: CleFixe): ElementComptable => ({
@@ -193,6 +196,95 @@ function ecartPropre(op: OperationJ, nees: Nees, reglees: Reglees): Centimes {
 
 const somme = (m: readonly { montant: Centimes }[]) => sommeCentimes(m.map((x) => x.montant));
 
+/** Nature de chaque Ligne d'un bien ou d'une subvention : c'est elle qui porte son numéro. */
+function parNature(
+	j: JournalProjete,
+	designe: (l: LigneJ) => boolean,
+	jour: DateCivile
+): [number, Centimes][] {
+	const lignes = j.operations
+		.filter((o) => o.annuleeLe === null && o.date < jour)
+		.flatMap((o) => o.lignes.filter(designe));
+	return [...Map.groupBy(lignes, (l) => l.natureId)].map(([id, siennes]) => [id, somme(siennes)]);
+}
+
+/**
+ * Part de l'année, sortie comprise. Un bien sorti ne laisse rien : son coût, ses amortissements et sa
+ * part de subvention se soldent, à la sortie puis à chaque ouverture.
+ */
+function mouvementsDesBiens(
+	j: JournalProjete,
+	e: Exercice,
+	p: ParametrageEtats,
+	ouvrir: (element: ElementComptable, montant: Centimes) => void
+): Mouvement[] {
+	const debut = e.debut as DateCivile;
+	const demain = ajouterJours(e.fin as DateCivile, 1);
+	const calculees = lignesCalculees(j, e);
+	return j.biens.flatMap((b) => {
+		const positions = positionsDe(j, b, e);
+		if (positions === null) return [];
+		const { avant, apres } = positions;
+		const siennes = calculees.filter((l) => l.bienId === b.id);
+		const date = siennes[0]?.date ?? (e.fin as DateCivile);
+		const siens: Mouvement[] = [];
+		const poser = (element: ElementComptable, montant: number, libelle = b.libelle) => {
+			if (montant !== 0) {
+				siens.push({
+					element,
+					montant: centimes(montant),
+					operationId: null,
+					date,
+					libelle,
+					ouverture: false
+				});
+			}
+		};
+		/** Le solde passe de `de` à `a` : l'ouverture reprend l'un, l'année fait la différence. */
+		const passer = (element: ElementComptable, de: number, a: number) => {
+			ouvrir(element, centimes(de));
+			poser(element, a - de);
+		};
+
+		for (const l of siennes) {
+			const nature = p.natures.find((n) => n.codeSysteme === l.genre)?.id ?? -1;
+			poser(elementNature(nature, colonneDe(l), p), -l.montant, l.libelle);
+		}
+		// La part de l'année, puis ce que la sortie solde.
+		const dotation = apres.amorti - avant.amorti;
+		const amortissements = fixe('amortissements');
+		ouvrir(amortissements, inverse(avant.sorti ? 0 : avant.amorti));
+		if (!avant.sorti) poser(amortissements, -dotation);
+		if (apres.sorti && !avant.sorti) poser(amortissements, apres.amorti);
+
+		const couts = new Map(parNature(j, (l) => l.immobilisationId === b.id, debut));
+		for (const [natureId, total] of parNature(j, (l) => l.immobilisationId === b.id, demain)) {
+			passer(
+				elementNature(natureId, 'depense', p),
+				avant.sorti ? (couts.get(natureId) ?? 0) : 0,
+				apres.sorti ? total : 0
+			);
+		}
+		apres.subventions.forEach((s, i) => {
+			const vue = avant.subventions[i] ?? { part: 0, reprise: 0 };
+			passer(
+				fixe('subventions_reprises'),
+				avant.sorti ? 0 : vue.reprise,
+				apres.sorti ? 0 : s.reprise
+			);
+			const [nature] = parNature(j, (l) => l.subventionId === s.subventionId, demain);
+			if (nature) {
+				passer(
+					elementNature(nature[0], 'recette', p),
+					avant.sorti ? vue.part : 0,
+					apres.sorti ? s.part : 0
+				);
+			}
+		});
+		return siens;
+	});
+}
+
 /**
  * `parametrageDe` : celui des autres Exercices, figé pour un Exercice clôturé. À défaut, `p`.
  */
@@ -319,6 +411,8 @@ export function projection(
 			{ ...base, element: fixe('report'), montant: inverse(seule) }
 		);
 	}
+
+	mouvements.push(...mouvementsDesBiens(j, e, p, ouvrir));
 
 	const reprises = regrouper(ouvertures);
 	const report = regrouper([

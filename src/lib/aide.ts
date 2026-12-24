@@ -34,6 +34,16 @@ export const ARTICLES: readonly Article[] = [
 		]
 	},
 	{
+		id: 'amortissement',
+		titre: 'Part de chaque année d’un bien durable',
+		paragraphes: [
+			'L’outil calcule seul ce que chaque Exercice compte du coût d’un bien : c’est son Amortissement. Une friteuse de 3 000 € qui sert 5 ans compte 600 € par année pleine. La première année compte au prorata, à partir de la mise en service. Vous n’avez rien à saisir, et le total des années vaut toujours le coût.',
+			'« Immobilisations » montre, pour l’Exercice choisi, le coût de chaque bien, la part de l’année, ce qui est déjà amorti et ce qui reste. Ouvrez un bien pour voir son plan, année par année, et les factures qui forment son coût.',
+			'Cette part figure au Compte de résultat et dans l’Action du bien, sous la Nature Amortissement. Aucun argent ne bouge : la trésorerie a baissé le jour de l’achat. L’année en cours montre déjà sa part entière.',
+			'Une fois un Exercice clôturé, la mise en service, la durée et l’Action des biens qu’il compte ne changent plus. Une dépense de plus, comme une grosse réparation, crée un autre bien.'
+		]
+	},
+	{
 		id: 'exercices',
 		titre: 'Exercices',
 		paragraphes: [
@@ -394,6 +404,11 @@ export const GLOSSAIRE: readonly Terme[] = [
 		terme: 'Nature',
 		ancre: 'nature',
 		definition: 'Catégorie de recette ou de dépense : transport, subvention, intérêts…'
+	},
+	{
+		terme: 'Amortissement',
+		ancre: 'amortissement',
+		definition: 'Part du coût d’un bien durable qui compte dans une année.'
 	},
 	{
 		terme: 'Bien durable',

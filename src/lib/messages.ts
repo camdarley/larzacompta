@@ -207,6 +207,12 @@ const MESSAGES = {
 	bien_invalide: 'Écrivez une durée de 1 à 50 ans, en années entières.',
 	bien_fige:
 		'Ce bien compte déjà dans un Exercice clôturé. Pour une dépense de plus, créez un autre bien.',
+	bien_deja_compte:
+		'{exercice} est clôturé et compte déjà une part de ce bien : sa mise en service, sa durée et son Action ne changent plus. Son nom, si.',
+	mise_en_service_close:
+		'Cette date tombe dans {exercice}, qui est clôturé. Choisissez une date dans un Exercice ouvert.',
+	mise_en_service_lointaine:
+		'Cette date est trop lointaine. Laissez-la vide si le bien ne sert pas encore.',
 	mise_en_service_anterieure:
 		'« {bien} » serait mis en service avant son premier achat, daté du {date}. Corrigez l’une des deux dates.',
 	cout_negatif:

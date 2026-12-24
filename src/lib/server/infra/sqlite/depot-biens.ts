@@ -57,6 +57,11 @@ export function creerDepotBiens(base: Base): DepotBiens {
 			INSERT INTO immobilisation (libelle, mise_en_service, duree_annees, action_id, cree_le, cree_par)
 			VALUES (@libelle, @miseEnService, @dureeAnnees, @actionId, @creeLe, @creePar)
 		`),
+		modifierBien: base.prepare(`
+			UPDATE immobilisation SET libelle = @libelle, mise_en_service = @miseEnService,
+				duree_annees = @dureeAnnees, action_id = @actionId
+			WHERE id = @id
+		`),
 		supprimerBien: base.prepare('DELETE FROM immobilisation WHERE id = ?'),
 		utilise: base
 			.prepare(
@@ -79,6 +84,9 @@ export function creerDepotBiens(base: Base): DepotBiens {
 				r.creerBien.run({ libelle, miseEnService, dureeAnnees, actionId, creeLe, creePar })
 					.lastInsertRowid
 			),
+		modifierBien(id, { libelle, miseEnService, dureeAnnees, actionId }) {
+			r.modifierBien.run({ id, libelle, miseEnService, dureeAnnees, actionId });
+		},
 		supprimerBien(id) {
 			r.supprimerBien.run(id);
 		},

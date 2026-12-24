@@ -6,6 +6,7 @@ import { estNee } from '../creances/sommes.ts';
 import type { DateCivile } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, OperationJ } from '../journal.ts';
+import { NATURES_BIENS } from '../liste-type.ts';
 import { echec, succes, type Resultat } from '../resultat.ts';
 import {
 	compteDeResultat,
@@ -44,13 +45,14 @@ export function deciderCloture(
 export function figerParametrage(p: ParametrageEtats, comptesPresentes: readonly number[]) {
 	const figes: ParametrageEtats = {
 		groupes: p.groupes.map(({ id, libelle, ordre }) => ({ id, libelle, ordre })),
-		natures: p.natures.map(({ id, libelle, groupeId, neutre, numeroDepense, numeroRecette }) => ({
-			id,
-			libelle,
-			groupeId,
-			neutre,
-			numeroDepense,
-			numeroRecette
+		natures: p.natures.map((n) => ({
+			id: n.id,
+			libelle: n.libelle,
+			groupeId: n.groupeId,
+			neutre: n.neutre,
+			numeroDepense: n.numeroDepense,
+			numeroRecette: n.numeroRecette,
+			...(NATURES_BIENS.some((b) => b.code === n.codeSysteme) ? { codeSysteme: n.codeSysteme } : {})
 		})),
 		actions: p.actions.map(({ id, libelle, groupeId, parentId }) => ({
 			id,
@@ -152,7 +154,11 @@ function serialiserOperation(op: OperationJ, creances: readonly CreanceDetteJ[])
 				l.natureId,
 				l.actionId,
 				l.exerciceRattachementId,
-				l.note
+				l.note,
+				// AD-27 : rien de plus sans bien ni subvention, comme avant la 1.5.0.
+				...(l.immobilisationId == null && l.subventionId == null
+					? []
+					: [l.immobilisationId ?? null, l.subventionId ?? null])
 			]),
 		...serialiserSommes(op, creances)
 	};
@@ -160,7 +166,7 @@ function serialiserOperation(op: OperationJ, creances: readonly CreanceDetteJ[])
 
 type JournalCloture = Pick<
 	GrandJournal,
-	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes'
+	'operations' | 'exercices' | 'ancres' | 'comptes' | 'creancesDettes' | 'biens' | 'subventions'
 >;
 
 /**

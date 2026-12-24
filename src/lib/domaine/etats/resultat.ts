@@ -4,6 +4,7 @@
  */
 import { resteDu } from '../creances/index.ts';
 import { estNee } from '../creances/sommes.ts';
+import { lignesCalculees } from '../biens/amortissement.ts';
 import { ajouterJours, type DateCivile, type Instant } from '../dates.ts';
 import type { Exercice } from '../exercices.ts';
 import type { CreanceDetteJ, GrandJournal, LigneJ, OperationJ, PieceJ } from '../journal.ts';
@@ -14,10 +15,13 @@ import { colonneDe, exerciceDuMouvement, groupeDe, soldeCompte, soldeDepart } fr
 /** Entrées du calcul : courantes, ou figées à la clôture (AD-5). Jamais un résultat. */
 export type ParametrageEtats = {
 	groupes: readonly Pick<Groupe, 'id' | 'libelle' | 'ordre'>[];
-	natures: readonly Pick<
+	natures: readonly (Pick<
 		Nature,
 		'id' | 'libelle' | 'groupeId' | 'neutre' | 'numeroDepense' | 'numeroRecette'
-	>[];
+	> & {
+		/** Range les Lignes calculées des biens. */
+		codeSysteme?: Nature['codeSysteme'];
+	})[];
 	actions: readonly Pick<Action, 'id' | 'libelle' | 'groupeId' | 'parentId'>[];
 	comptes: readonly Pick<Compte, 'id' | 'libelle' | 'type' | 'ordre' | 'actif' | 'numero'>[];
 	/** Exercice clôturé : l'instant de sa clôture. Une annulation venue après ne le touche plus. */
@@ -28,7 +32,9 @@ export type Totaux = { recettes: Centimes; depenses: Centimes; resultat: Centime
 
 export type LigneEtat = {
 	id: number;
-	operationId: number;
+	/** Nul : calculée par l'outil, pour un bien. */
+	operationId: number | null;
+	bienId?: number;
 	date: DateCivile;
 	libelle: string;
 	montant: Centimes;
@@ -197,6 +203,23 @@ function arbre(
 	return { groupes, orphelines: orphelines.length };
 }
 
+/** Une Ligne par bien et par sorte : leur identifiant négatif ne croise aucune vraie Ligne. */
+function calculees(j: JournalEtat, e: Exercice, p: ParametrageEtats): LigneRangee[] {
+	return lignesCalculees(j, e).map((l, i) => ({
+		id: -(i + 1),
+		operationId: null,
+		bienId: l.bienId,
+		date: l.date,
+		libelle: l.libelle,
+		montant: l.montant,
+		estReduction: l.estReduction,
+		exerciceRattachementId: e.id,
+		pieces: [],
+		natureId: p.natures.find((n) => n.codeSysteme === l.genre)?.id ?? INCONNU,
+		actionId: l.actionId
+	}));
+}
+
 /** L'argent n'a pas toujours bougé : une facture reçue d'avance peut rester à régler. */
 function motAvance(l: LigneRangee, op: OperationJ, de: Exercice): LigneRangee {
 	const mouvement = sommeCentimes(op.cotes.map((c) => c.montant)) || l.montant;
@@ -208,11 +231,7 @@ function motAvance(l: LigneRangee, op: OperationJ, de: Exercice): LigneRangee {
  * Lignes dont `exerciceDuMouvement` est `e`, Natures neutres à part. `avances` : celles d'un Exercice
  * précédent rattachées à `e`, qui ne comptent que là.
  */
-function lignesDe(
-	j: Pick<GrandJournal, 'operations' | 'exercices'>,
-	e: Exercice,
-	p: ParametrageEtats
-) {
+function lignesDe(j: JournalEtat, e: Exercice, p: ParametrageEtats) {
 	const neutres = new Set(p.natures.filter((n) => n.neutre).map((n) => n.id));
 	const toutes = j.operations
 		.filter((op) => exerciceDuMouvement(j, op)?.id === e.id)
@@ -230,6 +249,7 @@ function lignesDe(
 	const hors = toutes.filter((l) => !neutres.has(l.natureId) && l.exerciceRattachementId !== e.id);
 	return {
 		avances,
+		calculees: calculees(j, e, p),
 		neutres: toutes.filter((l) => neutres.has(l.natureId)),
 		courantes: toutes.filter((l) => !neutres.has(l.natureId) && l.exerciceRattachementId === e.id),
 		anterieures: hors.filter((l) => !apres.has(l.exerciceRattachementId)),
@@ -237,15 +257,15 @@ function lignesDe(
 	};
 }
 
-type JournalEtat = Pick<GrandJournal, 'operations' | 'exercices'>;
+type JournalEtat = Pick<GrandJournal, 'operations' | 'exercices' | 'biens' | 'subventions'>;
 
 export function compteDeResultat(
 	j: JournalEtat,
 	e: Exercice,
 	p: ParametrageEtats
 ): CompteDeResultat {
-	const { neutres, courantes, avances, anterieures, suivantes } = lignesDe(j, e, p);
-	const comptees = [...avances, ...courantes];
+	const { neutres, courantes, avances, calculees, anterieures, suivantes } = lignesDe(j, e, p);
+	const comptees = [...avances, ...courantes, ...calculees];
 	const courant = arbre(comptees, p, true);
 	const anterieur = arbre(anterieures, p, false);
 	const suivant = arbre(suivantes, p, false);
@@ -317,6 +337,8 @@ export type Explication = {
 	resultat: Centimes;
 	/** Comptées ici, mais payées dans un Exercice précédent : la trésorerie ne les voit pas. */
 	avances: Centimes;
+	/** Part des biens et de leurs subventions : aucun argent n'a bougé cette année-là. */
+	calculees: Centimes;
 	anterieures: Centimes;
 	suivantes: Centimes;
 	neutres: Centimes;
@@ -360,11 +382,12 @@ export function equationDeControle(
 	e: Exercice,
 	p: ParametrageEtats
 ): Explication {
-	const { neutres, courantes, avances, anterieures, suivantes } = lignesDe(j, e, p);
+	const { neutres, courantes, avances, calculees, anterieures, suivantes } = lignesDe(j, e, p);
 	const somme = (l: readonly { montant: Centimes }[]) => sommeCentimes(l.map((x) => x.montant));
 	const termes = {
-		resultat: somme([...courantes, ...avances]),
+		resultat: somme([...courantes, ...avances, ...calculees]),
 		avances: centimes(0 - somme(avances)),
+		calculees: centimes(0 - somme(calculees)),
 		anterieures: somme(anterieures),
 		suivantes: somme(suivantes),
 		neutres: somme(neutres),

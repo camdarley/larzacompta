@@ -41,7 +41,9 @@ export type Rangee = Totaux & {
 	/** Résultat de chaque Exercice comparé. `null` : absent de cet Exercice. */
 	comparaisons?: (Centimes | null)[];
 	ligne?: {
-		operationId: number;
+		/** Nul : Ligne calculée, qui mène à la fiche de son bien. */
+		operationId: number | null;
+		bienId?: number;
 		date: DateCivile;
 		pieces: PieceJ[];
 		exerciceRattachementId: number;
@@ -206,6 +208,7 @@ export function aplatir(
 				? {
 						ligne: {
 							operationId: n.ligne.operationId,
+							...(n.ligne.bienId === undefined ? {} : { bienId: n.ligne.bienId }),
 							date: n.ligne.date,
 							pieces: n.ligne.pieces,
 							exerciceRattachementId: n.ligne.exerciceRattachementId,

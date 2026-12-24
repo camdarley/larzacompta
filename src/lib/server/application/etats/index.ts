@@ -72,6 +72,7 @@ import { balance, noeudsBalance } from '#lib/domaine/etats/balance.ts';
 import { completerNumeros } from '#lib/domaine/etats/projection.ts';
 import { serialiserCloture } from '#lib/domaine/etats/cloture.ts';
 import { verifierJournal, type Violation } from '#lib/domaine/etats/verification.ts';
+import { violationsBiens } from '#lib/domaine/biens/verification.ts';
 import { controlerSuite, totalFacture, type Facture } from '#lib/domaine/factures/index.ts';
 import { naturesSansPiece, piecesManquantes } from '#lib/domaine/pieces/index.ts';
 import { chequesAbsents } from '#lib/domaine/releve/cheques.ts';
@@ -285,6 +286,7 @@ export function creerEtats(socle: Socle, executer: Executer, lire: Lire) {
 				(e) => parametrageDe(o.depots, e),
 				new Set(o.depots.journal.entitesDe('session.rouverte'))
 			);
+			violations.push(...violationsBiens(j, o.depots.parametrage.natures()));
 			for (const e of j.exercices.filter((x) => x.statut === 'cloture')) {
 				const cloture = o.depots.exercices.cloture(e.id);
 				if (cloture === null) {

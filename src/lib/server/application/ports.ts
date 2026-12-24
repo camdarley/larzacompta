@@ -496,6 +496,7 @@ export type DepotBiens = {
 	biens(): BienJ[];
 	subventions(): SubventionJ[];
 	creerBien(b: EntreeBien & { creeLe: Instant; creePar: number }): number;
+	modifierBien(id: number, b: EntreeBien): void;
 	supprimerBien(id: number): void;
 	/** Une Ligne le désigne, même celle d'une Opération annulée. */
 	bienUtilise(id: number): boolean;

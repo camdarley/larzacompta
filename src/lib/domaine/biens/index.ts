@@ -9,6 +9,12 @@ type Achats = Pick<GrandJournal, 'operations'>;
 
 export const DUREE_MAX = 50;
 
+/** Au-delà, c'est une faute de frappe : le plan compterait des siècles. */
+const ATTENTE_MAX_ANNEES = 10;
+
+export const miseEnServicePlausible = (date: DateCivile, aujourdhui: DateCivile) =>
+	Number(date.slice(0, 4)) <= Number(aujourdhui.slice(0, 4)) + ATTENTE_MAX_ANNEES;
+
 export const dureeValide = (annees: number) =>
 	Number.isInteger(annees) && annees >= 1 && annees <= DUREE_MAX;
 
@@ -43,7 +49,7 @@ export const coutDuBien = (j: Achats, bienId: number, le?: DateCivile): Centimes
 			.map((a) => a.montant)
 	);
 
-/** B4 : le dernier Exercice clôturé qui compte une part du bien. */
+/** B4 : le dernier Exercice clôturé qui connaît le bien en service. Même règle que le trigger `immobilisation_figee`. */
 export const exerciceQuiFige = (
 	j: Achats & { exercices: readonly Exercice[] },
 	b: Pick<BienJ, 'id' | 'miseEnService'>
@@ -54,7 +60,7 @@ export const exerciceQuiFige = (
 			e.fin !== null &&
 			b.miseEnService !== null &&
 			b.miseEnService <= e.fin &&
-			coutDuBien(j, b.id, e.fin) > 0
+			achatsDuBien(j, b.id).some((a) => a.date <= (e.fin as DateCivile))
 	) ?? null;
 
 export const biensTouches = (lignes: readonly Pick<LigneJ, 'immobilisationId'>[]): number[] => [
